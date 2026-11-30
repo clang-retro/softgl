@@ -9,7 +9,7 @@
  * names of the 3dfx DLL ("_grDrawTriangle@12").
  *
  * Part of clang-retro softgl, a software implementation of OpenGL.
- * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 #include <stdio.h>
 

@@ -3,7 +3,7 @@
 # library vector. Made by tools/gen-warp3d-stubs.sh; do not edit.
 #
 # Part of clang-retro softgl, a software implementation of OpenGL.
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 	.section .text.sgl_W3D_CreateContext,"ax",@progbits
 	.globl sgl_W3D_CreateContext
 	.type sgl_W3D_CreateContext,@function

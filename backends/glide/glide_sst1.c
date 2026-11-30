@@ -27,7 +27,7 @@
  *   base + 0x600000   texture download (an offset from texBaseAddr)
  *
  * Part of clang-retro softgl, a software implementation of OpenGL.
- * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 #if defined(__MSDOS__) && defined(__i386__)
 

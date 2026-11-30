@@ -11,7 +11,7 @@
  *   the 3dfx SDK and fills the table with SGL_GLIDE_FILL.
  *
  * Part of clang-retro softgl, a software implementation of OpenGL.
- * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 #ifndef SOFTGL_GLIDE_H
 #define SOFTGL_GLIDE_H

@@ -21,6 +21,7 @@ Refer to [docs/index.md](docs/index.md).
 
 ## License
 
-The renderer is under `AGPL-3.0-only` (refer to [LICENSE](LICENSE)). GLU
+The renderer is under the Apache License v2.0 with LLVM Exceptions
+(refer to [LICENSE](LICENSE) and [docs/license.md](docs/license.md)). GLU
 (`glu/`) is under the SGI Free Software License B 2.0 (refer to
 [glu/README.md](glu/README.md)).

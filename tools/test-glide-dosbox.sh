@@ -10,7 +10,7 @@
 #             in a window and the test does not stop it
 #
 # Part of clang-retro softgl, a software implementation of OpenGL.
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 set -u
 EXE=${1:?usage: test-glide-dosbox.sh EXE [ARGS]}
 shift
