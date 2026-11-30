@@ -14,7 +14,7 @@
 # curl and unzip.
 #
 # Part of clang-retro softgl, a software implementation of OpenGL.
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 set -eu
 DIR=${1:?usage: setup-86box.sh DIR}
 BOX_COMMIT=a04521c1f81925af19818f7acae71cc9b872d7c8

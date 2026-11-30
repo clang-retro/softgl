@@ -9,6 +9,6 @@ changed. The makefile compiles `libtess/*.c` (but not
 
 The files are under the SGI Free Software License B, version 2.0
 (`SGI-B-2.0`). The text of the license is at the start of each file.
-The Free Software Foundation lists this license as free and compatible
-with the GNU GPL. The GNU AGPL permits combination with it, so it can
-be linked with softgl and clang-retro MFC (`AGPL-3.0-only`).
+This license is a free software license like the MIT license, so GLU
+can be linked with softgl and clang-retro MFC
+(`Apache-2.0 WITH LLVM-exception`).

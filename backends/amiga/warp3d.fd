@@ -6,7 +6,7 @@
 * clang-retro amiga-sdk.
 *
 * Part of clang-retro softgl, a software implementation of OpenGL.
-* SPDX-License-Identifier: AGPL-3.0-only
+* SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ##base _sgl_Warp3DBase
 ##bias 30
 ##public

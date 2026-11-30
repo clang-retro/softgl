@@ -7,7 +7,7 @@
  * All structures use the 68k alignment of 2 bytes.
  *
  * Part of clang-retro softgl, a software implementation of OpenGL.
- * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 #ifndef SGL_WARP3D_API_H
 #define SGL_WARP3D_API_H

@@ -26,7 +26,7 @@ FDCONFIG.SYS that starts it into the image with mtools, and controls
 of a new CMOS, waits for the program, and reads OUT.TXT back.
 
 Part of clang-retro softgl, a software implementation of OpenGL.
-SPDX-License-Identifier: AGPL-3.0-only
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 """
 import argparse
 import json

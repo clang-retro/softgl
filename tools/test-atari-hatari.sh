@@ -7,7 +7,7 @@
 # EmuTOS 1.3 to OUT once and checks its SHA-256.
 #
 # Part of clang-retro softgl, a software implementation of OpenGL.
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 set -e
 OUT=${1:?usage: test-atari-hatari.sh OUT}
 CFLAGS=${CFLAGS:--O2}

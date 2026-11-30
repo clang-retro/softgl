@@ -3,7 +3,7 @@
  * display of the frame (see softgl.h and docs/backends.md).
  *
  * Part of clang-retro softgl, a software implementation of OpenGL.
- * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 #include <math.h>
 #include <stdlib.h>
