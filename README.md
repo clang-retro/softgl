@@ -1,5 +1,7 @@
 # softgl
 
+[![built with clang-retro](https://clang-retro.github.io/assets/brand/badges/built-with.svg)](https://clang-retro.github.io/)
+
 softgl is a software renderer for OpenGL. It copies the design of the
 "generic implementation" of `opengl32.dll` on Windows NT. It gives
 OpenGL 1.5 with the Windows extensions and multitexture, and GLU 1.3
