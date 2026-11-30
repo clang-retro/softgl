@@ -1,0 +1,11 @@
+# softgl documentation
+
+- [Software OpenGL](software-opengl.md): the design, the build, the tests
+  and the limits.
+- [Hardware back ends](backends.md): how a driver gives softgl a back end
+  that uses graphics hardware.
+- [3dfx Glide and the DOS drivers](glide.md): the back ends for 32-bit
+  DOS (Voodoo to Voodoo3, PowerVR, S3 ViRGE, Matrox, ATI Rage and
+  Rage 128, SiS 530, Permedia 2, S3 Savage4 and NVIDIA TNT).
+- [Amiga](amiga.md)
+- [Atari ST and Falcon](atari.md)
