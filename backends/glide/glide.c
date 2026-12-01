@@ -881,7 +881,7 @@ static void gr_detach(void *user, sgl_context *c) {
 static const sgl_backend gr_backend = {
     .clear = gr_clear, .triangle = gr_triangle, .line = gr_line, .point = gr_point,
     .software = gr_software, .texture_deleted = gr_texture_deleted, .flush = gr_flush,
-    .present = gr_present, .detach = gr_detach};
+    .present = gr_present, .detach = gr_detach, .renderer = "clang-retro Glide"};
 
 /* Gives the Glide resolution of a screen size, or -1. */
 static int resolution(int w, int h) {

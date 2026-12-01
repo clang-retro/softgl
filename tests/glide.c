@@ -242,6 +242,7 @@ static void test_triangle(void) {
   sgl_context *c = make(&g, 1);
   float x;
   int i, ok = 1;
+  check("renderer name", strcmp((const char *)glGetString(GL_RENDERER), "clang-retro Glide") == 0);
   check("init and open", gr.inits == 1 && gr.opens == 1 && gr.open_res == GR_RESOLUTION_320x240 &&
                              gr.open_origin == GR_ORIGIN_LOWER_LEFT);
   glEnable(GL_DEPTH_TEST);

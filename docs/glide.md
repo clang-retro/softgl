@@ -46,7 +46,9 @@ these three ways:
    screen (`sgl_set_buffer`). This buffer is for the primitives that
    softgl draws itself.
 2. Fill an `sgl_glide`: `api`, `width`, `height`, `refresh` (0 for
-   60 Hz), `hwnd` (the window on Windows, or 0) and `flags`.
+   60 Hz), `hwnd` (the window on Windows, or 0) and `flags`. Set all
+   the other fields to 0 first. For a window on the screen, refer to
+   [A window on the screen](#a-window-on-the-screen).
 3. Call `sgl_glide_attach(&g, ctx)`. It opens the screen of the card.
    When it gives 0, the context stays in software.
 4. Draw, and call `sgl_present(ctx)` after each frame. It swaps the
@@ -57,6 +59,28 @@ these three ways:
 
 The size must be a Glide resolution, for example 640 x 480 or
 800 x 600.
+
+While the context uses the back end, `glGetString(GL_RENDERER)` gives
+`clang-retro Glide`.
+
+## A window on the screen
+
+The color buffer of the context can be smaller than the screen. Then
+the context is a window on the screen:
+
+- `x` and `y` of `sgl_glide` give the position of the top left pixel of
+  the color buffer on the screen, from the top left of the screen.
+- The back end reads `x` and `y` again after each swap, in
+  `sgl_present`. Thus the window can move from one frame to the next.
+  When a part of the window is off the screen, the back end moves the
+  window onto the screen.
+- After each swap, the back end clears all of the new back buffer to
+  the color `border` (`0x00RRGGBB`). Then the program draws its frame.
+- The vertices, the clears, the scissor box and the copies between the
+  card and softgl move by the position of the window.
+
+The screen savers of clang-retro MFC on DOS use a window that moves
+over a black screen.
 
 `examples/glide/glidecube.c` shows all the steps: a cube with a
 mipmapped texture and fog. Run it as `glidecube [frames]`. It stops at
@@ -137,7 +161,10 @@ The driver does these steps:
    512 x 384, 640 x 400, 640 x 480 and 800 x 600.
 3. The draw functions calculate the start values and the gradients of
    each triangle, and write them to the floating point registers.
-4. `grSstWinClose` gives the monitor back to the VGA card.
+4. `grClipWindow` writes the clip registers. These registers use
+   screen rows from the top, also with the lower left origin. Thus the
+   driver turns the rows over for the lower left origin, as Glide does.
+5. `grSstWinClose` gives the monitor back to the VGA card.
 
 **The Banshee and the Voodoo3** have a VGA and one memory for the
 screen, the 3D buffers and the textures. The 3D registers are the
@@ -724,8 +751,8 @@ glidecube 0 matrox
 
 - **No hardware tests.** The tests use a fake Glide or the emulated
   cards of DOSBox-X and 86Box. A test on a real Voodoo card is necessary.
-- **One context for each back end.** The size of the color buffer must
-  be the size of the screen.
+- **One context for each back end.** The color buffer must be the size
+  of the screen or smaller (a window).
 - **No alpha in the frame.** The Voodoo frame buffer has no alpha
   channel. Blend factors with the destination alpha go to softgl.
 - **Glide 2 only.** Glide 3 has different calls.

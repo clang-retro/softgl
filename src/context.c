@@ -554,7 +554,9 @@ GLenum APIENTRY sgl_GetError(void) {
 const GLubyte *APIENTRY sgl_GetString(GLenum name) {
   switch (name) {
     case GL_VENDOR: return (const GLubyte *)kVendor;
-    case GL_RENDERER: return (const GLubyte *)kRenderer;
+    case GL_RENDERER:
+      if (sgl_ctx->be && sgl_ctx->be->renderer) return (const GLubyte *)sgl_ctx->be->renderer;
+      return (const GLubyte *)kRenderer;
     case GL_VERSION: return (const GLubyte *)kVersion;
     case GL_EXTENSIONS: return (const GLubyte *)kExtensions;
     default:

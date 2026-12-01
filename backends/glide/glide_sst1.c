@@ -682,9 +682,16 @@ static void SGL_GLIDE_CALL gr_fog_table(const unsigned char *table) {
 }
 
 /* grClipWindow: the pixels from minx to maxx - 1 and from miny to
- * maxy - 1 are drawn. */
+ * maxy - 1 are drawn. The clip registers use screen rows (the origin at
+ * the top) also when the Y origin is the lower left, so the rows of a
+ * lower left origin are turned over, as Glide does. */
 static void SGL_GLIDE_CALL gr_clip_window(unsigned long minx, unsigned long miny, unsigned long maxx,
                                           unsigned long maxy) {
+  if (sst.origin == GR_ORIGIN_LOWER_LEFT) {
+    unsigned long top = (unsigned long)sst.height - maxy;
+    maxy = (unsigned long)sst.height - miny;
+    miny = top;
+  }
   wr(R_CLIPLEFTRIGHT, ((uint32_t)minx << 16) | (uint32_t)maxx);
   wr(R_CLIPLOWYHIGHY, ((uint32_t)miny << 16) | (uint32_t)maxy);
 }
