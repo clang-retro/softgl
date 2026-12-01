@@ -161,9 +161,11 @@ The driver does these steps:
    512 x 384, 640 x 400, 640 x 480 and 800 x 600.
 3. The draw functions calculate the start values and the gradients of
    each triangle, and write them to the floating point registers.
-4. `grClipWindow` writes the clip registers. These registers use
-   screen rows from the top, also with the lower left origin. Thus the
-   driver turns the rows over for the lower left origin, as Glide does.
+4. `grClipWindow` writes the clip registers. The triangles compare
+   these registers with screen rows from the top, also with the lower
+   left origin. Thus the driver turns the rows over for the lower left
+   origin. The fast fill of `grBufferClear` uses the rows of the Y
+   origin, so the driver writes the rows without the turn for the fill.
 5. `grSstWinClose` gives the monitor back to the VGA card.
 
 **The Banshee and the Voodoo3** have a VGA and one memory for the
