@@ -259,7 +259,14 @@ const char *sgl_glide_dos(sgl_glide_api *api, const char *name);
 #define SGL_GLIDE_NO_VSYNC 1u
 
 /* The Glide back end. Fill api, width, height and flags, then call
- * sgl_glide_attach. */
+ * sgl_glide_attach.
+ *
+ * The color buffer of the context can be smaller than the screen (a
+ * window on the screen). x and y are then the position of its top left
+ * pixel on the screen, from the top left of the screen. The back end
+ * reads x and y again at each sgl_present, so that the window can move
+ * from one frame to the next. After each swap, it clears all of the new
+ * back buffer to the color border (0x00RRGGBB). */
 typedef struct sgl_glide {
   const sgl_glide_api *api;
   int width, height;       /* the screen: 640 x 480, 800 x 600, ... */
@@ -267,12 +274,15 @@ typedef struct sgl_glide {
   unsigned long hwnd;      /* the window (Windows), or 0 for the full screen */
   unsigned flags;          /* SGL_GLIDE_NO_VSYNC */
   void *state;             /* for the back end */
+  int x, y;                /* the position of the color buffer on the screen */
+  unsigned long border;    /* the color of the screen out of the color buffer */
 } sgl_glide;
 
 /* Opens the Voodoo screen and gives the Glide back end to ctx. Call it
- * after sgl_set_buffer with a color buffer of width x height. Gives 0
- * when there is no card, the size is not a Glide resolution, or Glide
- * does not open the screen; then the context stays in software.
+ * after sgl_set_buffer with a color buffer of width x height or
+ * smaller (refer to x and y). Gives 0 when there is no card, the size
+ * is not a Glide resolution, the color buffer is not on the screen, or
+ * Glide does not open the screen; then the context stays in software.
  * sgl_set_backend(ctx, NULL, NULL) or sgl_destroy_context closes the
  * screen. */
 int sgl_glide_attach(sgl_glide *g, sgl_context *ctx);
