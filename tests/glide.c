@@ -242,6 +242,7 @@ static void test_triangle(void) {
   sgl_context *c = make(&g, 1);
   float x;
   int i, ok = 1;
+  check("renderer name", strcmp((const char *)glGetString(GL_RENDERER), "clang-retro Glide") == 0);
   check("init and open", gr.inits == 1 && gr.opens == 1 && gr.open_res == GR_RESOLUTION_320x240 &&
                              gr.open_origin == GR_ORIGIN_LOWER_LEFT);
   glEnable(GL_DEPTH_TEST);
@@ -451,6 +452,56 @@ static void test_misc(void) {
 }
 
 /* Runs the tests. */
+/* Tests a window: a color buffer of 100 x 80 at 10, 20 on the screen of
+ * 320 x 240. The vertices, the clears and the copies move to the window,
+ * each swap clears the screen to the border color, and the window can
+ * move from one frame to the next. */
+static void test_window(void) {
+  enum { WW = 100, WH = 80 };
+  static uint32_t win[WW * WH];
+  sgl_glide g;
+  sgl_context *c = sgl_create_context(NULL);
+  uint32_t px = 0;
+  memset(&gr, 0, sizeof gr);
+  gr.ntmu = 1;
+  sgl_make_current(c);
+  sgl_set_buffer(c, WW, WH, win, WW);
+  memset(&g, 0, sizeof g);
+  g.api = &api;
+  g.width = SW;
+  g.height = SH;
+  g.x = 10;
+  g.y = 20;
+  g.border = 0x123456;
+  check("attach of a window", sgl_glide_attach(&g, c) == 1 && gr.open_res == GR_RESOLUTION_320x240);
+  glViewport(0, 0, WW, WH);
+  glClear(GL_COLOR_BUFFER_BIT);
+  /* The bottom of the window is 240 - 20 - 80 = 140 from the bottom. */
+  check("clear of the window", gr.clip[0] == 10 && gr.clip[1] == 140 && gr.clip[2] == 110 && gr.clip[3] == 220);
+  triangle();
+  /* x = -0.5 is window x 25; y = -0.5 is window y 20 (y up). */
+  check("vertices in the window", gr.tri[0].x == 35.0f && gr.tri[0].y == 160.0f);
+  /* The card "drew" a red pixel at the top left of the window. */
+  gr.color[20][10] = 0xF800;
+  glEnable(GL_STENCIL_TEST);
+  glStencilFunc(GL_ALWAYS, 1, 0xFF);
+  triangle();
+  glDisable(GL_STENCIL_TEST);
+  glReadPixels(0, WH - 1, 1, 1, GL_BGRA, GL_UNSIGNED_BYTE, &px);
+  check("read of the window", (px & 0xFFFFFF) == 0xFF0000);
+  g.x = 1000;
+  g.y = 30;
+  gr.clears = 0;
+  sgl_present(c);
+  check("border after the swap", gr.swaps == 1 && gr.clears == 1 && (gr.clear_color & 0xFFFFFF) == 0x123456 &&
+                                     gr.clip[0] == 0 && gr.clip[1] == 0 && gr.clip[2] == SW && gr.clip[3] == SH);
+  triangle();
+  /* x is 320 - 100 = 220 at most; the bottom is 240 - 30 - 80 = 130. */
+  check("window moved", gr.tri[0].x == 245.0f && gr.tri[0].y == 150.0f);
+  sgl_destroy_context(c);
+  check("close of a window", gr.closes == 1);
+}
+
 int main(void) {
   test_triangle();
   test_copies();
@@ -458,6 +509,7 @@ int main(void) {
   test_units();
   test_fog();
   test_misc();
+  test_window();
   if (failures) return 1;
   printf("PASS softgl glide\n");
   return 0;

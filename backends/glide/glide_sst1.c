@@ -146,6 +146,7 @@ static struct {
   uint32_t fbzmode, colorpath, alphamode, fogmode, texmode, tlod;
   int cc_texture, ac_texture; /* the combines use the texture */
   int cull;
+  uint32_t clip_y;         /* clipLowYHighY in the rows of the Y origin */
 } sst;
 
 /* Writes the register at byte offset reg (with its chip field). */
@@ -267,6 +268,7 @@ static void initial_state(int origin) {
   wr(CHIP_TMU0 | R_TEXTUREMODE, sst.texmode);
   wr(R_CLIPLEFTRIGHT, (uint32_t)sst.width);
   wr(R_CLIPLOWYHIGHY, (uint32_t)sst.height);
+  sst.clip_y = (uint32_t)sst.height;
   wr(R_LFBMODE, 0);
 }
 
@@ -403,9 +405,17 @@ static void SGL_GLIDE_CALL gr_sst_idle(void) {
  * (0xAARRGGBB) and the depth buffer with depth. The color mask and the
  * depth mask (fbzMode) select the buffers, as in Glide. */
 static void SGL_GLIDE_CALL gr_buffer_clear(unsigned long color, unsigned alpha, unsigned depth) {
+  int flip = sst.origin == GR_ORIGIN_LOWER_LEFT;
   wr(R_COLOR1, (uint32_t)color);
   wr(R_ZACOLOR, ((uint32_t)(alpha & 0xFF) << 24) | (depth & 0xFFFF));
+  /* The fast fill turns the clip rows over itself (refer to
+   * gr_clip_window). */
+  if (flip) wr(R_CLIPLOWYHIGHY, sst.clip_y);
   wr(R_FASTFILLCMD, 0);
+  if (flip) {
+    uint32_t lo = sst.clip_y >> 16, hi = sst.clip_y & 0xFFFFu;
+    wr(R_CLIPLOWYHIGHY, (((uint32_t)sst.height - hi) << 16) | ((uint32_t)sst.height - lo));
+  }
 }
 
 /* Waits for the start of the next vertical retrace (bit 3 of port
@@ -682,9 +692,19 @@ static void SGL_GLIDE_CALL gr_fog_table(const unsigned char *table) {
 }
 
 /* grClipWindow: the pixels from minx to maxx - 1 and from miny to
- * maxy - 1 are drawn. */
+ * maxy - 1 are drawn. The triangles compare the clip rows with screen
+ * rows (the origin at the top), also when the Y origin is the lower
+ * left. Thus the rows of a lower left origin are turned over. The fast
+ * fill of grBufferClear uses the rows of the Y origin: sst.clip_y keeps
+ * them for it. */
 static void SGL_GLIDE_CALL gr_clip_window(unsigned long minx, unsigned long miny, unsigned long maxx,
                                           unsigned long maxy) {
+  sst.clip_y = ((uint32_t)miny << 16) | (uint32_t)maxy;
+  if (sst.origin == GR_ORIGIN_LOWER_LEFT) {
+    unsigned long top = (unsigned long)sst.height - maxy;
+    maxy = (unsigned long)sst.height - miny;
+    miny = top;
+  }
   wr(R_CLIPLEFTRIGHT, ((uint32_t)minx << 16) | (uint32_t)maxx);
   wr(R_CLIPLOWYHIGHY, ((uint32_t)miny << 16) | (uint32_t)maxy);
 }

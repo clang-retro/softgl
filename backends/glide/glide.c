@@ -52,7 +52,10 @@ enum {
 typedef struct gr_state {
   const sgl_glide_api *gr;
   sgl_context *ctx;
-  int width, height;
+  int width, height;       /* the color buffer of the context */
+  int screen_w, screen_h;  /* the screen */
+  int ox, oy;              /* the top left of the color buffer on the screen */
+  int window;              /* the color buffer is smaller than the screen */
   int tmus;                /* the number of texture units: 1 or 2 */
   int soft_newer[2];       /* the buffers of softgl are newer: color, depth */
   int hw_newer[2];         /* the buffers of the card are newer: color, depth */
@@ -98,7 +101,7 @@ static void copy_buffers(gr_state *s, int which, int to_card) {
     if (gr->LfbLock(type, GR_BUFFER_BACKBUFFER, to_card ? GR_LFBWRITEMODE_565 : GR_LFBWRITEMODE_ANY,
                     GR_ORIGIN_UPPER_LEFT, 0, &info)) {
       for (y = 0; y < s->height; y++) {
-        uint16_t *q = (uint16_t *)((uint8_t *)info.ptr + (unsigned long)y * info.stride);
+        uint16_t *q = (uint16_t *)((uint8_t *)info.ptr + (unsigned long)(y + s->oy) * info.stride) + s->ox;
         uint32_t *p = c->color + (long)y * c->rowpixels;
         if (to_card) {
           for (x = 0; x < s->width; x++) {
@@ -121,7 +124,7 @@ static void copy_buffers(gr_state *s, int which, int to_card) {
     if (gr->LfbLock(type, GR_BUFFER_AUXBUFFER, to_card ? GR_LFBWRITEMODE_ZA16 : GR_LFBWRITEMODE_ANY,
                     GR_ORIGIN_UPPER_LEFT, 0, &info)) {
       for (y = 0; y < s->height; y++) {
-        uint16_t *q = (uint16_t *)((uint8_t *)info.ptr + (unsigned long)y * info.stride);
+        uint16_t *q = (uint16_t *)((uint8_t *)info.ptr + (unsigned long)(y + s->oy) * info.stride) + s->ox;
         sgl_depth_t *d = c->depth + (long)y * c->width;
         if (to_card) {
           for (x = 0; x < s->width; x++) q[x] = (uint16_t)card_depth(d[x]);
@@ -532,9 +535,15 @@ static void apply_combine(gr_state *s, sgl_context *c, const sgl_texture *t0, co
   }
 }
 
-/* Sets the clip window of the card: the scissor box, or the screen. */
+/* Gives the distance from the bottom of the screen to the bottom of the
+ * color buffer: the y of row 0 of GL on the card (lower left origin). */
+static int bottom(const gr_state *s) { return s->screen_h - s->oy - s->height; }
+
+/* Sets the clip window of the card: the scissor box, or the color
+ * buffer. The coordinates are in the color buffer, lower left origin. */
 static void apply_clip(gr_state *s, int x0, int y0, int x1, int y1) {
   int k[4];
+  x0 += s->ox, x1 += s->ox, y0 += bottom(s), y1 += bottom(s);
   k[0] = x0, k[1] = y0, k[2] = x1, k[3] = y1;
   if (changed(s, K_CLIP, 4, k))
     s->gr->ClipWindow((unsigned long)x0, (unsigned long)y0, (unsigned long)x1, (unsigned long)y1);
@@ -601,11 +610,12 @@ static float channel(float v) { return v <= 0.0f ? 0.0f : v >= 1.0f ? 255.0f : v
  * textures of TMU 0 and TMU 1 (NULL for none). With add_spec, the
  * secondary color goes into the color (without a texture, the sum of
  * the vertex colors is the GL color sum). */
-static void vertex(const sgl_hw_vertex *h, const gr_tex *e0, const gr_tex *e1, int add_spec, sgl_gr_vertex *v) {
+static void vertex(const sgl_hw_vertex *h, const gr_tex *e0, const gr_tex *e1, int add_spec, float dx, float dy,
+                   sgl_gr_vertex *v) {
   int i;
   memset(v, 0, sizeof *v);
-  v->x = snap(h->x);
-  v->y = snap(h->y);
+  v->x = snap(h->x + dx);
+  v->y = snap(h->y + dy);
   v->ooz = h->z * 65535.0f;
   v->oow = h->w;
   v->r = channel(h->color[0] + (add_spec ? h->spec[0] : 0.0f));
@@ -680,6 +690,8 @@ static int draw(gr_state *s, sgl_context *c, int kind, const sgl_hw_vertex *cons
   gr_tex *e0 = NULL, *e1 = NULL;
   sgl_gr_vertex v[3];
   int i, n = 3 - kind;
+  /* The position of the color buffer on the screen. */
+  float dx = (float)s->ox, dy = (float)bottom(s);
   if (!can_draw(s, c, kind)) return 0;
   t0 = usable_texture(s, c, 0);
   t1 = usable_texture(s, c, 1);
@@ -694,7 +706,7 @@ static int draw(gr_state *s, sgl_context *c, int kind, const sgl_hw_vertex *cons
   apply_state(s, c);
   s->hw_newer[0] = 1;
   if (c->a.enabled[SGL_DEPTH_TEST] && c->a.depth_mask) s->hw_newer[1] = 1;
-  for (i = 0; i < n; i++) vertex(h[i], e0, e1, c->sec_on, &v[i]);
+  for (i = 0; i < n; i++) vertex(h[i], e0, e1, c->sec_on, dx, dy, &v[i]);
   if (kind == 0) {
     s->gr->DrawTriangle(&v[0], &v[1], &v[2]);
   } else if (kind == 1) {
@@ -710,10 +722,10 @@ static int draw(gr_state *s, sgl_context *c, int kind, const sgl_hw_vertex *cons
       else
         ox = w * 0.5f;
       q[0] = v[0], q[1] = v[1], q[2] = v[1], q[3] = v[0];
-      q[0].x = snap(h[0]->x - ox), q[0].y = snap(h[0]->y - oy);
-      q[1].x = snap(h[1]->x - ox), q[1].y = snap(h[1]->y - oy);
-      q[2].x = snap(h[1]->x + ox), q[2].y = snap(h[1]->y + oy);
-      q[3].x = snap(h[0]->x + ox), q[3].y = snap(h[0]->y + oy);
+      q[0].x = snap(h[0]->x + dx - ox), q[0].y = snap(h[0]->y + dy - oy);
+      q[1].x = snap(h[1]->x + dx - ox), q[1].y = snap(h[1]->y + dy - oy);
+      q[2].x = snap(h[1]->x + dx + ox), q[2].y = snap(h[1]->y + dy + oy);
+      q[3].x = snap(h[0]->x + dx + ox), q[3].y = snap(h[0]->y + dy + oy);
       quad(s, q);
     }
   } else {
@@ -722,7 +734,7 @@ static int draw(gr_state *s, sgl_context *c, int kind, const sgl_hw_vertex *cons
       s->gr->DrawPoint(&v[0]);
     } else {
       sgl_gr_vertex q[4];
-      float r = (float)size * 0.5f, x = h[0]->x, y = h[0]->y;
+      float r = (float)size * 0.5f, x = h[0]->x + dx, y = h[0]->y + dy;
       q[0] = q[1] = q[2] = q[3] = v[0];
       q[0].x = snap(x - r), q[0].y = snap(y - r);
       q[1].x = snap(x + r), q[1].y = snap(y - r);
@@ -813,15 +825,40 @@ static void gr_texture_deleted(void *user, unsigned long id) {
     }
 }
 
+/* Puts the color buffer at x, y of g on the screen. A position that puts
+ * a part of the color buffer off the screen moves it onto the screen. */
+static void place(gr_state *s, const sgl_glide *g) {
+  int x = g->x, y = g->y;
+  if (x > s->screen_w - s->width) x = s->screen_w - s->width;
+  if (y > s->screen_h - s->height) y = s->screen_h - s->height;
+  if (x < 0) x = 0;
+  if (y < 0) y = 0;
+  s->ox = x, s->oy = y;
+}
+
 /* The present entry: copies what softgl drew last and shows the back
  * buffer of the card. */
 static void gr_present(void *user, sgl_context *c, const uint32_t *pixels, int width, int height,
                        long rowpixels) {
-  gr_state *s = (gr_state *)((sgl_glide *)user)->state;
+  sgl_glide *g = (sgl_glide *)user;
+  gr_state *s = (gr_state *)g->state;
   (void)c, (void)pixels, (void)width, (void)height, (void)rowpixels;
   to_hardware(s);
   s->gr->BufferSwap((int)s->interval);
   s->frame++;
+  if (s->window) {
+    /* The window can move: it is on the screen at x, y from now on.
+     * The rest of the new back buffer gets the border color. */
+    int k[2];
+    place(s, g);
+    k[0] = 1, k[1] = 0;
+    if (changed(s, K_CMASK, 2, k)) s->gr->ColorMask(k[0], k[1]);
+    k[0] = 0;
+    if (changed(s, K_DMASK, 1, k)) s->gr->DepthMask(k[0]);
+    forget(s, K_CLIP);
+    s->gr->ClipWindow(0, 0, (unsigned long)s->screen_w, (unsigned long)s->screen_h);
+    s->gr->BufferClear(g->border & 0xFFFFFFul, 0, 0);
+  }
   /* The new back buffer is the card's: softgl must read it before it
    * draws. */
   s->hw_newer[0] = 1;
@@ -844,7 +881,7 @@ static void gr_detach(void *user, sgl_context *c) {
 static const sgl_backend gr_backend = {
     .clear = gr_clear, .triangle = gr_triangle, .line = gr_line, .point = gr_point,
     .software = gr_software, .texture_deleted = gr_texture_deleted, .flush = gr_flush,
-    .present = gr_present, .detach = gr_detach};
+    .present = gr_present, .detach = gr_detach, .renderer = "clang-retro Glide"};
 
 /* Gives the Glide resolution of a screen size, or -1. */
 static int resolution(int w, int h) {
@@ -892,7 +929,9 @@ int sgl_glide_attach(sgl_glide *g, sgl_context *ctx) {
   if (!g || !ctx || !g->api) return 0;
   gr = g->api;
   res = resolution(g->width, g->height);
-  if (res < 0 || ctx->width != g->width || ctx->height != g->height || !ctx->color) return 0;
+  if (res < 0 || ctx->width > g->width || ctx->height > g->height || ctx->width < 1 || ctx->height < 1 ||
+      !ctx->color)
+    return 0;
   gr->GlideInit();
   memset(hw, 0, sizeof hw);
   if (!gr->SstQueryHardware(hw) || tmu_count(hw) < 1) {
@@ -912,8 +951,12 @@ int sgl_glide_attach(sgl_glide *g, sgl_context *ctx) {
   }
   s->gr = gr;
   s->ctx = ctx;
-  s->width = g->width;
-  s->height = g->height;
+  s->width = ctx->width;
+  s->height = ctx->height;
+  s->screen_w = g->width;
+  s->screen_h = g->height;
+  s->window = ctx->width != g->width || ctx->height != g->height;
+  place(s, g);
   s->tmus = tmu_count(hw);
   s->interval = (g->flags & SGL_GLIDE_NO_VSYNC) ? 0 : 1;
   for (i = 0; i < s->tmus; i++) {

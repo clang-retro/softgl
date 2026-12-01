@@ -147,6 +147,9 @@ typedef struct sgl_backend {
   /* The back end is no longer used by c: the context is destroyed or
    * has a different back end. */
   void (*detach)(void *user, sgl_context *c);
+  /* The name that glGetString(GL_RENDERER) gives while the context
+   * uses the back end, or NULL for the name of softgl. */
+  const char *renderer;
 } sgl_backend;
 
 /* Gives ctx the back end be (which must stay valid while ctx uses it),
