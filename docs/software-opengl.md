@@ -107,6 +107,7 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
     `glStencilOp` and `glStencilMask` set the front and the back state,
     or only the back state of `GL_EXT_stencil_two_side` when
     `glActiveStencilFaceEXT(GL_BACK)` selects it.
+  - `GL_EXT_texture_filter_anisotropic`
   - `GL_SGIS_texture_border_clamp`, `GL_IBM_texture_mirrored_repeat`,
     `GL_NV_texgen_reflection` and `GL_EXT_clip_volume_hint`
 - `wglGetProcAddress` also gives the functions of these extensions by
@@ -229,6 +230,23 @@ softgl keeps the border texels of an RGBA image. Refer to
   `GL_CLAMP_TO_EDGE`.
 - The Glide and Warp3D back ends do not use the border texels. They
   use the edge texels.
+
+### Anisotropic filter
+
+`GL_EXT_texture_filter_anisotropic` adds the texture parameter
+`GL_TEXTURE_MAX_ANISOTROPY_EXT`. The default value is 1: then softgl
+does not use the anisotropic filter. The maximum value
+(`GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT`) is 16. Refer to `src/raster.c`.
+
+- softgl calculates the footprint of a pixel in the texture one time
+  for each triangle.
+- When the footprint is long, the level of the mipmap is for the short
+  axis. The filter takes n samples along the long axis and gives the
+  mean. n is the ratio of the two axes, and it is not more than the
+  value of the texture.
+- The filter applies to 1D and 2D textures in triangles. It does not
+  apply to 3D textures, cube maps, depth textures, points and lines.
+- The hardware back ends do not use the filter.
 
 ### Shared palette and SGIS multitexture
 

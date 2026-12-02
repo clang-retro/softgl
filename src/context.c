@@ -27,6 +27,7 @@ static const char kExtensions[] =
     "GL_ARB_texture_env_crossbar GL_ARB_texture_compression GL_EXT_texture_compression_s3tc GL_ARB_multisample "
     "GL_EXT_blend_color GL_EXT_blend_minmax GL_EXT_blend_subtract GL_EXT_blend_func_separate "
     "GL_NV_blend_square GL_EXT_stencil_wrap GL_EXT_texture_lod_bias GL_SGIS_generate_mipmap "
+    "GL_EXT_texture_filter_anisotropic "
     "GL_ARB_depth_texture GL_ARB_shadow GL_ARB_window_pos GL_EXT_multi_draw_arrays "
     "GL_ARB_point_parameters GL_EXT_point_parameters GL_EXT_secondary_color GL_EXT_fog_coord "
     "GL_ARB_vertex_buffer_object GL_ARB_occlusion_query GL_EXT_shadow_funcs "
@@ -1604,6 +1605,7 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
       *kind = Q_FLOAT;
       return 3;
     case GL_MAX_TEXTURE_LOD_BIAS: v[0] = SGL_MAX_LOD_BIAS; *kind = Q_FLOAT; return 1;
+    case GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT: v[0] = SGL_MAX_ANISOTROPY; *kind = Q_FLOAT; return 1;
     case GL_GENERATE_MIPMAP_HINT: v[0] = a->hint_mipmap; *kind = Q_ENUM; return 1;
     case GL_CLIP_VOLUME_CLIPPING_HINT_EXT: v[0] = a->hint_clip_volume; *kind = Q_ENUM; return 1;
     case GL_ARRAY_ELEMENT_LOCK_FIRST_EXT: v[0] = c->lock_first; return 1;

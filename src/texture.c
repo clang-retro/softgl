@@ -26,6 +26,7 @@ static void init_texture(sgl_texture *t, GLuint name, GLenum target) {
   t->min_lod = -1000.0f;
   t->max_lod = 1000.0f;
   t->priority = 1.0f;
+  t->max_anisotropy = 1.0f;
   t->compare_mode = GL_NONE;
   t->compare_func = GL_LEQUAL;
   t->depth_mode = GL_LUMINANCE;
@@ -1034,6 +1035,13 @@ void APIENTRY sgl_TexParameterfv(GLenum target, GLenum pname, const GLfloat *par
     case GL_TEXTURE_BORDER_COLOR: memcpy(t->border_color, params, sizeof t->border_color); break;
     case GL_TEXTURE_PRIORITY: t->priority = sgl_clamp01(params[0]); break;
     case GL_TEXTURE_LOD_BIAS: t->lod_bias = params[0]; break;
+    case GL_TEXTURE_MAX_ANISOTROPY_EXT:
+      if (!(params[0] >= 1.0f)) {
+        sgl_error(GL_INVALID_VALUE);
+        return;
+      }
+      t->max_anisotropy = params[0] > (GLfloat)SGL_MAX_ANISOTROPY ? (GLfloat)SGL_MAX_ANISOTROPY : params[0];
+      break;
     case GL_GENERATE_MIPMAP:
       t->generate_mipmap = params[0] != 0.0f ? GL_TRUE : GL_FALSE;
       break;
@@ -1085,6 +1093,7 @@ void APIENTRY sgl_GetTexParameterfv(GLenum target, GLenum pname, GLfloat *params
     case GL_TEXTURE_PRIORITY: params[0] = t->priority; break;
     case GL_TEXTURE_RESIDENT: params[0] = 1.0f; break;
     case GL_TEXTURE_LOD_BIAS: params[0] = t->lod_bias; break;
+    case GL_TEXTURE_MAX_ANISOTROPY_EXT: params[0] = t->max_anisotropy; break;
     case GL_GENERATE_MIPMAP: params[0] = t->generate_mipmap ? 1.0f : 0.0f; break;
     case GL_TEXTURE_COMPARE_MODE: params[0] = (GLfloat)t->compare_mode; break;
     case GL_TEXTURE_COMPARE_FUNC: params[0] = (GLfloat)t->compare_func; break;

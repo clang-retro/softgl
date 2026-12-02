@@ -105,6 +105,7 @@ typedef uint32_t sgl_depth_t;
 #endif
 #define SGL_MAX_EVAL_ORDER 16
 #define SGL_MAX_LOD_BIAS 11.0f /* GL_MAX_TEXTURE_LOD_BIAS: the levels of a mipmap */
+#define SGL_MAX_ANISOTROPY 16 /* GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT: the samples of the filter */
 #define SGL_MAX_POINT_SIZE 64.0f
 /* The largest depth of a texel of a depth texture (30 bits). */
 #define SGL_TEX_DEPTH_MAX 0x3FFFFFFFu
@@ -229,6 +230,7 @@ typedef struct sgl_texture {
   GLfloat min_lod, max_lod;
   GLfloat priority;
   GLfloat lod_bias;        /* OpenGL 1.4: GL_TEXTURE_LOD_BIAS of the texture */
+  GLfloat max_anisotropy;  /* GL_TEXTURE_MAX_ANISOTROPY_EXT: 1 is no anisotropic filter */
   GLboolean generate_mipmap; /* OpenGL 1.4: GL_GENERATE_MIPMAP */
   GLenum compare_mode, compare_func, depth_mode; /* OpenGL 1.4: depth textures */
   uint32_t palette[256];   /* GL_EXT_paletted_texture */

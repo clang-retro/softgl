@@ -35,7 +35,7 @@ static int wrap_of(GLenum mode) {
 }
 
 /* The kinds of fetch of a texture unit. */
-enum { FETCH_PLAIN, FETCH_3D, FETCH_CUBE, FETCH_DEPTH };
+enum { FETCH_PLAIN, FETCH_3D, FETCH_CUBE, FETCH_DEPTH, FETCH_ANISO };
 
 /* The state of one texture unit for one primitive. */
 typedef struct tunit {
@@ -50,6 +50,11 @@ typedef struct tunit {
    * border row above and below (a 2D texture). */
   const uint32_t *ring;
   int ring_w, ring_dy;
+  /* FETCH_ANISO (GL_EXT_texture_filter_anisotropic): the number of
+   * samples, and the step between two samples along the long axis of
+   * the footprint of a pixel (texel units, 16.16). */
+  int aniso;
+  int32_t ads, adt;
   int linear;
   GLenum env, base;
   int envc[4];
@@ -200,6 +205,7 @@ static void setup_texture(frag *f, int k, int u, const sgl_texture *t, GLfloat r
     x->border_depth = (uint32_t)(sgl_clamp01(t->border_color[0]) * (GLfloat)SGL_TEX_DEPTH_MAX);
   }
   x->kind = x->three_d ? FETCH_3D : x->cube ? FETCH_CUBE : x->depth ? FETCH_DEPTH : FETCH_PLAIN;
+  x->aniso = 1;
   x->envc[0] = (int)(ua->env_color[0] * 255.0f + 0.5f);
   x->envc[1] = (int)(ua->env_color[1] * 255.0f + 0.5f);
   x->envc[2] = (int)(ua->env_color[2] * 255.0f + 0.5f);
@@ -559,6 +565,21 @@ static uint32_t fetch_depth(const tunit *f, int32_t s, int32_t t, int32_t r) {
   }
 }
 
+/* Gives the mean of the samples of the anisotropic filter of a unit at
+ * s, t (texel units, 16.16): f->aniso samples on a line through s, t. */
+static uint32_t fetch_aniso(const tunit *f, int32_t s, int32_t t) {
+  uint32_t sum[4] = {0, 0, 0, 0}, v = 0;
+  int i, ch, n = f->aniso;
+  int32_t ss = s - (int32_t)(((int64_t)f->ads * (n - 1)) / 2);
+  int32_t tt = t - (int32_t)(((int64_t)f->adt * (n - 1)) / 2);
+  for (i = 0; i < n; i++, ss += f->ads, tt += f->adt) {
+    uint32_t p = fetch_at(f, f->texels, ss, tt);
+    for (ch = 0; ch < 4; ch++) sum[ch] += (p >> (ch * 8)) & 0xFF;
+  }
+  for (ch = 0; ch < 4; ch++) v |= ((sum[ch] + (uint32_t)n / 2) / (uint32_t)n) << (ch * 8);
+  return v;
+}
+
 /* Gives a texel of the texture of a unit at s, t and, for a 3D
  * texture, r (texel units, 16.16). For a cube map, s, t and r are the
  * direction (16.16). For a depth texture, r is the reference of the
@@ -568,6 +589,7 @@ static inline uint32_t fetch(const tunit *f, int32_t s, int32_t t, int32_t r) {
     case FETCH_PLAIN: return fetch_at(f, f->texels, s, t);
     case FETCH_3D: return fetch3(f, s, t, r);
     case FETCH_CUBE: return fetch_cube(f, s, t, r);
+    case FETCH_ANISO: return fetch_aniso(f, s, t);
     default: return fetch_depth(f, s, t, r);
   }
 }
@@ -1267,7 +1289,8 @@ void sgl_raster_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *
     for (k = 0; k < n; k++) {
       const GLfloat *ta = a->tex[us[k]], *tb = b->tex[us[k]], *td = d->tex[us[k]];
       sgl_texture *tex = texs[k];
-      GLfloat rho, dsdx, dsdy, dtdx, dtdy, drdx, drdy, qc;
+      GLfloat rho, dsdx, dsdy, dtdx, dtdy, drdx, drdy, qc, ads = 0.0f, adt = 0.0f;
+      int aniso = 1;
       if (t.persp) {
         make_plane(&t.s[k], xy, ta[0] * wa, tb[0] * wb, td[0] * wd, inv_det);
         make_plane(&t.t[k], xy, ta[1] * wa, tb[1] * wb, td[1] * wd, inv_det);
@@ -1312,8 +1335,34 @@ void sgl_raster_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *
           ry = (dsdy * dsdy + dtdy * dtdy + drdy * drdy) * q;
         }
         rho = sqrtf(rx > ry ? rx : ry);
+        /* The anisotropic filter: the level is for the short axis of
+         * the footprint, and n samples cover the long axis. */
+        if (tex->max_anisotropy > 1.0f && rho > 1.0f &&
+            (tex->target == GL_TEXTURE_2D || tex->target == GL_TEXTURE_1D)) {
+          GLfloat pmin = sqrtf(rx > ry ? ry : rx), ratio = pmin > 0.0f ? rho / pmin : tex->max_anisotropy;
+          if (ratio > tex->max_anisotropy) ratio = tex->max_anisotropy;
+          aniso = (int)ceilf(ratio - 0.01f);
+          if (aniso > SGL_MAX_ANISOTROPY) aniso = SGL_MAX_ANISOTROPY;
+          if (aniso > 1) {
+            rho /= (GLfloat)aniso;
+            if (rx > ry) {
+              ads = dsdx;
+              adt = dtdx;
+            } else {
+              ads = dsdy;
+              adt = dtdy;
+            }
+          }
+        }
       }
       setup_texture(&f, k, us[k], tex, rho);
+      if (aniso > 1 && f.tu[k].kind == FETCH_PLAIN) {
+        tunit *x = &f.tu[k];
+        x->kind = FETCH_ANISO;
+        x->aniso = aniso;
+        x->ads = (int32_t)(ads * (GLfloat)x->tw * 65536.0f / (GLfloat)aniso);
+        x->adt = x->one_d ? 0 : (int32_t)(adt * (GLfloat)x->th * 65536.0f / (GLfloat)aniso);
+      }
       set_scales(&t.sscale[k], &t.tscale[k], &t.pscale[k], &f.tu[k]);
       if (f.tu[k].three_d || f.tu[k].cube || f.tu[k].cmp) t.three_d = 1;
     }
