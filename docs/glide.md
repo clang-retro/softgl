@@ -180,9 +180,10 @@ hardware (`include/softgl_dos.h`):
 The driver does these steps:
 
 1. `grGlideInit` finds the first PCI function with the IDs 121Ah:0001h
-   (Voodoo Graphics), 121Ah:0002h (Voodoo2), 121Ah:0003h (Banshee) or
-   121Ah:0005h (Voodoo3), sets the memory space bit of its PCI command
-   register, and maps BAR 0.
+   (Voodoo Graphics), 121Ah:0002h (Voodoo2), 121Ah:0003h (Banshee),
+   121Ah:0005h (Voodoo3) or 121Ah:0009h (VSA-100: Voodoo4 and Voodoo5),
+   sets the memory space bit of its PCI command register, and maps
+   BAR 0.
 2. `grSstWinOpen` resets the chips, sets the frame buffer and the video
    timing, and gives the monitor to the Voodoo. The resolutions are
    512 x 384, 640 x 400, 640 x 480 and 800 x 600.
@@ -217,6 +218,21 @@ these cards, the driver does other steps:
   sets `colBufferAddr` to the next back buffer.
 - `grLfbLock` gives a copy of the buffer in system memory.
 
+**The Voodoo4 and the Voodoo5** have the VSA-100 chip. The VSA-100 has
+the registers of the Voodoo3, and the driver uses it as a Voodoo3. The
+facts of the new registers come from the "h5" headers of the Glide 3
+source of 3dfx. The driver does these steps more:
+
+- `grSstWinOpen` writes `renderMode` (offset 1E0h of the 3D
+  registers): 16-bit color, the write masks of red, green, blue and
+  alpha, and the Y origin (the last row of the screen). Without the
+  write masks, the chip writes no color.
+- `grSstWinOpen` sets `stencilMode`, `sliCtrl` and `aaCtrl` to 0: no
+  stencil test, no SLI and no anti-aliasing.
+- A Voodoo5 has two or four VSA-100 chips. The driver uses only the
+  first chip. The BIOS sets the chips without SLI for the VGA, and the
+  first chip shows the screen.
+
 The driver has these limits:
 
 - One board, one TMU, 16-bit color, a 16-bit Z buffer and two color
@@ -230,6 +246,9 @@ The driver has these limits:
   driver is not tested on a Voodoo2.
 - The Banshee and the Voodoo3 are tested in 86Box only. The driver
   uses one TMU of the Voodoo3.
+- **The Voodoo4 and the Voodoo5 are not tested.** No emulator has a
+  VSA-100. The test `tests/vsa100.c` examines only the registers that
+  the driver writes. The driver uses one chip of a Voodoo5.
 
 To build the library, the example and the test:
 
@@ -934,6 +953,9 @@ glidecube 0 matrox
   combiners, the texture state, the texel order, the clip, the swap and
   the LFB copies. The output is `nv20: ok`, `nv10: ok` and `nv3: ok`. The tests
   do not show that the card draws correctly.
+- `tests/vsa100.c` runs in `make check`. It compiles the Voodoo driver
+  on the host with the same fake card and a VSA-100 ID. It examines the
+  registers that `grSstWinOpen` writes. The output is `vsa100: ok`.
 - `tools/test-glide-wine.sh OUT` builds `glidecube.exe` and a fake
   `glide2x.dll` (`tests/wine/fake_glide2x.c`) for Windows 95, and runs
   the example in Wine for 30 frames. It examines the number of opened
