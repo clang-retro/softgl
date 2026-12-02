@@ -110,6 +110,11 @@ typedef struct sgl_glide_api {
   int(SGL_GLIDE_CALL *LfbUnlock)(int type, int buffer);
   void *library;           /* for sgl_glide_unload: the DLL, or NULL */
   unsigned limits;         /* SGL_GLIDE_LIMIT_ flags; 0 for a Voodoo */
+  /* grRenderBuffer: the buffer that the card draws into
+   * (GR_BUFFER_FRONTBUFFER 0 or GR_BUFFER_BACKBUFFER 1). It can be NULL:
+   * then a single-buffered context (SGL_GLIDE_SINGLE) cannot use the
+   * card. */
+  void(SGL_GLIDE_CALL *RenderBuffer)(int buffer);
 } sgl_glide_api;
 
 /* The flags of sgl_glide_api.limits. A driver that is not a Voodoo (for
@@ -170,6 +175,7 @@ typedef struct sgl_glide_api {
     *(void **)&(api)->TexMipMapMode = (void *)grTexMipMapMode;                 \
     *(void **)&(api)->LfbLock = (void *)grLfbLock;                             \
     *(void **)&(api)->LfbUnlock = (void *)grLfbUnlock;                         \
+    *(void **)&(api)->RenderBuffer = (void *)grRenderBuffer;                   \
     (api)->library = 0;                                                        \
     (api)->limits = 0;                                                         \
   } while (0)
@@ -258,6 +264,11 @@ const char *sgl_glide_dos(sgl_glide_api *api, const char *name);
  * retrace. */
 #define SGL_GLIDE_NO_VSYNC 1u
 
+/* A flag of sgl_glide: the context is single buffered. The card draws
+ * into the front buffer (grRenderBuffer), and sgl_present does not swap
+ * the buffers. The driver must have RenderBuffer. */
+#define SGL_GLIDE_SINGLE 2u
+
 /* The Glide back end. Fill api, width, height and flags, then call
  * sgl_glide_attach.
  *
@@ -266,13 +277,14 @@ const char *sgl_glide_dos(sgl_glide_api *api, const char *name);
  * pixel on the screen, from the top left of the screen. The back end
  * reads x and y again at each sgl_present, so that the window can move
  * from one frame to the next. After each swap, it clears all of the new
- * back buffer to the color border (0x00RRGGBB). */
+ * back buffer to the color border (0x00RRGGBB). A single-buffered window
+ * gets the border when the screen opens and when the window moves. */
 typedef struct sgl_glide {
   const sgl_glide_api *api;
   int width, height;       /* the screen: 640 x 480, 800 x 600, ... */
   int refresh;             /* the Glide refresh value (0 is 60 Hz) */
   unsigned long hwnd;      /* the window (Windows), or 0 for the full screen */
-  unsigned flags;          /* SGL_GLIDE_NO_VSYNC */
+  unsigned flags;          /* SGL_GLIDE_NO_VSYNC, SGL_GLIDE_SINGLE */
   void *state;             /* for the back end */
   int x, y;                /* the position of the color buffer on the screen */
   unsigned long border;    /* the color of the screen out of the color buffer */
@@ -281,7 +293,8 @@ typedef struct sgl_glide {
 /* Opens the Voodoo screen and gives the Glide back end to ctx. Call it
  * after sgl_set_buffer with a color buffer of width x height or
  * smaller (refer to x and y). Gives 0 when there is no card, the size
- * is not a Glide resolution, the color buffer is not on the screen, or
+ * is not a Glide resolution, the color buffer is not on the screen, the
+ * context is single buffered and the driver has no RenderBuffer, or
  * Glide does not open the screen; then the context stays in software.
  * sgl_set_backend(ctx, NULL, NULL) or sgl_destroy_context closes the
  * screen. */

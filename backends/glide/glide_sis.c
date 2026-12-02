@@ -792,7 +792,9 @@ static int SGL_GLIDE_CALL gr_lfb_lock(int type, int buffer, int write_mode, int 
   idle();
   ss.lock_origin = origin;
   base = lock_buffer(buffer);
-  if (type == GR_LFB_READ_ONLY) {
+  /* A write lock reads the buffer too: grLfbUnlock writes all the
+   * rows of the copy back to the card. */
+  {
     for (y = 0; y < ss.height; y++) {
       int row = origin == GR_ORIGIN_LOWER_LEFT ? ss.height - 1 - y : y;
       const volatile uint16_t *p = (const volatile uint16_t *)(ss.lfb + base + (unsigned long)row * ss.stride);

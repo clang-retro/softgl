@@ -82,6 +82,28 @@ the context is a window on the screen:
 The screen savers of clang-retro MFC on DOS use a window that moves
 over a black screen.
 
+### A single-buffered window
+
+Set `SGL_GLIDE_SINGLE` in `flags` for a context with one color buffer.
+Then:
+
+- The card draws into the front buffer, which is on the screen. The
+  program sees each primitive when the card draws it.
+- `sgl_present` does not swap the buffers. It sends the primitives to
+  the card and reads `x` and `y` again.
+- The back end clears all of the screen to `border` when it opens the
+  window and when the window moves. It does not clear the screen at
+  each present, because the program adds to the frame that is on the
+  screen.
+
+The driver must have the function `RenderBuffer` (`grRenderBuffer` of
+Glide). When the table does not have it, `sgl_glide_attach` gives 0 and
+the context stays in software. The Voodoo driver for DOS has this
+function. The other drivers for DOS do not have it yet.
+
+The Pipes screen saver of clang-retro MFC uses a single-buffered
+window.
+
 `examples/glide/glidecube.c` shows all the steps: a cube with a
 mipmapped texture and fog. Run it as `glidecube [frames]`. It stops at
 Esc, after 30 seconds, or after the given number of frames.
@@ -103,9 +125,11 @@ draws the primitive in software when one of these is true:
 - A blend equation other than `GL_FUNC_ADD`, separate blend factors for
   alpha, or a blend factor that Glide does not have (for example the
   constant color).
-- A texture that is not 2D, a paletted texture, a depth texture, a
-  texture that is not RGB or RGBA, or a texture environment other than
-  `GL_MODULATE`, `GL_REPLACE` and `GL_DECAL`.
+- A texture that is not 2D, a depth texture, a texture that is not RGB
+  or RGBA, or a texture environment other than `GL_MODULATE`,
+  `GL_REPLACE` and `GL_DECAL`. A paletted texture goes to the card as
+  RGB or RGBA texels. When the palette changes, the back end loads the
+  texture again.
 - A texture larger than 256 texels on a side, or with a ratio of width
   to height larger than 8.
 - A texture on unit 1 with a card that has one TMU. With two TMUs,
@@ -161,12 +185,17 @@ The driver does these steps:
    512 x 384, 640 x 400, 640 x 480 and 800 x 600.
 3. The draw functions calculate the start values and the gradients of
    each triangle, and write them to the floating point registers.
-4. `grClipWindow` writes the clip registers. The triangles compare
-   these registers with screen rows from the top, also with the lower
-   left origin. Thus the driver turns the rows over for the lower left
-   origin. The fast fill of `grBufferClear` uses the rows of the Y
-   origin, so the driver writes the rows without the turn for the fill.
-5. `grSstWinClose` gives the monitor back to the VGA card.
+4. `grClipWindow` writes the clip registers. The card compares these
+   registers with the rows of the Y origin. The Voodoo of DOSBox-X
+   compares them for the triangles with screen rows from the top, also
+   with the lower left origin. Thus `grSstWinOpen` draws a test
+   triangle in a small clip window and reads it back. When the
+   triangle is not in the bottom rows, the driver turns the clip rows
+   over for the triangles. The fast fill of `grBufferClear` always
+   uses the rows of the Y origin.
+5. `grRenderBuffer` selects the buffer that the triangles and the
+   fills write: the back buffer or the front buffer.
+6. `grSstWinClose` gives the monitor back to the VGA card.
 
 **The Banshee and the Voodoo3** have a VGA and one memory for the
 screen, the 3D buffers and the textures. The 3D registers are the

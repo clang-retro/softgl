@@ -75,6 +75,12 @@ int sgl_glide_load(sgl_glide_api *api) {
     }
     memcpy((char *)api + names[i].offset, &f, sizeof f);
   }
+  /* grRenderBuffer is optional: without it, only double-buffered
+   * contexts use the card. */
+  {
+    FARPROC f = GetProcAddress(dll, "_grRenderBuffer@4");
+    memcpy(&api->RenderBuffer, &f, sizeof f);
+  }
   api->library = (void *)dll;
   return 1;
 }

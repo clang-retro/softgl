@@ -177,6 +177,7 @@ static struct {
   uint32_t lfb_phys, lfb_size;
   uint32_t *isp;          /* the ISP parameters, in DOS memory */
   uint32_t isp_phys, isp_words;
+  int isp_selector;        /* the DPMI selector of the DOS memory, or 0 */
   int open, width, height, pitch, origin; /* pitch in bytes */
   int back, front;
   int busy;               /* the card draws */
@@ -297,17 +298,26 @@ static int vbe_mode(int resolution, int *w, int *h) {
 /* Gives DOS memory of up to want bytes for the ISP parameters, aligned
  * to 4 KB, with its physical address (in the flat model, the linear
  * address of DOS memory is its physical address). Gives the size in
- * bytes, or 0. */
+ * bytes, or 0. free_isp_memory frees it. */
 static uint32_t isp_memory(uint32_t want) {
   int selector;
   for (; want >= 0x10000ul; want /= 2) {
     int seg = __dpmi_allocate_dos_memory((int)((want + 0x1000ul) >> 4), &selector);
     if (seg < 0) continue;
+    pv.isp_selector = selector;
     pv.isp_phys = (((uint32_t)seg << 4) + 0xFFFu) & ~0xFFFu;
     pv.isp = (uint32_t *)(uintptr_t)pv.isp_phys;
     return want;
   }
   return 0;
+}
+
+/* Frees the DOS memory of the ISP parameters. */
+static void free_isp_memory(void) {
+  if (pv.isp_selector) __dpmi_free_dos_memory(pv.isp_selector);
+  pv.isp_selector = 0;
+  pv.isp = NULL;
+  pv.isp_phys = 0;
 }
 
 /* Writes the alpha ramp: a 32 x 32 ARGB 4444 texture of white texels.
@@ -352,6 +362,7 @@ static int SGL_GLIDE_CALL gr_sst_win_open(unsigned long hwnd, int resolution, in
   if (!pv.recs || !pv.cnt || !pv.cursor || !bytes || !sgl_vbe_set_mode(mode, 1)) {
     free(pv.recs), free(pv.cnt), free(pv.cursor);
     pv.recs = NULL;
+    free_isp_memory();
     return 0;
   }
   pv.lfb_phys = info.lfb;
@@ -361,6 +372,7 @@ static int SGL_GLIDE_CALL gr_sst_win_open(unsigned long hwnd, int resolution, in
     sgl_vbe_text_mode();
     free(pv.recs), free(pv.cnt), free(pv.cursor);
     pv.recs = NULL;
+    free_isp_memory();
     return 0;
   }
   pv.isp_words = bytes / 4u;
@@ -400,6 +412,7 @@ static void SGL_GLIDE_CALL gr_sst_win_close(void) {
   pv.lfb = NULL;
   free(pv.recs), free(pv.cnt), free(pv.cursor), free(pv.zbuf), free(pv.shadow);
   pv.recs = NULL, pv.cnt = NULL, pv.cursor = NULL, pv.zbuf = NULL, pv.shadow = NULL;
+  free_isp_memory();
   pv.open = 0;
 }
 
@@ -1283,7 +1296,9 @@ static int SGL_GLIDE_CALL gr_lfb_lock(int type, int buffer, int write_mode, int 
     if (!pv.shadow) return 0;
     base = pv.lfb + (uint32_t)(buffer == GR_BUFFER_BACKBUFFER ? pv.back : pv.front) * (uint32_t)pv.pitch *
                         (uint32_t)pv.height;
-    if (type == GR_LFB_READ_ONLY) {
+    /* A write lock reads the buffer too: grLfbUnlock writes all the
+     * rows of the copy back to the card. */
+    {
       for (y = 0; y < pv.height; y++) {
         int row = origin == GR_ORIGIN_LOWER_LEFT ? pv.height - 1 - y : y;
         const volatile uint16_t *p = (const volatile uint16_t *)(base + (long)row * pv.pitch);

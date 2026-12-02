@@ -45,6 +45,7 @@ static struct {
   int filter[2][2], mipmap_mode[2];
   uint16_t color[SH][SW], aux[SH][SW];
   int ntmu;
+  int render_buffer, last_lock_buffer;
 } gr;
 
 /* Records grGlideInit. */
@@ -188,6 +189,7 @@ static int f_lock(int type, int buffer, int wm, int origin, int pipe, sgl_gr_lfb
     gr.locks_read++;
   else
     gr.locks_write++;
+  if (buffer != GR_BUFFER_AUXBUFFER) gr.last_lock_buffer = buffer;
   info->ptr = buffer == GR_BUFFER_AUXBUFFER ? (void *)gr.aux : (void *)gr.color;
   info->stride = SW * 2;
   return 1;
@@ -199,12 +201,16 @@ static int f_unlock(int type, int buffer) {
 }
 
 /* The Glide table of the test. */
+/* Records grRenderBuffer. */
+static void f_render(int buffer) { gr.render_buffer = buffer; }
+
 static sgl_glide_api api = {
     f_init,     f_shutdown, f_query,    f_select,  f_open,     f_close,    f_idle,   f_clear,
     f_swap,     f_tri,      f_line,     f_point,   f_dmode,    f_dfunc,    f_dmask,  f_cmask,
     f_ccombine, f_acombine, f_tcombine, f_blend,   f_afunc,    f_aref,     f_fogmode, f_fogcolor,
     f_fogtable, f_clip,     f_cull,     f_dither,  f_texmin,   f_texmax,   f_texmem, f_download,
-    f_source,   f_filter,   f_clamp,    f_mipmap,  f_lock,     f_unlock,   NULL};
+    f_source,   f_filter,   f_clamp,    f_mipmap,  f_lock,     f_unlock,   NULL,     0,
+    f_render};
 
 static uint32_t pixels[SW * SH];
 
@@ -348,6 +354,30 @@ static void test_texture(void) {
   glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_BLEND);
   triangle();
   check("GL_BLEND stays in softgl", gr.triangles == 3);
+  sgl_destroy_context(c);
+}
+
+/* Tests a paletted texture: it goes to the card as 565 texels, and a
+ * new palette loads it again. */
+static void test_paletted(void) {
+  sgl_glide g;
+  sgl_context *c = make(&g, 1);
+  static const uint8_t index[4] = {1, 0, 0, 1};
+  static const uint8_t red_green[2 * 3] = {255, 0, 0, 0, 255, 0};
+  static const uint8_t blue_red[2 * 3] = {0, 0, 255, 255, 0, 0};
+  GLuint t;
+  glGenTextures(1, &t);
+  glBindTexture(GL_TEXTURE_2D, t);
+  glColorTableEXT(GL_TEXTURE_2D, GL_RGB, 2, GL_RGB, GL_UNSIGNED_BYTE, red_green);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT, 2, 2, 0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE, index);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glEnable(GL_TEXTURE_2D);
+  triangle();
+  check("paletted texture on the card", gr.triangles == 1 && gr.downloads == 1 &&
+                                            gr.download.format == GR_TEXFMT_RGB_565 && gr.first_texel == 0x07E0);
+  glColorTableEXT(GL_TEXTURE_2D, GL_RGB, 2, GL_RGB, GL_UNSIGNED_BYTE, blue_red);
+  triangle();
+  check("new palette", gr.triangles == 2 && gr.downloads == 2 && gr.first_texel == 0xF800);
   sgl_destroy_context(c);
 }
 
@@ -498,18 +528,67 @@ static void test_window(void) {
   triangle();
   /* x is 320 - 100 = 220 at most; the bottom is 240 - 30 - 80 = 130. */
   check("window moved", gr.tri[0].x == 245.0f && gr.tri[0].y == 150.0f);
+  /* A frame that softgl draws all in software, with no clear: it reads
+   * the new back buffer first, and the present copies it to the card. */
+  glEnable(GL_STENCIL_TEST);
+  triangle();
+  sgl_present(c);
+  gr.locks_read = gr.locks_write = 0;
+  triangle();
+  glDisable(GL_STENCIL_TEST);
+  sgl_present(c);
+  check("software frame after a swap", gr.locks_read == 1 && gr.locks_write >= 1);
   sgl_destroy_context(c);
   check("close of a window", gr.closes == 1);
+}
+
+/* Tests a single-buffered context: the card draws into the front
+ * buffer, the copies lock the front buffer, and sgl_present does not
+ * swap. Without RenderBuffer, the attach fails. */
+static void test_single(void) {
+  sgl_glide g;
+  sgl_context *c = sgl_create_context(NULL);
+  memset(&gr, 0, sizeof gr);
+  gr.ntmu = 1;
+  gr.render_buffer = -1;
+  sgl_make_current(c);
+  sgl_set_buffer(c, SW, SH, pixels, SW);
+  memset(&g, 0, sizeof g);
+  g.api = &api;
+  g.width = SW;
+  g.height = SH;
+  g.flags = SGL_GLIDE_SINGLE;
+  check("attach of a single-buffered context", sgl_glide_attach(&g, c) == 1);
+  check("render to the front buffer", gr.render_buffer == GR_BUFFER_FRONTBUFFER);
+  glViewport(0, 0, SW, SH);
+  triangle();
+  check("copy to the front buffer", gr.locks_write >= 1 && gr.last_lock_buffer == GR_BUFFER_FRONTBUFFER);
+  sgl_present(c);
+  check("no swap", gr.swaps == 0);
+  sgl_destroy_context(c);
+  {
+    sgl_glide_api none = api;
+    none.RenderBuffer = NULL;
+    c = sgl_create_context(NULL);
+    sgl_make_current(c);
+    sgl_set_buffer(c, SW, SH, pixels, SW);
+    g.api = &none;
+    g.state = NULL;
+    check("no single buffer without RenderBuffer", sgl_glide_attach(&g, c) == 0);
+    sgl_destroy_context(c);
+  }
 }
 
 int main(void) {
   test_triangle();
   test_copies();
   test_texture();
+  test_paletted();
   test_units();
   test_fog();
   test_misc();
   test_window();
+  test_single();
   if (failures) return 1;
   printf("PASS softgl glide\n");
   return 0;
