@@ -104,13 +104,13 @@ These extensions are in the extension string.
 | `GL_EXT_secondary_color`, `GL_EXT_fog_coord` | Done | |
 | `GL_ARB_vertex_buffer_object`, `GL_ARB_occlusion_query` | Done | |
 | `GL_EXT_clip_volume_hint` | State only | A hint. |
+| `GL_EXT_stencil_two_side`, `GL_ATI_separate_stencil` | Done | `tests/stencil.c`. Also `glStencilFuncSeparate`, `glStencilOpSeparate` and `glStencilMaskSeparate` of OpenGL 2.0. |
 | `GL_ARB_imaging`, `GL_SGI_color_table`, `GL_SGI_color_matrix`, `GL_EXT_convolution`, `GL_EXT_histogram` | Partial | Refer to the imaging subset above. |
 
 These extensions of the period are not in softgl:
 
 | Extension | Notes |
 | --- | --- |
-| `GL_EXT_stencil_two_side`, `GL_ATI_separate_stencil` | Two-sided stencil for shadow volumes. |
 | `GL_EXT_texture_filter_anisotropic` | softgl has no anisotropic filter. |
 | `GL_ARB_texture_non_power_of_two`, `GL_NV_texture_rectangle` | The rasterizer needs sizes that are powers of two. |
 | `GL_ARB_point_sprite` | |

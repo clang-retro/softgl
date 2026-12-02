@@ -283,6 +283,38 @@ GLAPI void APIENTRY glResetMinmax(GLenum target);
 #define GL_COLOR_MATRIX_SGI 0x80B1
 #endif /* GL_SGI_color_matrix */
 
+#ifndef GL_EXT_stencil_two_side
+#define GL_EXT_stencil_two_side 1
+#define GL_STENCIL_TEST_TWO_SIDE_EXT 0x8910
+#define GL_ACTIVE_STENCIL_FACE_EXT 0x8911
+GLAPI void APIENTRY glActiveStencilFaceEXT(GLenum face);
+typedef void (APIENTRY *PFNGLACTIVESTENCILFACEEXTPROC)(GLenum face);
+#endif /* GL_EXT_stencil_two_side */
+
+/* The separate stencil of OpenGL 2.0 and of GL_ATI_separate_stencil.
+ * softgl gives these functions, but it stays at OpenGL 1.5. */
+#ifndef GL_STENCIL_BACK_FUNC
+#define GL_STENCIL_BACK_FUNC 0x8800
+#define GL_STENCIL_BACK_FAIL 0x8801
+#define GL_STENCIL_BACK_PASS_DEPTH_FAIL 0x8802
+#define GL_STENCIL_BACK_PASS_DEPTH_PASS 0x8803
+#define GL_STENCIL_BACK_REF 0x8CA3
+#define GL_STENCIL_BACK_VALUE_MASK 0x8CA4
+#define GL_STENCIL_BACK_WRITEMASK 0x8CA5
+#endif
+#ifndef GL_ATI_separate_stencil
+#define GL_ATI_separate_stencil 1
+#define GL_STENCIL_BACK_FUNC_ATI 0x8800
+#define GL_STENCIL_BACK_FAIL_ATI 0x8801
+#define GL_STENCIL_BACK_PASS_DEPTH_FAIL_ATI 0x8802
+#define GL_STENCIL_BACK_PASS_DEPTH_PASS_ATI 0x8803
+GLAPI void APIENTRY glStencilOpSeparateATI(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass);
+GLAPI void APIENTRY glStencilFuncSeparateATI(GLenum frontfunc, GLenum backfunc, GLint ref, GLuint mask);
+#endif /* GL_ATI_separate_stencil */
+GLAPI void APIENTRY glStencilFuncSeparate(GLenum face, GLenum func, GLint ref, GLuint mask);
+GLAPI void APIENTRY glStencilOpSeparate(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass);
+GLAPI void APIENTRY glStencilMaskSeparate(GLenum face, GLuint mask);
+
 #ifndef GL_EXT_texture_object
 #define GL_EXT_texture_object 1
 #define GL_TEXTURE_PRIORITY_EXT 0x8066

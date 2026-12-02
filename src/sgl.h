@@ -178,6 +178,13 @@ typedef struct sgl_light {
   GLfloat half_inf[3];     /* the half vector for an infinite viewer */
 } sgl_light;
 
+/* The stencil test of one face. */
+typedef struct sgl_stencil_face {
+  GLenum func, fail, zfail, zpass;
+  GLint ref;
+  GLuint mask, writemask;
+} sgl_stencil_face;
+
 /* A material (one side). */
 typedef struct sgl_material {
   GLfloat ambient[4], diffuse[4], specular[4], emission[4];
@@ -313,6 +320,7 @@ enum sgl_cap {
   SGL_MULTISAMPLE, SGL_SAMPLE_ALPHA_TO_COVERAGE, SGL_SAMPLE_ALPHA_TO_ONE, SGL_SAMPLE_COVERAGE,
   SGL_COLOR_SUM,
   SGL_SHARED_TEXTURE_PALETTE, /* GL_EXT_shared_texture_palette */
+  SGL_STENCIL_TEST_TWO_SIDE, /* GL_EXT_stencil_two_side */
   /* The imaging subset (GL_ARB_imaging). */
   SGL_COLOR_TABLE, SGL_POST_CONVOLUTION_COLOR_TABLE, SGL_POST_COLOR_MATRIX_COLOR_TABLE,
   SGL_CONVOLUTION_1D, SGL_CONVOLUTION_2D, SGL_SEPARABLE_2D, SGL_HISTOGRAM, SGL_MINMAX,
@@ -406,6 +414,11 @@ typedef struct sgl_attrib {
   GLenum stencil_func, stencil_fail, stencil_zfail, stencil_zpass;
   GLint stencil_ref, stencil_clear;
   GLuint stencil_mask, stencil_writemask;
+  /* The stencil test of the back faces: [0] of glStencilFuncSeparate
+   * and GL_ATI_separate_stencil, [1] of GL_EXT_stencil_two_side. The
+   * face that glStencilFunc changes (glActiveStencilFaceEXT). */
+  sgl_stencil_face stencil_back[2];
+  GLenum stencil_face;
   /* GL_VIEWPORT_BIT */
   GLint viewport[4];
   GLclampd depth_near, depth_far;
@@ -583,6 +596,10 @@ struct sgl_context {
   struct sgl_imaging *img;
   sgl_stack color_matrix;
   int color_matrix_identity;
+
+  /* The primitive that the rasterizer draws is a back face (for the
+   * stencil test of the back faces). */
+  int back_facing;
 
   /* GL_EXT_compiled_vertex_array: the locked range, count 0 when the
    * arrays are not locked. */

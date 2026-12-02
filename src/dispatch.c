@@ -3888,6 +3888,36 @@ static void APIENTRY nop_ResetHistogram(GLenum target) {
 static void APIENTRY nop_ResetMinmax(GLenum target) {
   (void)target;
 }
+/* Does nothing: no context is current (glActiveStencilFaceEXT). */
+static void APIENTRY nop_ActiveStencilFaceEXT(GLenum face) {
+  (void)face;
+}
+/* Does nothing: no context is current (glStencilFuncSeparate). */
+static void APIENTRY nop_StencilFuncSeparate(GLenum face, GLenum func, GLint ref, GLuint mask) {
+  (void)face;
+  (void)func;
+  (void)ref;
+  (void)mask;
+}
+/* Does nothing: no context is current (glStencilOpSeparate). */
+static void APIENTRY nop_StencilOpSeparate(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass) {
+  (void)face;
+  (void)sfail;
+  (void)dpfail;
+  (void)dppass;
+}
+/* Does nothing: no context is current (glStencilMaskSeparate). */
+static void APIENTRY nop_StencilMaskSeparate(GLenum face, GLuint mask) {
+  (void)face;
+  (void)mask;
+}
+/* Does nothing: no context is current (glStencilFuncSeparateATI). */
+static void APIENTRY nop_StencilFuncSeparateATI(GLenum frontfunc, GLenum backfunc, GLint ref, GLuint mask) {
+  (void)frontfunc;
+  (void)backfunc;
+  (void)ref;
+  (void)mask;
+}
 
 /* Records glCullFace in the display list that is compiled. */
 static void APIENTRY save_CullFace(GLenum mode) {
@@ -4741,6 +4771,37 @@ static void APIENTRY save_ResetMinmax(GLenum target) {
   if (a) a[0].u = target;
   if (sgl_list_executes()) sgl_ResetMinmax(target);
 }
+/* Records glActiveStencilFaceEXT in the display list that is compiled. */
+static void APIENTRY save_ActiveStencilFaceEXT(GLenum face) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ActiveStencilFaceEXT, 1);
+  if (a) a[0].u = face;
+  if (sgl_list_executes()) sgl_ActiveStencilFaceEXT(face);
+}
+/* Records glStencilFuncSeparate in the display list that is compiled. */
+static void APIENTRY save_StencilFuncSeparate(GLenum face, GLenum func, GLint ref, GLuint mask) {
+  sgl_cell *a = sgl_list_add(SGL_OP_StencilFuncSeparate, 4);
+  if (a) a[0].u = face;
+  if (a) a[1].u = func;
+  if (a) a[2].i = ref;
+  if (a) a[3].u = mask;
+  if (sgl_list_executes()) sgl_StencilFuncSeparate(face, func, ref, mask);
+}
+/* Records glStencilOpSeparate in the display list that is compiled. */
+static void APIENTRY save_StencilOpSeparate(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass) {
+  sgl_cell *a = sgl_list_add(SGL_OP_StencilOpSeparate, 4);
+  if (a) a[0].u = face;
+  if (a) a[1].u = sfail;
+  if (a) a[2].u = dpfail;
+  if (a) a[3].u = dppass;
+  if (sgl_list_executes()) sgl_StencilOpSeparate(face, sfail, dpfail, dppass);
+}
+/* Records glStencilMaskSeparate in the display list that is compiled. */
+static void APIENTRY save_StencilMaskSeparate(GLenum face, GLuint mask) {
+  sgl_cell *a = sgl_list_add(SGL_OP_StencilMaskSeparate, 2);
+  if (a) a[0].u = face;
+  if (a) a[1].u = mask;
+  if (sgl_list_executes()) sgl_StencilMaskSeparate(face, mask);
+}
 
 /* The table when no context is current. */
 const struct sgl_dispatch sgl_nop_table = {
@@ -5246,6 +5307,11 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_Minmax,
   nop_ResetHistogram,
   nop_ResetMinmax,
+  nop_ActiveStencilFaceEXT,
+  nop_StencilFuncSeparate,
+  nop_StencilOpSeparate,
+  nop_StencilMaskSeparate,
+  nop_StencilFuncSeparateATI,
 };
 
 /* The table for execution. */
@@ -5752,6 +5818,11 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_Minmax,
   sgl_ResetHistogram,
   sgl_ResetMinmax,
+  sgl_ActiveStencilFaceEXT,
+  sgl_StencilFuncSeparate,
+  sgl_StencilOpSeparate,
+  sgl_StencilMaskSeparate,
+  sgl_StencilFuncSeparateATI,
 };
 
 /* The table for the compilation of a display list. */
@@ -6258,6 +6329,11 @@ const struct sgl_dispatch sgl_save_table = {
   save_Minmax,
   save_ResetHistogram,
   save_ResetMinmax,
+  save_ActiveStencilFaceEXT,
+  save_StencilFuncSeparate,
+  save_StencilOpSeparate,
+  save_StencilMaskSeparate,
+  sgl_StencilFuncSeparateATI,
 };
 
 /* Plays the generated command with code op and arguments a back. */
@@ -6604,6 +6680,18 @@ void sgl_play_generated(int op, const sgl_cell *a) {
       break;
     case SGL_OP_ResetMinmax:
       sgl_ResetMinmax((GLenum)a[0].u);
+      break;
+    case SGL_OP_ActiveStencilFaceEXT:
+      sgl_ActiveStencilFaceEXT((GLenum)a[0].u);
+      break;
+    case SGL_OP_StencilFuncSeparate:
+      sgl_StencilFuncSeparate((GLenum)a[0].u, (GLenum)a[1].u, (GLint)a[2].i, (GLuint)a[3].u);
+      break;
+    case SGL_OP_StencilOpSeparate:
+      sgl_StencilOpSeparate((GLenum)a[0].u, (GLenum)a[1].u, (GLenum)a[2].u, (GLenum)a[3].u);
+      break;
+    case SGL_OP_StencilMaskSeparate:
+      sgl_StencilMaskSeparate((GLenum)a[0].u, (GLuint)a[1].u);
       break;
     default:
       (void)a;
@@ -8790,6 +8878,31 @@ void APIENTRY glResetMinmax(GLenum target);
 void APIENTRY glResetMinmax(GLenum target) {
   SGL_DISPATCH->ResetMinmax(target);
 }
+void APIENTRY glActiveStencilFaceEXT(GLenum face);
+/* glActiveStencilFaceEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glActiveStencilFaceEXT(GLenum face) {
+  SGL_DISPATCH->ActiveStencilFaceEXT(face);
+}
+void APIENTRY glStencilFuncSeparate(GLenum face, GLenum func, GLint ref, GLuint mask);
+/* glStencilFuncSeparate: an extension, which wglGetProcAddress gives. */
+void APIENTRY glStencilFuncSeparate(GLenum face, GLenum func, GLint ref, GLuint mask) {
+  SGL_DISPATCH->StencilFuncSeparate(face, func, ref, mask);
+}
+void APIENTRY glStencilOpSeparate(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass);
+/* glStencilOpSeparate: an extension, which wglGetProcAddress gives. */
+void APIENTRY glStencilOpSeparate(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass) {
+  SGL_DISPATCH->StencilOpSeparate(face, sfail, dpfail, dppass);
+}
+void APIENTRY glStencilMaskSeparate(GLenum face, GLuint mask);
+/* glStencilMaskSeparate: an extension, which wglGetProcAddress gives. */
+void APIENTRY glStencilMaskSeparate(GLenum face, GLuint mask) {
+  SGL_DISPATCH->StencilMaskSeparate(face, mask);
+}
+void APIENTRY glStencilFuncSeparateATI(GLenum frontfunc, GLenum backfunc, GLint ref, GLuint mask);
+/* glStencilFuncSeparateATI: an extension, which wglGetProcAddress gives. */
+void APIENTRY glStencilFuncSeparateATI(GLenum frontfunc, GLenum backfunc, GLint ref, GLuint mask) {
+  SGL_DISPATCH->StencilFuncSeparateATI(frontfunc, backfunc, ref, mask);
+}
 void APIENTRY glActiveTextureARB(GLenum texture);
 /* glActiveTextureARB: the name of glActiveTexture in an extension. */
 void APIENTRY glActiveTextureARB(GLenum texture) {
@@ -9515,6 +9628,11 @@ void APIENTRY glSeparableFilter2DEXT(GLenum target, GLenum internalformat, GLsiz
 void APIENTRY glSeparableFilter2DEXT(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *row, const void *column) {
   SGL_DISPATCH->SeparableFilter2D(target, internalformat, width, height, format, type, row, column);
 }
+void APIENTRY glStencilOpSeparateATI(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass);
+/* glStencilOpSeparateATI: the name of glStencilOpSeparate in an extension. */
+void APIENTRY glStencilOpSeparateATI(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass) {
+  SGL_DISPATCH->StencilOpSeparate(face, sfail, dpfail, dppass);
+}
 void APIENTRY glTexImage3DEXT(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, const void *pixels);
 /* glTexImage3DEXT: the name of glTexImage3D in an extension. */
 void APIENTRY glTexImage3DEXT(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, const void *pixels) {
@@ -9789,6 +9907,11 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glMinmax", (void (*)(void))glMinmax},
   {"glResetHistogram", (void (*)(void))glResetHistogram},
   {"glResetMinmax", (void (*)(void))glResetMinmax},
+  {"glActiveStencilFaceEXT", (void (*)(void))glActiveStencilFaceEXT},
+  {"glStencilFuncSeparate", (void (*)(void))glStencilFuncSeparate},
+  {"glStencilOpSeparate", (void (*)(void))glStencilOpSeparate},
+  {"glStencilMaskSeparate", (void (*)(void))glStencilMaskSeparate},
+  {"glStencilFuncSeparateATI", (void (*)(void))glStencilFuncSeparateATI},
   {"glActiveTextureARB", (void (*)(void))glActiveTextureARB},
   {"glAreTexturesResidentEXT", (void (*)(void))glAreTexturesResidentEXT},
   {"glBeginQueryARB", (void (*)(void))glBeginQueryARB},
@@ -9934,6 +10057,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glSecondaryColor3usvEXT", (void (*)(void))glSecondaryColor3usvEXT},
   {"glSecondaryColorPointerEXT", (void (*)(void))glSecondaryColorPointerEXT},
   {"glSeparableFilter2DEXT", (void (*)(void))glSeparableFilter2DEXT},
+  {"glStencilOpSeparateATI", (void (*)(void))glStencilOpSeparateATI},
   {"glTexImage3DEXT", (void (*)(void))glTexImage3DEXT},
   {"glTexSubImage1DEXT", (void (*)(void))glTexSubImage1DEXT},
   {"glTexSubImage2DEXT", (void (*)(void))glTexSubImage2DEXT},

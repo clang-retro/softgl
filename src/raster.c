@@ -84,6 +84,7 @@ typedef struct frag {
   int fog;
   int fogc[3];
   int stencil;
+  sgl_stencil_face st;          /* the stencil test of the face of the primitive */
   int masked;                   /* the color mask is not all on */
   uint32_t keep;                /* the bits of the old pixel that the color mask keeps */
   int write_color;              /* some color is written */
@@ -273,6 +274,19 @@ static void setup_frag(frag *f, sgl_context *c) {
   /* The stencil buffer is made on first use: when the test is on before
    * a glClear of the stencil buffer, it is all 0. */
   f->stencil = a->enabled[SGL_STENCIL_TEST] && sgl_need_stencil(c);
+  /* A back face uses the stencil test of the back faces: that of
+   * GL_EXT_stencil_two_side while it is on, else that of OpenGL 2.0. */
+  if (c->back_facing) {
+    f->st = a->stencil_back[a->enabled[SGL_STENCIL_TEST_TWO_SIDE] ? 1 : 0];
+  } else {
+    f->st.func = a->stencil_func;
+    f->st.ref = a->stencil_ref;
+    f->st.mask = a->stencil_mask;
+    f->st.writemask = a->stencil_writemask;
+    f->st.fail = a->stencil_fail;
+    f->st.zfail = a->stencil_zfail;
+    f->st.zpass = a->stencil_zpass;
+  }
   f->keep = (a->color_mask[3] ? 0 : 0xFF000000u) | (a->color_mask[0] ? 0 : 0x00FF0000u) |
             (a->color_mask[1] ? 0 : 0x0000FF00u) | (a->color_mask[2] ? 0 : 0x000000FFu);
   f->masked = f->keep != 0;
@@ -752,11 +766,11 @@ static inline int blend_eq(GLenum eq, int s, int d, int fs, int fd) {
 
 
 /* Applies a stencil operation to the value *s. */
-static void stencil_op(const sgl_context *c, GLenum op, uint8_t *s) {
-  uint8_t v = *s, w = (uint8_t)c->a.stencil_writemask;
+static void stencil_op(const sgl_stencil_face *st, GLenum op, uint8_t *s) {
+  uint8_t v = *s, w = (uint8_t)st->writemask;
   switch (op) {
     case GL_ZERO: v = 0; break;
-    case GL_REPLACE: v = (uint8_t)c->a.stencil_ref; break;
+    case GL_REPLACE: v = (uint8_t)st->ref; break;
     case GL_INCR: if (v < 255) v++; break;
     case GL_DECR: if (v > 0) v--; break;
     case GL_INVERT: v = (uint8_t)~v; break;
@@ -772,15 +786,16 @@ static void stencil_op(const sgl_context *c, GLenum op, uint8_t *s) {
 static int stencil_depth(const frag *f, size_t i, uint32_t z) {
   sgl_context *c = f->c;
   uint8_t *s = &c->stencil[i];
-  uint32_t m = c->a.stencil_mask & 0xFF;
+  const sgl_stencil_face *st = &f->st;
+  uint32_t m = st->mask & 0xFF;
   int zpass;
-  if (!compare(c->a.stencil_func, (uint32_t)c->a.stencil_ref & m, *s & m)) {
-    stencil_op(c, c->a.stencil_fail, s);
+  if (!compare(st->func, (uint32_t)st->ref & m, *s & m)) {
+    stencil_op(st, st->fail, s);
     return 0;
   }
   zpass = !f->depth_test ||
           compare(f->depth_func, z >> SGL_DEPTH_SHIFT, (uint32_t)c->depth[i]);
-  stencil_op(c, zpass ? c->a.stencil_zpass : c->a.stencil_zfail, s);
+  stencil_op(st, zpass ? st->zpass : st->zfail, s);
   if (zpass && f->depth_write) c->depth[i] = (sgl_depth_t)(z >> SGL_DEPTH_SHIFT);
   return zpass;
 }

@@ -670,6 +670,7 @@ void sgl_draw_polygon(sgl_context *c, sgl_vertex **v, int n, int provoking) {
     c->flat_spec = prov->spec[side];
   }
   mode = c->a.polygon_mode[front ? 0 : 1];
+  c->back_facing = !front;
   if (c->render_mode != GL_RENDER) {
     sgl_feedback_polygon(c, p, n, side, flat, (GLenum)mode);
   } else if (mode == GL_FILL) {
@@ -682,6 +683,7 @@ void sgl_draw_polygon(sgl_context *c, sgl_vertex **v, int n, int provoking) {
       if (p[i]->edge) sgl_raster_point(c, p[i], side, c->a.enabled[SGL_POLYGON_OFFSET_POINT] ? 1.0f : 0.0f);
   }
 done:
+  c->back_facing = 0;
   if (p != v && p != small) free(p);
 }
 
