@@ -10,3 +10,5 @@
   GeForce, GeForce3 and GeForce4 Ti).
 - [Amiga](amiga.md)
 - [Atari ST and Falcon](atari.md)
+- [OS/2](os2.md): the `pgl` calls, for OpenGL in Presentation Manager
+  windows.

@@ -9,7 +9,9 @@ from the SGI reference code. It operates on a 68000 without a
 floating-point unit. clang-retro MFC uses it on systems that do not have
 their own OpenGL. A driver can give it a back end that uses graphics
 hardware. This repository has back ends for the Amiga, for 3dfx Glide
-and other 3D cards on 32-bit DOS, and for the Atari ST and Falcon.
+and other 3D cards on 32-bit DOS, and for the Atari ST and Falcon. It
+also gives the `pgl` calls of OS/2, for OpenGL in Presentation Manager
+windows.
 
 ## Quick start
 

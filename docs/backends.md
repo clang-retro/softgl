@@ -32,6 +32,7 @@ in software, as it does without a back end.
 | Warp3D: triangles, lines and points on a 3D card | Amiga with a 3D graphics card | [amiga.md](amiga.md#the-warp3d-back-end) |
 | Glide: triangles, lines and points on a 3dfx Voodoo card, an S3 ViRGE card, a Matrox card or an ATI Rage card | Windows 95 and 98; 32-bit DOS (built-in Voodoo, ViRGE, Matrox and ATI drivers, or the 3dfx Glide library) | [glide.md](glide.md) |
 | Screen: bit planes or Falcon true color, Blitter clears | Atari ST, STE, TT, Falcon | [atari.md](atari.md) |
+| PM windows: the `pgl` calls, a copy to the window with `GpiDrawBits` | 32-bit OS/2 | [os2.md](os2.md) |
 
 ## How to use a back end
 
