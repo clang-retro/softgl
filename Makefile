@@ -2,6 +2,7 @@
 #
 #   make            builds build/libsoftgl.a (the renderer and GLU)
 #   make check      builds and runs the tests in tests/
+#   make tests      builds the tests in tests/ and does not run them
 #   make dispatch   writes src/dispatch.c and src/dispatch.h again
 #   make amiga      builds build/libsoftgl-amiga.a (the Amiga back ends)
 #                   and the Amiga examples, with the AmigaOS compiler
@@ -155,7 +156,9 @@ $(OUT)/tests/%: tests/%.c tests/harness.h $(wildcard tests/fake/*.h backends/*/*
 	$(CC) $(CFLAGS) $(SGL_CFLAGS) -Itests/fake -c $< -o $@.o
 	$(if $(NURBS_SRCS),$(CXX),$(CC)) $(CFLAGS) $@.o $(OUT)/libsoftgl.a -lm -o $@
 
-check: $(TESTS)
+tests: $(TESTS)
+
+check: tests
 	@set -e; for t in $(TESTS); do $$t; done
 
 dispatch:
@@ -164,4 +167,4 @@ dispatch:
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all amiga atari glide glide-dos os2 check dispatch clean
+.PHONY: all amiga atari glide glide-dos os2 tests check dispatch clean
