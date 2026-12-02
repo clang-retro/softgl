@@ -1,5 +1,6 @@
 /* softgl_dos.h - the hardware functions of the 32-bit DOS back ends:
- * PCI configuration space, physical memory and the VBE video BIOS.
+ * PCI configuration space, physical memory, XMS memory and the VBE
+ * video BIOS.
  *
  * The functions are for flat 32-bit DOS programs (clang-retro
  * i386-pc-msdos, DOS/32A). The code is in backends/dos/dos_hw.c.
@@ -60,6 +61,30 @@ volatile void *sgl_map_physical(uint32_t phys, uint32_t size);
 
 /* Frees a mapping of sgl_map_physical (DPMI function 0801h). */
 void sgl_unmap_physical(volatile void *p);
+
+/* A block of physical memory from the XMS driver (HIMEM.SYS or other).
+ * The block is contiguous and locked: it does not move. phys is the
+ * physical address of the first byte, on a 4 KB boundary, and size is
+ * the number of bytes from phys. */
+typedef struct sgl_phys_block {
+  uint32_t phys, size;
+  uint16_t handle; /* the XMS handle */
+  int used;        /* 1 while the block is allocated */
+} sgl_phys_block;
+
+/* Allocates a block of at least size bytes of physical memory with the
+ * XMS functions of the C library (<xms.h>), and locks it. Gives 1 and
+ * fills out on success. Gives 0 when there is no XMS driver, no free
+ * extended memory, or no <xms.h> in the C library. DOS/32A takes all
+ * extended memory at start: set a limit (SET DOS32A=/EXTMEM:8192, or
+ * dos32a-extmem.py of the toolchain) to keep memory for XMS. A
+ * graphics card can read and write the block (bus mastering, or the
+ * page table of the card); sgl_map_physical gives a pointer to it. */
+int sgl_phys_alloc(uint32_t size, sgl_phys_block *out);
+
+/* Unlocks and frees a block of sgl_phys_alloc. A program must free each
+ * block before it stops: DOS does not free XMS memory. */
+void sgl_phys_free(sgl_phys_block *block);
 
 /* The information of a VBE mode (function 4F01h). */
 typedef struct sgl_vbe_mode {

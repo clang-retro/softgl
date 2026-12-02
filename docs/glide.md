@@ -9,9 +9,10 @@ other built-in drivers give them on a PowerVR PCX2 card,
 on an S3 ViRGE card, on a Matrox card, on an ATI Rage card, on an ATI
 Rage 128 card, on the graphics of a SiS 530 or SiS 620 chipset and on
 a 3Dlabs Permedia 2 card, on an S3 Savage3D, Savage/MX, Savage/IX or
-Savage4 card, on an NVIDIA RIVA 128, TNT or TNT2 card and on an NVIDIA
-GeForce 256, GeForce2, GeForce3 or GeForce4 Ti card. The drivers for
-the Permedia 2, the Savage and the NVIDIA cards are not tested. The
+Savage4 card, on the graphics of an Intel i810 or i815 chipset, on an
+NVIDIA RIVA 128, TNT or TNT2 card and on an NVIDIA GeForce 256,
+GeForce2, GeForce3 or GeForce4 Ti card. The drivers for the Permedia 2,
+the Savage, the i810 and the NVIDIA cards are not tested. The
 code is in
 `backends/glide/`.
 
@@ -808,6 +809,102 @@ These limits apply only to the Savage3D series:
   alpha use the texture blends of the Mesa driver. These blends can
   multiply the alpha by the texture alpha.
 
+## The i810 driver for DOS
+
+`backends/glide/glide_i810.c` has the same Glide 2 functions for the
+3D engine of the graphics of the Intel i810 and i815 chipsets: the i810
+(PCI ID 8086h:7121h), the i810-DC100 (7123h), the i810E (7125h) and the
+i815 (1132h).
+
+The register and command facts come from the open source i810
+drivers: the Mesa `i810` DRI driver, the legacy i810 code of the X.Org
+`intel` driver, and the Linux `i810` DRM and `intel-agp` drivers. No
+emulator has the i810 graphics. **The driver is not tested on a
+computer.** The test `tests/i810.c` examines only the commands that the
+driver writes.
+
+### Memory
+
+The i810 has no video memory. The card reads and writes system memory
+through the graphics translation table (GTT). The GTT has 16384 page
+entries. It maps the 64 MB graphics aperture (PCI region 0) to 4 KB
+pages of system memory. The video BIOS fills the GTT for the screen.
+
+The driver gets its memory from the XMS driver (`sgl_phys_alloc` in
+`include/softgl_dos.h`, which uses `<xms.h>` of the C library). Thus:
+
+- You must load an XMS driver (`HIMEM.SYS` or other) before the
+  program starts.
+- DOS/32A takes all extended memory when it starts. You must set a
+  limit to keep memory for XMS. Use `SET DOS32A=/EXTMEM:8192`, or
+  write the limit into the program with
+  `dos32a-extmem.py program.exe 8192` (in `share/clang-retro` of the
+  toolchain).
+- At 640 x 480, the driver needs approximately 4 MB of XMS memory, and
+  64 KB more for the GTT.
+- A C library without `<xms.h>` gives no XMS memory. Then
+  `grSstWinOpen` fails.
+
+### Steps
+
+1. `grGlideInit` finds the card, enables its memory space and bus
+   mastering, and maps the registers (PCI region 1, 512 KB).
+2. `grSstWinOpen` sets a VBE mode of 16-bit color (5:6:5). The screen
+   is in the aperture, where the BIOS put it. The driver gets one XMS
+   block for the back buffer, the 16-bit Z buffer, the ring buffer
+   (64 KB) and the textures (2 MB). The back buffer and the Z buffer
+   have a pitch of 2048 bytes. The driver also gets a second XMS block
+   for a copy of the GTT. It copies the GTT entries of the BIOS into
+   the copy, gives the copy to the card (`PGETBL_CTL`), and writes the
+   entries of the first block after the memory of the BIOS, on a 1 MB
+   boundary.
+3. The driver starts the low priority ring buffer (LP ring) in the
+   first block, as the X.Org driver does. Then it writes the 3D state
+   that does not change.
+4. For each triangle, the driver writes the changed 3D state, then a
+   `GFX_OP_PRIMITIVE` command with the three vertices: X, Y, Z, 1/W,
+   the color, the fog factor (in the alpha of the specular color), and
+   U and V. Lines and points are two triangles.
+5. `grBufferClear` fills the clip window with a `COLOR_BLT` command:
+   the back buffer, then the Z buffer.
+6. `grBufferSwap` copies the back buffer to the screen with a
+   `SRC_COPY_BLT` command.
+7. `grSstWinClose` gives the ring and the GTT of the BIOS back to the
+   card. Then it frees the XMS blocks.
+
+The textures are linear. Each row has a pitch of a power of 2 (32
+bytes or more), and the levels are one below the other, as in the Mesa
+driver. `grTexDownloadMipMap` writes the texels through the aperture.
+The next triangle flushes the map cache of the card.
+
+The card does Gouraud shading, the texture (`GL_MODULATE`, `GL_DECAL`
+and `GL_REPLACE`), mipmaps (the nearest level), the bilinear filter,
+the clamp of the texture, the Z buffer, the fog, the dither, the color
+mask, the blend, the alpha test and the scissor box. The driver sets no
+limits, but:
+
+- One texture unit.
+- The texture formats are RGB 565 and ARGB 4444.
+- The width of the screen is 1024 pixels or less.
+- The alpha test uses the high 6 bits of the reference value.
+
+### Items that are not known
+
+These items come from the source code of other drivers, and are not
+examined on a computer:
+
+- The `GFX_OP_PRIMITIVE` command. The Linux DRM driver gives it. The
+  Mesa driver uses vertex buffers through DMA, which the DRM driver
+  sends.
+- The read of the GTT entries through the register window at 10000h.
+- The GTT of the BIOS in DOS. The BIOS must enable the GTT
+  (`PGETBL_CTL` bit 0). Else `grSstWinOpen` fails.
+- The VBE linear frame buffer address. The driver thinks that it is in
+  the aperture.
+- The last row and the last column of the scissor box (inclusive or
+  not).
+- The encoding of the fog factor.
+
 ## The TNT driver for DOS
 
 `backends/glide/glide_tnt.c` has the same Glide 2 functions for the
@@ -1037,7 +1134,7 @@ These parts are not certain, and need a test on a real card:
 
 A DOS program calls `sgl_glide_dos(&api, name)`. The name is
 `"voodoo"`, `"powervr"`, `"virge"`, `"matrox"`, `"ati"`, `"rage128"`,
-`"radeon"`, `"sis"`, `"permedia2"`, `"savage"`, `"tnt"`, `"geforce3"`,
+`"radeon"`, `"sis"`, `"permedia2"`, `"savage"`, `"i810"`, `"tnt"`, `"geforce3"`,
 `"geforce"`, `"riva128"` or `NULL`. The name `"geforce3"` also selects
 a GeForce4 Ti card. With `NULL`, the function selects the first card
 that it finds. `glidecube.exe` and
@@ -1072,6 +1169,13 @@ glidecube 0 matrox
   (`tests/fake/nv.h`), and examines the registers and the BCI commands:
   the detection, the COB, the tiled surfaces, the 3D state of a
   triangle, the texture registers and the texture blends.
+- `tests/i810.c` runs in `make check`. It compiles the i810 driver
+  with a fake i810 (`tests/fake/nv.h`). The fake gives XMS blocks in
+  system memory, and the head of its ring follows the tail. The test
+  examines the detection, the GTT, the ring, the 3D state, the
+  vertices of a triangle, the texture state, the blits of the clear and
+  of the swap, and the failure without XMS memory. The output is
+  `i810: ok`.
 - `tests/vsa100.c` runs in `make check`. It compiles the Voodoo driver
   on the host with the same fake card and a VSA-100 ID. It examines the
   registers that `grSstWinOpen` writes. The output is `vsa100: ok`.
@@ -1086,7 +1190,7 @@ glidecube 0 matrox
   the card back through the linear frame buffer. The output is
   `PASS softgl glide on the voodoo card` (or `powervr`, `virge`,
   `matrox`, `ati`, `rage128`, `radeon`, `sis`, `permedia2`, `savage`,
-  `tnt`, `geforce3`, `geforce` or `riva128`).
+  `i810`, `tnt`, `geforce3`, `geforce` or `riva128`).
   `tools/test-glide-dosbox.sh build-dos32/tests/dos/glidetest.exe` runs
   it in DOSBox-X, which emulates a Voodoo Graphics card
   (`[voodoo] voodoo_card=software`). CI runs it.

@@ -7,7 +7,7 @@
 - [3dfx Glide and the DOS drivers](glide.md): the back ends for 32-bit
   DOS (Voodoo to Voodoo5, PowerVR, S3 ViRGE, Matrox, ATI Rage,
   Rage 128 and Radeon, SiS 530, Permedia 2, S3 Savage3D, Savage/MX,
-  Savage/IX and Savage4, NVIDIA RIVA 128, TNT, GeForce, GeForce3 and
+  Savage/IX and Savage4, Intel i810 and i815, NVIDIA RIVA 128, TNT, GeForce, GeForce3 and
   GeForce4 Ti).
 - [Amiga](amiga.md)
 - [Atari ST and Falcon](atari.md)
