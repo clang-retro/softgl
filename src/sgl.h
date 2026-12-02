@@ -224,6 +224,10 @@ typedef struct sgl_texture {
   uint32_t palette[256];   /* GL_EXT_paletted_texture */
   int palette_size;
   GLenum palette_format;
+  /* The palette that the texels of the indices show: 0 for the palette
+   * of the texture, else the serial of the shared palette
+   * (GL_EXT_shared_texture_palette). */
+  unsigned long palette_shown;
   int complete;            /* all the mipmap levels from base_level are there */
   unsigned long id;        /* for a back end: unique to the object, 0 until it is asked */
   unsigned long serial;    /* for a back end: changes with each change of the texture */
@@ -308,6 +312,7 @@ enum sgl_cap {
   SGL_INDEX_LOGIC_OP, SGL_RESCALE_NORMAL,
   SGL_MULTISAMPLE, SGL_SAMPLE_ALPHA_TO_COVERAGE, SGL_SAMPLE_ALPHA_TO_ONE, SGL_SAMPLE_COVERAGE,
   SGL_COLOR_SUM,
+  SGL_SHARED_TEXTURE_PALETTE, /* GL_EXT_shared_texture_palette */
   SGL_LIGHT0, /* to SGL_LIGHT0 + 7 */
   SGL_CLIP_PLANE0 = SGL_LIGHT0 + SGL_MAX_LIGHTS, /* to + 5 */
   SGL_UNIT_CAPS = SGL_CLIP_PLANE0 + SGL_MAX_CLIP_PLANES, /* the caps of the texture units */
@@ -411,6 +416,7 @@ typedef struct sgl_attrib {
   GLenum hint_perspective, hint_point, hint_line, hint_polygon, hint_fog;
   GLenum hint_compression; /* GL_TEXTURE_COMPRESSION_HINT */
   GLenum hint_mipmap;      /* GL_GENERATE_MIPMAP_HINT */
+  GLenum hint_clip_volume; /* GL_CLIP_VOLUME_CLIPPING_HINT_EXT */
   /* GL_MULTISAMPLE_BIT: there is no multisample buffer, so these have
    * no effect. */
   GLfloat sample_coverage;
@@ -557,6 +563,19 @@ struct sgl_context {
   /* The paletted texture of GL_PROXY_TEXTURE_2D. */
   int proxy_palette_size;
 
+  /* GL_EXT_shared_texture_palette: the palette of all the paletted
+   * textures while GL_SHARED_TEXTURE_PALETTE_EXT is on. The serial
+   * changes with each change of the palette. */
+  uint32_t shared_palette[256];
+  int shared_palette_size;
+  GLenum shared_palette_format;
+  unsigned long shared_palette_serial;
+
+  /* GL_EXT_compiled_vertex_array: the locked range, count 0 when the
+   * arrays are not locked. */
+  GLint lock_first;
+  GLsizei lock_count;
+
   /* The back end (backend.c), or NULL, and the work that it has not
    * finished (SGL_BE_ASYNC, SGL_BE_HARDWARE). */
   const sgl_backend *be;
@@ -661,6 +680,10 @@ int sgl_be_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, int si
                 const GLfloat *flat);
 int sgl_be_point(sgl_context *c, const sgl_vertex *a, int side);
 void sgl_texture_touch(sgl_texture *t);
+unsigned long sgl_new_serial(void);
+
+/* ext.c */
+GLfloat sgl_depth_units(void);
 const uint8_t *sgl_array_base(const sgl_array *a);
 
 /* select.c */
@@ -671,6 +694,9 @@ void sgl_feedback_polygon(sgl_context *c, sgl_vertex **v, int n, int side, const
                           GLenum mode);
 void sgl_feedback_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, const GLfloat *flat);
 void sgl_feedback_raster(sgl_context *c, GLfloat token);
+
+/* texture.c */
+void sgl_palette_sync(sgl_context *c);
 
 /* eval.c */
 void sgl_eval_init(sgl_context *c);

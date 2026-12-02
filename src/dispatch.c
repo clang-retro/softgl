@@ -3664,6 +3664,42 @@ static void APIENTRY nop_GetQueryObjectuiv(GLuint id, GLenum pname, GLuint *para
   (void)pname;
   (void)params;
 }
+/* Does nothing: no context is current (glLockArraysEXT). */
+static void APIENTRY nop_LockArraysEXT(GLint first, GLsizei count) {
+  (void)first;
+  (void)count;
+}
+/* Does nothing: no context is current (glUnlockArraysEXT). */
+static void APIENTRY nop_UnlockArraysEXT(void) {
+}
+/* Does nothing: no context is current (glPolygonOffsetEXT). */
+static void APIENTRY nop_PolygonOffsetEXT(GLfloat factor, GLfloat bias) {
+  (void)factor;
+  (void)bias;
+}
+/* Does nothing: no context is current (glSelectTextureSGIS). */
+static void APIENTRY nop_SelectTextureSGIS(GLenum target) {
+  (void)target;
+}
+/* Does nothing: no context is current (glSelectTextureCoordSetSGIS). */
+static void APIENTRY nop_SelectTextureCoordSetSGIS(GLenum target) {
+  (void)target;
+}
+/* Does nothing: no context is current (glSelectTextureTransformSGIS). */
+static void APIENTRY nop_SelectTextureTransformSGIS(GLenum target) {
+  (void)target;
+}
+/* Does nothing: no context is current (glMultiTexCoord2fSGIS). */
+static void APIENTRY nop_MultiTexCoord2fSGIS(GLenum target, GLfloat s, GLfloat t) {
+  (void)target;
+  (void)s;
+  (void)t;
+}
+/* Does nothing: no context is current (glMultiTexCoord2fvSGIS). */
+static void APIENTRY nop_MultiTexCoord2fvSGIS(GLenum target, const GLfloat *v) {
+  (void)target;
+  (void)v;
+}
 
 /* Records glCullFace in the display list that is compiled. */
 static void APIENTRY save_CullFace(GLenum mode) {
@@ -4901,6 +4937,14 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_GetQueryiv,
   nop_GetQueryObjectiv,
   nop_GetQueryObjectuiv,
+  nop_LockArraysEXT,
+  nop_UnlockArraysEXT,
+  nop_PolygonOffsetEXT,
+  nop_SelectTextureSGIS,
+  nop_SelectTextureCoordSetSGIS,
+  nop_SelectTextureTransformSGIS,
+  nop_MultiTexCoord2fSGIS,
+  nop_MultiTexCoord2fvSGIS,
 };
 
 /* The table for execution. */
@@ -5372,6 +5416,14 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_GetQueryiv,
   sgl_GetQueryObjectiv,
   sgl_GetQueryObjectuiv,
+  sgl_LockArraysEXT,
+  sgl_UnlockArraysEXT,
+  sgl_PolygonOffsetEXT,
+  sgl_SelectTextureSGIS,
+  sgl_SelectTextureCoordSetSGIS,
+  sgl_SelectTextureTransformSGIS,
+  sgl_MultiTexCoord2fSGIS,
+  sgl_MultiTexCoord2fvSGIS,
 };
 
 /* The table for the compilation of a display list. */
@@ -5843,6 +5895,14 @@ const struct sgl_dispatch sgl_save_table = {
   sgl_GetQueryiv,
   sgl_GetQueryObjectiv,
   sgl_GetQueryObjectuiv,
+  sgl_LockArraysEXT,
+  sgl_UnlockArraysEXT,
+  sgl_PolygonOffsetEXT,
+  sgl_SelectTextureSGIS,
+  sgl_SelectTextureCoordSetSGIS,
+  sgl_SelectTextureTransformSGIS,
+  sgl_MultiTexCoord2fSGIS,
+  sgl_MultiTexCoord2fvSGIS,
 };
 
 /* Plays the generated command with code op and arguments a back. */
@@ -8170,10 +8230,55 @@ void APIENTRY glGetQueryObjectuiv(GLuint id, GLenum pname, GLuint *params);
 void APIENTRY glGetQueryObjectuiv(GLuint id, GLenum pname, GLuint *params) {
   SGL_DISPATCH->GetQueryObjectuiv(id, pname, params);
 }
+void APIENTRY glLockArraysEXT(GLint first, GLsizei count);
+/* glLockArraysEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glLockArraysEXT(GLint first, GLsizei count) {
+  SGL_DISPATCH->LockArraysEXT(first, count);
+}
+void APIENTRY glUnlockArraysEXT(void);
+/* glUnlockArraysEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUnlockArraysEXT(void) {
+  SGL_DISPATCH->UnlockArraysEXT();
+}
+void APIENTRY glPolygonOffsetEXT(GLfloat factor, GLfloat bias);
+/* glPolygonOffsetEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glPolygonOffsetEXT(GLfloat factor, GLfloat bias) {
+  SGL_DISPATCH->PolygonOffsetEXT(factor, bias);
+}
+void APIENTRY glSelectTextureSGIS(GLenum target);
+/* glSelectTextureSGIS: an extension, which wglGetProcAddress gives. */
+void APIENTRY glSelectTextureSGIS(GLenum target) {
+  SGL_DISPATCH->SelectTextureSGIS(target);
+}
+void APIENTRY glSelectTextureCoordSetSGIS(GLenum target);
+/* glSelectTextureCoordSetSGIS: an extension, which wglGetProcAddress gives. */
+void APIENTRY glSelectTextureCoordSetSGIS(GLenum target) {
+  SGL_DISPATCH->SelectTextureCoordSetSGIS(target);
+}
+void APIENTRY glSelectTextureTransformSGIS(GLenum target);
+/* glSelectTextureTransformSGIS: an extension, which wglGetProcAddress gives. */
+void APIENTRY glSelectTextureTransformSGIS(GLenum target) {
+  SGL_DISPATCH->SelectTextureTransformSGIS(target);
+}
+void APIENTRY glMultiTexCoord2fSGIS(GLenum target, GLfloat s, GLfloat t);
+/* glMultiTexCoord2fSGIS: an extension, which wglGetProcAddress gives. */
+void APIENTRY glMultiTexCoord2fSGIS(GLenum target, GLfloat s, GLfloat t) {
+  SGL_DISPATCH->MultiTexCoord2fSGIS(target, s, t);
+}
+void APIENTRY glMultiTexCoord2fvSGIS(GLenum target, const GLfloat *v);
+/* glMultiTexCoord2fvSGIS: an extension, which wglGetProcAddress gives. */
+void APIENTRY glMultiTexCoord2fvSGIS(GLenum target, const GLfloat *v) {
+  SGL_DISPATCH->MultiTexCoord2fvSGIS(target, v);
+}
 void APIENTRY glActiveTextureARB(GLenum texture);
 /* glActiveTextureARB: the name of glActiveTexture in an extension. */
 void APIENTRY glActiveTextureARB(GLenum texture) {
   SGL_DISPATCH->ActiveTexture(texture);
+}
+GLboolean APIENTRY glAreTexturesResidentEXT(GLsizei n, const GLuint *textures, GLboolean *residences);
+/* glAreTexturesResidentEXT: the name of glAreTexturesResident in an extension. */
+GLboolean APIENTRY glAreTexturesResidentEXT(GLsizei n, const GLuint *textures, GLboolean *residences) {
+  return SGL_DISPATCH->AreTexturesResident(n, textures, residences);
 }
 void APIENTRY glBeginQueryARB(GLenum target, GLuint id);
 /* glBeginQueryARB: the name of glBeginQuery in an extension. */
@@ -8184,6 +8289,11 @@ void APIENTRY glBindBufferARB(GLenum target, GLuint buffer);
 /* glBindBufferARB: the name of glBindBuffer in an extension. */
 void APIENTRY glBindBufferARB(GLenum target, GLuint buffer) {
   SGL_DISPATCH->BindBuffer(target, buffer);
+}
+void APIENTRY glBindTextureEXT(GLenum target, GLuint texture);
+/* glBindTextureEXT: the name of glBindTexture in an extension. */
+void APIENTRY glBindTextureEXT(GLenum target, GLuint texture) {
+  SGL_DISPATCH->BindTexture(target, texture);
 }
 void APIENTRY glBlendColorEXT(GLclampf red, GLclampf green, GLclampf blue, GLclampf alpha);
 /* glBlendColorEXT: the name of glBlendColor in an extension. */
@@ -8245,6 +8355,26 @@ void APIENTRY glCompressedTexSubImage3DARB(GLenum target, GLint level, GLint xof
 void APIENTRY glCompressedTexSubImage3DARB(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLsizei imageSize, const void *data) {
   SGL_DISPATCH->CompressedTexSubImage3D(target, level, xoffset, yoffset, zoffset, width, height, depth, format, imageSize, data);
 }
+void APIENTRY glCopyTexImage1DEXT(GLenum target, GLint level, GLenum internalformat, GLint x, GLint y, GLsizei width, GLint border);
+/* glCopyTexImage1DEXT: the name of glCopyTexImage1D in an extension. */
+void APIENTRY glCopyTexImage1DEXT(GLenum target, GLint level, GLenum internalformat, GLint x, GLint y, GLsizei width, GLint border) {
+  SGL_DISPATCH->CopyTexImage1D(target, level, internalformat, x, y, width, border);
+}
+void APIENTRY glCopyTexImage2DEXT(GLenum target, GLint level, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height, GLint border);
+/* glCopyTexImage2DEXT: the name of glCopyTexImage2D in an extension. */
+void APIENTRY glCopyTexImage2DEXT(GLenum target, GLint level, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height, GLint border) {
+  SGL_DISPATCH->CopyTexImage2D(target, level, internalformat, x, y, width, height, border);
+}
+void APIENTRY glCopyTexSubImage1DEXT(GLenum target, GLint level, GLint xoffset, GLint x, GLint y, GLsizei width);
+/* glCopyTexSubImage1DEXT: the name of glCopyTexSubImage1D in an extension. */
+void APIENTRY glCopyTexSubImage1DEXT(GLenum target, GLint level, GLint xoffset, GLint x, GLint y, GLsizei width) {
+  SGL_DISPATCH->CopyTexSubImage1D(target, level, xoffset, x, y, width);
+}
+void APIENTRY glCopyTexSubImage2DEXT(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height);
+/* glCopyTexSubImage2DEXT: the name of glCopyTexSubImage2D in an extension. */
+void APIENTRY glCopyTexSubImage2DEXT(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height) {
+  SGL_DISPATCH->CopyTexSubImage2D(target, level, xoffset, yoffset, x, y, width, height);
+}
 void APIENTRY glCopyTexSubImage3DEXT(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLint x, GLint y, GLsizei width, GLsizei height);
 /* glCopyTexSubImage3DEXT: the name of glCopyTexSubImage3D in an extension. */
 void APIENTRY glCopyTexSubImage3DEXT(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLint x, GLint y, GLsizei width, GLsizei height) {
@@ -8259,6 +8389,11 @@ void APIENTRY glDeleteQueriesARB(GLsizei n, const GLuint *ids);
 /* glDeleteQueriesARB: the name of glDeleteQueries in an extension. */
 void APIENTRY glDeleteQueriesARB(GLsizei n, const GLuint *ids) {
   SGL_DISPATCH->DeleteQueries(n, ids);
+}
+void APIENTRY glDeleteTexturesEXT(GLsizei n, const GLuint *textures);
+/* glDeleteTexturesEXT: the name of glDeleteTextures in an extension. */
+void APIENTRY glDeleteTexturesEXT(GLsizei n, const GLuint *textures) {
+  SGL_DISPATCH->DeleteTextures(n, textures);
 }
 void APIENTRY glDrawRangeElementsEXT(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices);
 /* glDrawRangeElementsEXT: the name of glDrawRangeElements in an extension. */
@@ -8305,6 +8440,11 @@ void APIENTRY glGenQueriesARB(GLsizei n, GLuint *ids);
 void APIENTRY glGenQueriesARB(GLsizei n, GLuint *ids) {
   SGL_DISPATCH->GenQueries(n, ids);
 }
+void APIENTRY glGenTexturesEXT(GLsizei n, GLuint *textures);
+/* glGenTexturesEXT: the name of glGenTextures in an extension. */
+void APIENTRY glGenTexturesEXT(GLsizei n, GLuint *textures) {
+  SGL_DISPATCH->GenTextures(n, textures);
+}
 void APIENTRY glGetBufferParameterivARB(GLenum target, GLenum pname, GLint *params);
 /* glGetBufferParameterivARB: the name of glGetBufferParameteriv in an extension. */
 void APIENTRY glGetBufferParameterivARB(GLenum target, GLenum pname, GLint *params) {
@@ -8350,6 +8490,11 @@ GLboolean APIENTRY glIsQueryARB(GLuint id);
 GLboolean APIENTRY glIsQueryARB(GLuint id) {
   return SGL_DISPATCH->IsQuery(id);
 }
+GLboolean APIENTRY glIsTextureEXT(GLuint texture);
+/* glIsTextureEXT: the name of glIsTexture in an extension. */
+GLboolean APIENTRY glIsTextureEXT(GLuint texture) {
+  return SGL_DISPATCH->IsTexture(texture);
+}
 void APIENTRY glLoadTransposeMatrixdARB(const GLdouble *m);
 /* glLoadTransposeMatrixdARB: the name of glLoadTransposeMatrixd in an extension. */
 void APIENTRY glLoadTransposeMatrixdARB(const GLdouble *m) {
@@ -8359,6 +8504,16 @@ void APIENTRY glLoadTransposeMatrixfARB(const GLfloat *m);
 /* glLoadTransposeMatrixfARB: the name of glLoadTransposeMatrixf in an extension. */
 void APIENTRY glLoadTransposeMatrixfARB(const GLfloat *m) {
   SGL_DISPATCH->LoadTransposeMatrixf(m);
+}
+void APIENTRY glMTexCoord2fSGIS(GLenum target, GLfloat s, GLfloat t);
+/* glMTexCoord2fSGIS: the name of glMultiTexCoord2fSGIS in an extension. */
+void APIENTRY glMTexCoord2fSGIS(GLenum target, GLfloat s, GLfloat t) {
+  SGL_DISPATCH->MultiTexCoord2fSGIS(target, s, t);
+}
+void APIENTRY glMTexCoord2fvSGIS(GLenum target, const GLfloat *v);
+/* glMTexCoord2fvSGIS: the name of glMultiTexCoord2fvSGIS in an extension. */
+void APIENTRY glMTexCoord2fvSGIS(GLenum target, const GLfloat *v) {
+  SGL_DISPATCH->MultiTexCoord2fvSGIS(target, v);
 }
 void * APIENTRY glMapBufferARB(GLenum target, GLenum access);
 /* glMapBufferARB: the name of glMapBuffer in an extension. */
@@ -8565,6 +8720,11 @@ void APIENTRY glPointParameterfvEXT(GLenum pname, const GLfloat *params);
 void APIENTRY glPointParameterfvEXT(GLenum pname, const GLfloat *params) {
   SGL_DISPATCH->PointParameterfv(pname, params);
 }
+void APIENTRY glPrioritizeTexturesEXT(GLsizei n, const GLuint *textures, const GLfloat *priorities);
+/* glPrioritizeTexturesEXT: the name of glPrioritizeTextures in an extension. */
+void APIENTRY glPrioritizeTexturesEXT(GLsizei n, const GLuint *textures, const GLfloat *priorities) {
+  SGL_DISPATCH->PrioritizeTextures(n, textures, priorities);
+}
 void APIENTRY glSampleCoverageARB(GLfloat value, GLboolean invert);
 /* glSampleCoverageARB: the name of glSampleCoverage in an extension. */
 void APIENTRY glSampleCoverageARB(GLfloat value, GLboolean invert) {
@@ -8659,6 +8819,16 @@ void APIENTRY glTexImage3DEXT(GLenum target, GLint level, GLint internalformat, 
 /* glTexImage3DEXT: the name of glTexImage3D in an extension. */
 void APIENTRY glTexImage3DEXT(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, const void *pixels) {
   SGL_DISPATCH->TexImage3D(target, level, internalformat, width, height, depth, border, format, type, pixels);
+}
+void APIENTRY glTexSubImage1DEXT(GLenum target, GLint level, GLint xoffset, GLsizei width, GLenum format, GLenum type, const void *pixels);
+/* glTexSubImage1DEXT: the name of glTexSubImage1D in an extension. */
+void APIENTRY glTexSubImage1DEXT(GLenum target, GLint level, GLint xoffset, GLsizei width, GLenum format, GLenum type, const void *pixels) {
+  SGL_DISPATCH->TexSubImage1D(target, level, xoffset, width, format, type, pixels);
+}
+void APIENTRY glTexSubImage2DEXT(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *pixels);
+/* glTexSubImage2DEXT: the name of glTexSubImage2D in an extension. */
+void APIENTRY glTexSubImage2DEXT(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *pixels) {
+  SGL_DISPATCH->TexSubImage2D(target, level, xoffset, yoffset, width, height, format, type, pixels);
 }
 void APIENTRY glTexSubImage3DEXT(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, const void *pixels);
 /* glTexSubImage3DEXT: the name of glTexSubImage3D in an extension. */
@@ -8884,9 +9054,19 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetQueryiv", (void (*)(void))glGetQueryiv},
   {"glGetQueryObjectiv", (void (*)(void))glGetQueryObjectiv},
   {"glGetQueryObjectuiv", (void (*)(void))glGetQueryObjectuiv},
+  {"glLockArraysEXT", (void (*)(void))glLockArraysEXT},
+  {"glUnlockArraysEXT", (void (*)(void))glUnlockArraysEXT},
+  {"glPolygonOffsetEXT", (void (*)(void))glPolygonOffsetEXT},
+  {"glSelectTextureSGIS", (void (*)(void))glSelectTextureSGIS},
+  {"glSelectTextureCoordSetSGIS", (void (*)(void))glSelectTextureCoordSetSGIS},
+  {"glSelectTextureTransformSGIS", (void (*)(void))glSelectTextureTransformSGIS},
+  {"glMultiTexCoord2fSGIS", (void (*)(void))glMultiTexCoord2fSGIS},
+  {"glMultiTexCoord2fvSGIS", (void (*)(void))glMultiTexCoord2fvSGIS},
   {"glActiveTextureARB", (void (*)(void))glActiveTextureARB},
+  {"glAreTexturesResidentEXT", (void (*)(void))glAreTexturesResidentEXT},
   {"glBeginQueryARB", (void (*)(void))glBeginQueryARB},
   {"glBindBufferARB", (void (*)(void))glBindBufferARB},
+  {"glBindTextureEXT", (void (*)(void))glBindTextureEXT},
   {"glBlendColorEXT", (void (*)(void))glBlendColorEXT},
   {"glBlendEquationEXT", (void (*)(void))glBlendEquationEXT},
   {"glBlendFuncSeparateEXT", (void (*)(void))glBlendFuncSeparateEXT},
@@ -8899,9 +9079,14 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glCompressedTexSubImage1DARB", (void (*)(void))glCompressedTexSubImage1DARB},
   {"glCompressedTexSubImage2DARB", (void (*)(void))glCompressedTexSubImage2DARB},
   {"glCompressedTexSubImage3DARB", (void (*)(void))glCompressedTexSubImage3DARB},
+  {"glCopyTexImage1DEXT", (void (*)(void))glCopyTexImage1DEXT},
+  {"glCopyTexImage2DEXT", (void (*)(void))glCopyTexImage2DEXT},
+  {"glCopyTexSubImage1DEXT", (void (*)(void))glCopyTexSubImage1DEXT},
+  {"glCopyTexSubImage2DEXT", (void (*)(void))glCopyTexSubImage2DEXT},
   {"glCopyTexSubImage3DEXT", (void (*)(void))glCopyTexSubImage3DEXT},
   {"glDeleteBuffersARB", (void (*)(void))glDeleteBuffersARB},
   {"glDeleteQueriesARB", (void (*)(void))glDeleteQueriesARB},
+  {"glDeleteTexturesEXT", (void (*)(void))glDeleteTexturesEXT},
   {"glDrawRangeElementsEXT", (void (*)(void))glDrawRangeElementsEXT},
   {"glEndQueryARB", (void (*)(void))glEndQueryARB},
   {"glFogCoordPointerEXT", (void (*)(void))glFogCoordPointerEXT},
@@ -8911,6 +9096,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glFogCoordfvEXT", (void (*)(void))glFogCoordfvEXT},
   {"glGenBuffersARB", (void (*)(void))glGenBuffersARB},
   {"glGenQueriesARB", (void (*)(void))glGenQueriesARB},
+  {"glGenTexturesEXT", (void (*)(void))glGenTexturesEXT},
   {"glGetBufferParameterivARB", (void (*)(void))glGetBufferParameterivARB},
   {"glGetBufferPointervARB", (void (*)(void))glGetBufferPointervARB},
   {"glGetBufferSubDataARB", (void (*)(void))glGetBufferSubDataARB},
@@ -8920,8 +9106,11 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetQueryivARB", (void (*)(void))glGetQueryivARB},
   {"glIsBufferARB", (void (*)(void))glIsBufferARB},
   {"glIsQueryARB", (void (*)(void))glIsQueryARB},
+  {"glIsTextureEXT", (void (*)(void))glIsTextureEXT},
   {"glLoadTransposeMatrixdARB", (void (*)(void))glLoadTransposeMatrixdARB},
   {"glLoadTransposeMatrixfARB", (void (*)(void))glLoadTransposeMatrixfARB},
+  {"glMTexCoord2fSGIS", (void (*)(void))glMTexCoord2fSGIS},
+  {"glMTexCoord2fvSGIS", (void (*)(void))glMTexCoord2fvSGIS},
   {"glMapBufferARB", (void (*)(void))glMapBufferARB},
   {"glMultTransposeMatrixdARB", (void (*)(void))glMultTransposeMatrixdARB},
   {"glMultTransposeMatrixfARB", (void (*)(void))glMultTransposeMatrixfARB},
@@ -8963,6 +9152,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glPointParameterfEXT", (void (*)(void))glPointParameterfEXT},
   {"glPointParameterfvARB", (void (*)(void))glPointParameterfvARB},
   {"glPointParameterfvEXT", (void (*)(void))glPointParameterfvEXT},
+  {"glPrioritizeTexturesEXT", (void (*)(void))glPrioritizeTexturesEXT},
   {"glSampleCoverageARB", (void (*)(void))glSampleCoverageARB},
   {"glSecondaryColor3bEXT", (void (*)(void))glSecondaryColor3bEXT},
   {"glSecondaryColor3bvEXT", (void (*)(void))glSecondaryColor3bvEXT},
@@ -8982,6 +9172,8 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glSecondaryColor3usvEXT", (void (*)(void))glSecondaryColor3usvEXT},
   {"glSecondaryColorPointerEXT", (void (*)(void))glSecondaryColorPointerEXT},
   {"glTexImage3DEXT", (void (*)(void))glTexImage3DEXT},
+  {"glTexSubImage1DEXT", (void (*)(void))glTexSubImage1DEXT},
+  {"glTexSubImage2DEXT", (void (*)(void))glTexSubImage2DEXT},
   {"glTexSubImage3DEXT", (void (*)(void))glTexSubImage3DEXT},
   {"glUnmapBufferARB", (void (*)(void))glUnmapBufferARB},
   {"glWindowPos2dARB", (void (*)(void))glWindowPos2dARB},

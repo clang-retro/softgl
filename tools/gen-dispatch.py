@@ -174,6 +174,20 @@ EXTENSIONS += [
     ("void", "GetQueryObjectuiv", "GLuint id, GLenum pname, GLuint *params"),
 ]
 
+# Extensions of the period that the programs look for: the arrays that
+# do not change (GL_EXT_compiled_vertex_array), the first polygon offset
+# (GL_EXT_polygon_offset) and the first multitexture (GL_SGIS_multitexture).
+EXTENSIONS += [
+    ("void", "LockArraysEXT", "GLint first, GLsizei count"),
+    ("void", "UnlockArraysEXT", ""),
+    ("void", "PolygonOffsetEXT", "GLfloat factor, GLfloat bias"),
+    ("void", "SelectTextureSGIS", "GLenum target"),
+    ("void", "SelectTextureCoordSetSGIS", "GLenum target"),
+    ("void", "SelectTextureTransformSGIS", "GLenum target"),
+    ("void", "MultiTexCoord2fSGIS", "GLenum target, GLfloat s, GLfloat t"),
+    ("void", "MultiTexCoord2fvSGIS", "GLenum target, const GLfloat *v"),
+]
+
 # Other names of the functions: the names of the ARB and EXT extensions
 # that became part of OpenGL. Each is exported and given by
 # wglGetProcAddress, and calls the entry of the core name.
@@ -197,7 +211,15 @@ ALIASES = dict(
                                 "BufferSubData", "GetBufferSubData", "MapBuffer", "UnmapBuffer",
                                 "GetBufferParameteriv", "GetBufferPointerv", "GenQueries",
                                 "DeleteQueries", "IsQuery", "BeginQuery", "EndQuery", "GetQueryiv",
-                                "GetQueryObjectiv", "GetQueryObjectuiv")])
+                                "GetQueryObjectiv", "GetQueryObjectuiv")]
+    # GL_EXT_texture_object, GL_EXT_copy_texture and GL_EXT_subtexture:
+    # the names of OpenGL 1.1 functions before OpenGL 1.1.
+    + [(n + "EXT", n) for n in ("GenTextures", "DeleteTextures", "BindTexture", "IsTexture",
+                                "AreTexturesResident", "PrioritizeTextures", "CopyTexImage1D",
+                                "CopyTexImage2D", "CopyTexSubImage1D", "CopyTexSubImage2D",
+                                "TexSubImage1D", "TexSubImage2D")]
+    # The names of the 3Dfx MiniGL for GL_SGIS_multitexture.
+    + [("MTexCoord2fSGIS", "MultiTexCoord2fSGIS"), ("MTexCoord2fvSGIS", "MultiTexCoord2fvSGIS")])
 
 # Functions that the specification does not put in display lists: they
 # run at once, also while a list is compiled.
@@ -213,7 +235,7 @@ ColorPointerEXT EdgeFlagPointerEXT GetPointervEXT IndexPointerEXT
 NormalPointerEXT TexCoordPointerEXT VertexPointerEXT GetCompressedTexImage
 CompressedTexImage1D CompressedTexImage3D CompressedTexSubImage1D CompressedTexSubImage3D
 FogCoordPointer SecondaryColorPointer BindBuffer DeleteBuffers GenBuffers BufferData
-BufferSubData MapBuffer UnmapBuffer GenQueries DeleteQueries
+BufferSubData MapBuffer UnmapBuffer GenQueries DeleteQueries LockArraysEXT UnlockArraysEXT
 """.split())
 
 # Functions that call the canonical functions through the current table.
@@ -221,6 +243,8 @@ BufferSubData MapBuffer UnmapBuffer GenQueries DeleteQueries
 THROUGH = set("""
 DrawArrays DrawElements DrawRangeElements ArrayElement ArrayElementEXT DrawArraysEXT
 Map1d Map2d PixelMapuiv PixelMapusv MultiDrawArrays MultiDrawElements
+PolygonOffsetEXT SelectTextureSGIS SelectTextureCoordSetSGIS SelectTextureTransformSGIS
+MultiTexCoord2fSGIS MultiTexCoord2fvSGIS
 """.split())
 
 # Canonical functions whose save function is hand-written (save_NAME in

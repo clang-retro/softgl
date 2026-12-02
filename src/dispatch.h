@@ -477,6 +477,14 @@ struct sgl_dispatch {
   void (APIENTRY *GetQueryiv)(GLenum target, GLenum pname, GLint *params);
   void (APIENTRY *GetQueryObjectiv)(GLuint id, GLenum pname, GLint *params);
   void (APIENTRY *GetQueryObjectuiv)(GLuint id, GLenum pname, GLuint *params);
+  void (APIENTRY *LockArraysEXT)(GLint first, GLsizei count);
+  void (APIENTRY *UnlockArraysEXT)(void);
+  void (APIENTRY *PolygonOffsetEXT)(GLfloat factor, GLfloat bias);
+  void (APIENTRY *SelectTextureSGIS)(GLenum target);
+  void (APIENTRY *SelectTextureCoordSetSGIS)(GLenum target);
+  void (APIENTRY *SelectTextureTransformSGIS)(GLenum target);
+  void (APIENTRY *MultiTexCoord2fSGIS)(GLenum target, GLfloat s, GLfloat t);
+  void (APIENTRY *MultiTexCoord2fvSGIS)(GLenum target, const GLfloat *v);
 };
 
 /* The operation codes of the commands in a display list. */
@@ -824,6 +832,14 @@ void APIENTRY sgl_EndQuery(GLenum target);
 void APIENTRY sgl_GetQueryiv(GLenum target, GLenum pname, GLint *params);
 void APIENTRY sgl_GetQueryObjectiv(GLuint id, GLenum pname, GLint *params);
 void APIENTRY sgl_GetQueryObjectuiv(GLuint id, GLenum pname, GLuint *params);
+void APIENTRY sgl_LockArraysEXT(GLint first, GLsizei count);
+void APIENTRY sgl_UnlockArraysEXT(void);
+void APIENTRY sgl_PolygonOffsetEXT(GLfloat factor, GLfloat bias);
+void APIENTRY sgl_SelectTextureSGIS(GLenum target);
+void APIENTRY sgl_SelectTextureCoordSetSGIS(GLenum target);
+void APIENTRY sgl_SelectTextureTransformSGIS(GLenum target);
+void APIENTRY sgl_MultiTexCoord2fSGIS(GLenum target, GLfloat s, GLfloat t);
+void APIENTRY sgl_MultiTexCoord2fvSGIS(GLenum target, const GLfloat *v);
 
 /* The hand-written save functions (list.c). */
 void APIENTRY save_TexImage1D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLint border, GLenum format, GLenum type, const void *pixels);

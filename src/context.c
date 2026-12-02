@@ -29,7 +29,11 @@ static const char kExtensions[] =
     "GL_NV_blend_square GL_EXT_stencil_wrap GL_EXT_texture_lod_bias GL_SGIS_generate_mipmap "
     "GL_ARB_depth_texture GL_ARB_shadow GL_ARB_window_pos GL_EXT_multi_draw_arrays "
     "GL_ARB_point_parameters GL_EXT_point_parameters GL_EXT_secondary_color GL_EXT_fog_coord "
-    "GL_ARB_vertex_buffer_object GL_ARB_occlusion_query GL_EXT_shadow_funcs";
+    "GL_ARB_vertex_buffer_object GL_ARB_occlusion_query GL_EXT_shadow_funcs "
+    "GL_EXT_abgr GL_EXT_texture GL_EXT_texture_object GL_EXT_copy_texture GL_EXT_subtexture "
+    "GL_EXT_polygon_offset GL_EXT_compiled_vertex_array GL_EXT_shared_texture_palette "
+    "GL_SGIS_multitexture GL_SGIS_texture_border_clamp GL_IBM_texture_mirrored_repeat "
+    "GL_NV_texgen_reflection GL_EXT_clip_volume_hint";
 
 /* Records error e, if no error is recorded yet. */
 void sgl_error(GLenum e) {
@@ -109,6 +113,7 @@ int sgl_cap_index(GLenum cap) {
     case GL_SAMPLE_ALPHA_TO_ONE: return SGL_SAMPLE_ALPHA_TO_ONE;
     case GL_SAMPLE_COVERAGE: return SGL_SAMPLE_COVERAGE;
     case GL_COLOR_SUM: return SGL_COLOR_SUM;
+    case GL_SHARED_TEXTURE_PALETTE_EXT: return SGL_SHARED_TEXTURE_PALETTE;
     case GL_POINT_SMOOTH: return SGL_POINT_SMOOTH;
     case GL_POLYGON_SMOOTH: return SGL_POLYGON_SMOOTH;
     case GL_POLYGON_STIPPLE: return SGL_POLYGON_STIPPLE;
@@ -254,6 +259,7 @@ static void init_attrib(sgl_attrib *a) {
   a->hint_perspective = a->hint_point = a->hint_line = a->hint_polygon = a->hint_fog = GL_DONT_CARE;
   a->hint_compression = GL_DONT_CARE;
   a->hint_mipmap = GL_DONT_CARE;
+  a->hint_clip_volume = GL_DONT_CARE;
   a->enabled[SGL_MULTISAMPLE] = 1;
   a->sample_coverage = 1.0f;
   a->grid1_n = a->grid2_un = a->grid2_vn = 1;
@@ -318,6 +324,8 @@ sgl_context *sgl_create_context(sgl_context *share) {
   c->table = &sgl_exec_table;
   c->error = GL_NO_ERROR;
   init_attrib(&c->a);
+  c->shared_palette_format = GL_RGBA;
+  c->shared_palette_serial = sgl_new_serial();
   init_client(&c->c);
   sgl_stack_init(&c->modelview, SGL_MODELVIEW_DEPTH);
   sgl_stack_init(&c->projection, SGL_PROJECTION_DEPTH);
@@ -591,6 +599,7 @@ void APIENTRY sgl_Hint(GLenum target, GLenum mode) {
     case GL_FOG_HINT: c->a.hint_fog = mode; break;
     case GL_TEXTURE_COMPRESSION_HINT: c->a.hint_compression = mode; break;
     case GL_GENERATE_MIPMAP_HINT: c->a.hint_mipmap = mode; break;
+    case GL_CLIP_VOLUME_CLIPPING_HINT_EXT: c->a.hint_clip_volume = mode; break;
     default: sgl_error(GL_INVALID_ENUM); break;
   }
 }
@@ -1188,6 +1197,7 @@ void APIENTRY sgl_PopAttrib(void) {
   RESTORE(GL_HINT_BIT, hint_fog);
   RESTORE(GL_HINT_BIT, hint_compression);
   RESTORE(GL_HINT_BIT, hint_mipmap);
+  RESTORE(GL_HINT_BIT, hint_clip_volume);
   RESTORE(GL_MULTISAMPLE_BIT, sample_coverage);
   RESTORE(GL_MULTISAMPLE_BIT, sample_invert);
   RESTORE_ARRAY(GL_SCISSOR_BIT, scissor);
@@ -1444,6 +1454,12 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
       return 3;
     case GL_MAX_TEXTURE_LOD_BIAS: v[0] = SGL_MAX_LOD_BIAS; *kind = Q_FLOAT; return 1;
     case GL_GENERATE_MIPMAP_HINT: v[0] = a->hint_mipmap; *kind = Q_ENUM; return 1;
+    case GL_CLIP_VOLUME_CLIPPING_HINT_EXT: v[0] = a->hint_clip_volume; *kind = Q_ENUM; return 1;
+    case GL_ARRAY_ELEMENT_LOCK_FIRST_EXT: v[0] = c->lock_first; return 1;
+    case GL_ARRAY_ELEMENT_LOCK_COUNT_EXT: v[0] = c->lock_count; return 1;
+    case GL_POLYGON_OFFSET_BIAS_EXT: v[0] = a->offset_units / sgl_depth_units(); *kind = Q_FLOAT; return 1;
+    case GL_SELECTED_TEXTURE_SGIS: v[0] = GL_TEXTURE0_SGIS + u; *kind = Q_ENUM; return 1;
+    case GL_MAX_TEXTURES_SGIS: v[0] = SGL_MAX_TEXTURE_UNITS; return 1;
     case GL_SECONDARY_COLOR_ARRAY_SIZE: v[0] = c->c.color2.size; return 1;
     case GL_SECONDARY_COLOR_ARRAY_TYPE: v[0] = c->c.color2.type; *kind = Q_ENUM; return 1;
     case GL_SECONDARY_COLOR_ARRAY_STRIDE: v[0] = c->c.color2.stride; return 1;
