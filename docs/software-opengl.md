@@ -211,6 +211,25 @@ histogram and the minmax. Refer to `src/imaging.c`.
 - The state is made at the first use: a program that does not use the
   imaging subset does not use its memory (approximately 20 KB).
 
+### Texture borders
+
+A 1D or 2D texture image can have a border of one texel (`border` = 1).
+softgl keeps the border texels of an RGBA image. Refer to
+`src/texture.c` and `src/raster.c`.
+
+- With `GL_CLAMP` and the linear filter, the edge pixels mix the edge
+  texels with the border texels. The coordinate is clamped to [0, 1].
+- With `GL_CLAMP` and the nearest filter, softgl uses the edge texel.
+- A level with no border texels uses the border color
+  (`GL_TEXTURE_BORDER_COLOR`) for `GL_CLAMP`.
+- `glTexSubImage1D` and `glTexSubImage2D` can change the border
+  texels: the offsets start at -1.
+- These levels use the border color for `GL_CLAMP`: a 3D texture, a
+  color index texture and a depth texture. A cube map uses
+  `GL_CLAMP_TO_EDGE`.
+- The Glide and Warp3D back ends do not use the border texels. They
+  use the edge texels.
+
 ### Shared palette and SGIS multitexture
 
 With `GL_SHARED_TEXTURE_PALETTE_EXT` on, all the paletted textures use

@@ -31,7 +31,7 @@ The status words are:
 | 1.0 | Evaluators | Done | |
 | 1.0 | Selection and feedback | Done | |
 | 1.0 | Color index mode | Done | `sgl_create_index_context` |
-| 1.0 | Texture borders (`border` = 1) | Partial | softgl removes the border texels. `GL_CLAMP` operates as `GL_CLAMP_TO_EDGE`. |
+| 1.0 | Texture borders (`border` = 1), `GL_CLAMP` | Done | `tests/border.c`. Refer to "Texture borders" in `software-opengl.md` for the limits. |
 | 1.0 | Stereo, auxiliary buffers | Missing | `GL_STEREO` is false and `GL_AUX_BUFFERS` is 0. This is permitted. |
 | 1.1 | Vertex arrays, texture objects, polygon offset | Done | |
 | 1.1 | `glCopyTexImage`, `glTexSubImage`, internal formats, proxies | Done | |

@@ -18,8 +18,10 @@
  * with perspective correction. Between them the coordinates are linear. */
 #define PERSP_STEP 16
 
-/* The wrap modes of the rasterizer. GL_CLAMP is WRAP_EDGE. */
-enum { WRAP_REPEAT, WRAP_EDGE, WRAP_BORDER, WRAP_MIRROR };
+/* The wrap modes of the rasterizer. WRAP_CLAMP is GL_CLAMP: the
+ * coordinate is clamped to [0, 1], and the linear filter mixes the
+ * texels of the edge with the border. */
+enum { WRAP_REPEAT, WRAP_EDGE, WRAP_BORDER, WRAP_MIRROR, WRAP_CLAMP };
 
 /* Gives the WRAP_ value of a wrap mode of glTexParameter. */
 static int wrap_of(GLenum mode) {
@@ -27,6 +29,7 @@ static int wrap_of(GLenum mode) {
     case GL_REPEAT: return WRAP_REPEAT;
     case GL_CLAMP_TO_BORDER: return WRAP_BORDER;
     case GL_MIRRORED_REPEAT: return WRAP_MIRROR;
+    case GL_CLAMP: return WRAP_CLAMP;
     default: return WRAP_EDGE;
   }
 }
@@ -42,6 +45,11 @@ typedef struct tunit {
   int hlog, dmask;              /* a 3D texture: images of 1 << (wlog + hlog) texels */
   int wrap_s, wrap_t, wrap_r;   /* WRAP_ values */
   uint32_t border;              /* the border color, for WRAP_BORDER */
+  /* The level with its border texels ((tw + 2) x rows), or NULL: then
+   * the border is the border color. ring_dy is 1 when the level has a
+   * border row above and below (a 2D texture). */
+  const uint32_t *ring;
+  int ring_w, ring_dy;
   int linear;
   GLenum env, base;
   int envc[4];
@@ -155,6 +163,14 @@ static void setup_texture(frag *f, int k, int u, const sgl_texture *t, GLfloat r
   /* A 1D texture has one row: t does not change the texel. */
   x->wrap_t = t->target == GL_TEXTURE_1D ? WRAP_REPEAT : wrap_of(t->wrap_t);
   x->wrap_r = wrap_of(t->wrap_r);
+  x->ring = t->target == GL_TEXTURE_1D || t->target == GL_TEXTURE_2D ? lv->bordered : NULL;
+  x->ring_w = lv->width + 2;
+  x->ring_dy = t->target == GL_TEXTURE_2D ? 1 : 0;
+  if (t->target == GL_TEXTURE_CUBE_MAP) {
+    /* The faces of a cube map have no border. */
+    if (x->wrap_s == WRAP_CLAMP) x->wrap_s = WRAP_EDGE;
+    if (x->wrap_t == WRAP_CLAMP) x->wrap_t = WRAP_EDGE;
+  }
   x->hlog = lv->hlog;
   x->dmask = lv->depth - 1;
   x->three_d = t->target == GL_TEXTURE_3D;
@@ -361,7 +377,8 @@ static inline int mul255(int a, int b) {
 }
 
 /* Gives the texel index of x (any integer) by the wrap mode of a size
- * of mask + 1 texels (a power of two), or -1 for the border. */
+ * of mask + 1 texels (a power of two), or -1 or mask + 1 for the border
+ * before or after the texels. */
 static inline int wrap_coord(int x, int mask, int mode) {
   switch (mode) {
     case WRAP_REPEAT: return x & mask;
@@ -369,7 +386,7 @@ static inline int wrap_coord(int x, int mask, int mode) {
       int p = x & (2 * mask + 1);
       return p > mask ? 2 * mask + 1 - p : p;
     }
-    case WRAP_BORDER: return x < 0 || x > mask ? -1 : x;
+    case WRAP_BORDER: case WRAP_CLAMP: return x < 0 ? -1 : (x > mask ? mask + 1 : x);
     default: return x < 0 ? 0 : (x > mask ? mask : x);
   }
 }
@@ -377,8 +394,18 @@ static inline int wrap_coord(int x, int mask, int mode) {
 /* Gives the texel at x, y (texel indices from wrap_coord) of the image
  * img of a unit. */
 static inline uint32_t texel_at(const tunit *f, const uint32_t *img, int x, int y) {
-  if ((x | y) < 0) return f->border;
+  if ((unsigned)x > (unsigned)f->wmask || (unsigned)y > (unsigned)f->hmask) {
+    /* The border: a border texel of the level, or the border color. */
+    if (f->ring) return f->ring[(y + f->ring_dy) * f->ring_w + x + 1];
+    return f->border;
+  }
   return img[(y << f->wlog) + x];
+}
+
+/* Clamps s (texel units, 16.16) to [0, size] for GL_CLAMP. */
+static inline int32_t clamp_st(int32_t s, int mask) {
+  int32_t top = (int32_t)(mask + 1) << 16;
+  return s < 0 ? 0 : (s > top ? top : s);
 }
 
 /* Gives a texel of image img of the texture of a unit at s, t (texel
@@ -388,9 +415,15 @@ static inline uint32_t fetch_at(const tunit *f, const uint32_t *img, int32_t s, 
     int x = s >> 16, y = t >> 16;
     if (f->wrap_s == WRAP_REPEAT && f->wrap_t == WRAP_REPEAT)
       return img[((y & f->hmask) << f->wlog) + (x & f->wmask)];
-    return texel_at(f, img, wrap_coord(x, f->wmask, f->wrap_s), wrap_coord(y, f->hmask, f->wrap_t));
+    /* The nearest filter with GL_CLAMP gives the texel of the edge. */
+    return texel_at(f, img, wrap_coord(x, f->wmask, f->wrap_s == WRAP_CLAMP ? WRAP_EDGE : f->wrap_s),
+                    wrap_coord(y, f->hmask, f->wrap_t == WRAP_CLAMP ? WRAP_EDGE : f->wrap_t));
   } else {
-    int32_t u = s - 0x8000, v = t - 0x8000;
+    int32_t u, v;
+    if (f->wrap_s == WRAP_CLAMP) s = clamp_st(s, f->wmask);
+    if (f->wrap_t == WRAP_CLAMP) t = clamp_st(t, f->hmask);
+    u = s - 0x8000;
+    v = t - 0x8000;
     int x0 = u >> 16, y0 = v >> 16;
     int fx = (u >> 8) & 0xFF, fy = (v >> 8) & 0xFF;
     int x1 = wrap_coord(x0 + 1, f->wmask, f->wrap_s), y1 = wrap_coord(y0 + 1, f->hmask, f->wrap_t);
@@ -417,7 +450,7 @@ static inline uint32_t fetch_at(const tunit *f, const uint32_t *img, int32_t s, 
 
 /* Gives the image z of a 3D texture, or NULL for the border. */
 static inline const uint32_t *image_of(const tunit *f, int z) {
-  return z < 0 ? NULL : f->texels + ((size_t)z << (f->wlog + f->hlog));
+  return (unsigned)z > (unsigned)f->dmask ? NULL : f->texels + ((size_t)z << (f->wlog + f->hlog));
 }
 
 /* Gives a texel of a 3D texture at s, t, r (texel units, 16.16). The
@@ -430,6 +463,7 @@ static uint32_t fetch3(const tunit *f, int32_t s, int32_t t, int32_t r) {
     i0 = image_of(f, wrap_coord(r >> 16, f->dmask, f->wrap_r));
     return i0 ? fetch_at(f, i0, s, t) : f->border;
   }
+  if (f->wrap_r == WRAP_CLAMP) r = clamp_st(r, f->dmask);
   r -= 0x8000;
   z0 = r >> 16;
   fz = (r >> 8) & 0xFF;
@@ -482,7 +516,7 @@ static uint32_t fetch_cube(const tunit *f, int32_t s, int32_t t, int32_t r) {
 /* Gives the depth texel at x, y (texel indices from wrap_coord) of a
  * unit. */
 static inline uint32_t depth_at(const tunit *f, int x, int y) {
-  if ((x | y) < 0) return f->border_depth;
+  if ((unsigned)x > (unsigned)f->wmask || (unsigned)y > (unsigned)f->hmask) return f->border_depth;
   return f->texels[(y << f->wlog) + x];
 }
 

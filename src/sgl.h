@@ -210,6 +210,9 @@ typedef struct sgl_level {
   uint8_t *compressed;     /* an S3TC level: the blocks as given, for glGetCompressedTexImage */
   size_t compressed_size;
   GLint border;
+  /* A 1D or 2D level with a border: all its texels with the border
+   * ((width + 2) x (height + 2), or (width + 2) x 1 for 1D), or NULL. */
+  uint32_t *bordered;
 } sgl_level;
 
 /* A texture object. */
