@@ -16,3 +16,4 @@
 - [Atari ST and Falcon](atari.md)
 - [OS/2](os2.md): the `pgl` calls, for OpenGL in Presentation Manager
   windows.
+- [GLX](glx.md): the GLX calls, for OpenGL in X11 windows.

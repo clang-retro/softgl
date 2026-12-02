@@ -16,6 +16,11 @@
 #   make glide-dos  builds build/libsoftgl-glide-dos.a (the Glide back
 #                   end with the built-in Voodoo driver), its example and
 #                   its test, with the 32-bit DOS compiler
+#   make x11        builds build/libsoftgl-x11.a (the GLX calls on Xlib),
+#                   its example and its test. It needs the Xlib headers
+#                   and library (X11_CFLAGS and X11_LIBS)
+#   make x11-check  builds and runs the GLX test. It needs an X server
+#                   (DISPLAY), for example Xvfb
 #
 # Set CC, CFLAGS and AR for a cross compiler, for example:
 #   make CC="clang --target=m68k-apple-macos" AR=llvm-ar
@@ -70,6 +75,35 @@ $(OUT)/libsoftgl-os2.a: $(OS2_OBJS)
 $(OUT)/examples/os2/pmcube.exe: examples/os2/pmcube.c $(OUT)/libsoftgl-os2.a $(OUT)/libsoftgl.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -mwindows -std=gnu99 -Wall -Iinclude $< $(OUT)/libsoftgl-os2.a $(OUT)/libsoftgl.a -lm -o $@
+
+# The GLX calls on Xlib, for X11 systems.
+X11_CFLAGS ?=
+X11_LIBS ?= -lX11
+X11_SRCS := backends/x11/glx.c
+X11_OBJS := $(patsubst %.c,$(OUT)/%.o,$(X11_SRCS))
+
+x11: $(OUT)/libsoftgl-x11.a $(OUT)/examples/x11/xcube $(OUT)/tests/x11/glxtest
+
+x11-check: x11
+	$(OUT)/tests/x11/glxtest
+
+$(OUT)/libsoftgl-x11.a: $(X11_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+$(OUT)/backends/x11/%.o: backends/x11/%.c include/GL/glx.h include/softgl.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGL_CFLAGS) $(X11_CFLAGS) -c $< -o $@
+
+$(OUT)/examples/x11/%: examples/x11/%.c $(OUT)/libsoftgl-x11.a $(OUT)/libsoftgl.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -std=gnu99 -Wall -Iinclude $(X11_CFLAGS) -c $< -o $@.o
+	$(if $(NURBS_SRCS),$(CXX),$(CC)) $(CFLAGS) $@.o $(OUT)/libsoftgl-x11.a $(OUT)/libsoftgl.a $(X11_LIBS) -lm -o $@
+
+$(OUT)/tests/x11/%: tests/x11/%.c $(OUT)/libsoftgl-x11.a $(OUT)/libsoftgl.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -std=gnu99 -Wall -Iinclude $(X11_CFLAGS) -c $< -o $@.o
+	$(if $(NURBS_SRCS),$(CXX),$(CC)) $(CFLAGS) $@.o $(OUT)/libsoftgl-x11.a $(OUT)/libsoftgl.a $(X11_LIBS) -lm -o $@
 
 # The Atari back end. Build it with the Atari TOS compiler.
 ATARI_SRCS := backends/atari/atari.c backends/common/c2p.c
@@ -167,4 +201,4 @@ dispatch:
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all amiga atari glide glide-dos os2 tests check dispatch clean
+.PHONY: all amiga atari glide glide-dos os2 x11 x11-check tests check dispatch clean

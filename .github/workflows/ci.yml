@@ -35,6 +35,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends gcc-multilib g++-multilib
           make -j"$(nproc)" check CC=${{ matrix.cc }} OUT=build32 \
             CFLAGS="-O2 -m32 -Werror -DSGL_DEPTH_BITS=16"
+      # The GLX calls on Xlib, in Xvfb at 24 and 16 bits for each pixel.
+      - name: Build and test GLX
+        run: |
+          sudo apt-get install -y --no-install-recommends libx11-dev xvfb
+          make -j"$(nproc)" x11 CC=${{ matrix.cc }} CFLAGS="-O2 -Werror"
+          xvfb-run -a -s "-screen 0 640x480x24" build/tests/x11/glxtest
+          xvfb-run -a -s "-screen 0 640x480x16" build/tests/x11/glxtest
 
   # The tests on 64-bit ARM (the processor of Apple silicon Macs), on a
   # Linux runner.

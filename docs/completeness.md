@@ -67,7 +67,7 @@ The status words are:
 | PGL | OS/2 Presentation Manager | Done | [os2.md](os2.md) |
 | AGL | Classic Mac OS, PowerPC | Done | The mac-sdk links to Apple OpenGL. softgl is not used. |
 | AGL | Classic Mac OS, 68k | Missing | MFC gives WGL on 68k. There is no AGL for 68k programs. |
-| GLX | X11 systems of the unix-sdk | Missing | |
+| GLX | X11 systems | Done | GLX 1.3 on Xlib, with `XPutImage`. Refer to [glx.md](glx.md). |
 | Amiga | AmigaOS | Partial | The `sgl_amiga` calls only. There is no StormMesa or MiniGL interface. |
 | Atari | TOS and MiNT | Partial | The `sgl_atari` calls only. |
 | Glide and DOS | 32-bit DOS | Partial | The `sgl_glide` and `sgl_dos` calls only. |
