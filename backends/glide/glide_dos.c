@@ -19,13 +19,14 @@ typedef struct {
 
 /* The built-in drivers: first the 3D cards without a VGA (the Voodoo
  * and the PowerVR), then the VGA cards with a 3D engine. */
-static const driver drivers[] = {{"voodoo", sgl_glide_sst1}, {"powervr", sgl_glide_pvr},
-                                 {"virge", sgl_glide_virge},  {"matrox", sgl_glide_mga},
-                                 {"ati", sgl_glide_ati},      {"rage128", sgl_glide_r128},
-                                 {"sis", sgl_glide_sis},        {"permedia2", sgl_glide_pm2},
-                                 {"savage", sgl_glide_savage},      {"tnt", sgl_glide_tnt},
-                                 {"geforce3", sgl_glide_nv20},
-                                 {"geforce", sgl_glide_nv10},       {"riva128", sgl_glide_nv3}};
+static const driver drivers[] = {
+    {"voodoo", sgl_glide_sst1},   {"powervr", sgl_glide_pvr},
+    {"virge", sgl_glide_virge},   {"matrox", sgl_glide_mga},
+    {"ati", sgl_glide_ati},       {"rage128", sgl_glide_r128},
+    {"radeon", sgl_glide_radeon}, {"sis", sgl_glide_sis},
+    {"permedia2", sgl_glide_pm2}, {"savage", sgl_glide_savage},
+    {"tnt", sgl_glide_tnt},       {"geforce3", sgl_glide_nv20},
+    {"geforce", sgl_glide_nv10},  {"riva128", sgl_glide_nv3}};
 
 /* Gives 1 when the driver in api finds its card. */
 static int has_card(const sgl_glide_api *api) {
