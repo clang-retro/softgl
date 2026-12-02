@@ -86,7 +86,7 @@ $(OUT)/libsoftgl-glide.a: $(GLIDE_OBJS)
 
 # The Glide back end for 32-bit DOS, with the Voodoo driver of softgl in
 # place of a Glide library. Build it with the i386-pc-msdos compiler.
-GLIDE_DOS_SRCS := backends/glide/glide.c backends/glide/glide_sst1.c backends/glide/glide_virge.c backends/glide/glide_mga.c backends/glide/glide_ati.c backends/glide/glide_pvr.c backends/glide/glide_r128.c backends/glide/glide_sis.c backends/glide/glide_pm2.c backends/glide/glide_savage.c backends/glide/glide_tnt.c backends/glide/glide_dos.c \
+GLIDE_DOS_SRCS := backends/glide/glide.c backends/glide/glide_sst1.c backends/glide/glide_virge.c backends/glide/glide_mga.c backends/glide/glide_ati.c backends/glide/glide_pvr.c backends/glide/glide_r128.c backends/glide/glide_sis.c backends/glide/glide_pm2.c backends/glide/glide_savage.c backends/glide/glide_tnt.c backends/glide/glide_nv10.c backends/glide/glide_nv3.c backends/glide/glide_dos.c \
   backends/dos/dos_hw.c
 GLIDE_DOS_OBJS := $(patsubst %.c,$(OUT)/%.o,$(GLIDE_DOS_SRCS))
 
@@ -132,9 +132,9 @@ $(OUT)/glu/%.o: glu/%.cc
 
 TESTS := $(patsubst tests/%.c,$(OUT)/tests/%,$(wildcard tests/*.c))
 
-$(OUT)/tests/%: tests/%.c tests/harness.h $(wildcard backends/*/*.c backends/*/*.h) $(OUT)/libsoftgl.a
+$(OUT)/tests/%: tests/%.c tests/harness.h $(wildcard tests/fake/*.h backends/*/*.c backends/*/*.h) $(OUT)/libsoftgl.a
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) $(SGL_CFLAGS) -c $< -o $@.o
+	$(CC) $(CFLAGS) $(SGL_CFLAGS) -Itests/fake -c $< -o $@.o
 	$(if $(NURBS_SRCS),$(CXX),$(CC)) $(CFLAGS) $@.o $(OUT)/libsoftgl.a -lm -o $@
 
 check: $(TESTS)
