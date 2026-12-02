@@ -56,6 +56,8 @@ typedef struct gr_state {
   int screen_w, screen_h;  /* the screen */
   int ox, oy;              /* the top left of the color buffer on the screen */
   int window;              /* the color buffer is smaller than the screen */
+  int single;              /* single buffered: the card draws the front buffer */
+  int color_buffer;        /* the buffer that the copies lock: front or back */
   int tmus;                /* the number of texture units: 1 or 2 */
   int soft_newer[2];       /* the buffers of softgl are newer: color, depth */
   int hw_newer[2];         /* the buffers of the card are newer: color, depth */
@@ -98,7 +100,7 @@ static void copy_buffers(gr_state *s, int which, int to_card) {
   if (which & 1) {
     memset(&info, 0, sizeof info);
     info.size = (int)sizeof info;
-    if (gr->LfbLock(type, GR_BUFFER_BACKBUFFER, to_card ? GR_LFBWRITEMODE_565 : GR_LFBWRITEMODE_ANY,
+    if (gr->LfbLock(type, s->color_buffer, to_card ? GR_LFBWRITEMODE_565 : GR_LFBWRITEMODE_ANY,
                     GR_ORIGIN_UPPER_LEFT, 0, &info)) {
       for (y = 0; y < s->height; y++) {
         uint16_t *q = (uint16_t *)((uint8_t *)info.ptr + (unsigned long)(y + s->oy) * info.stride) + s->ox;
@@ -115,7 +117,7 @@ static void copy_buffers(gr_state *s, int which, int to_card) {
           }
         }
       }
-      gr->LfbUnlock(type, GR_BUFFER_BACKBUFFER);
+      gr->LfbUnlock(type, s->color_buffer);
     }
   }
   if ((which & 2) && c->depth) {
@@ -836,6 +838,19 @@ static void place(gr_state *s, const sgl_glide *g) {
   s->ox = x, s->oy = y;
 }
 
+/* Clears all of the screen buffer that the card draws to the border
+ * color of g. */
+static void border(gr_state *s, const sgl_glide *g) {
+  int k[2];
+  k[0] = 1, k[1] = 0;
+  if (changed(s, K_CMASK, 2, k)) s->gr->ColorMask(k[0], k[1]);
+  k[0] = 0;
+  if (changed(s, K_DMASK, 1, k)) s->gr->DepthMask(k[0]);
+  forget(s, K_CLIP);
+  s->gr->ClipWindow(0, 0, (unsigned long)s->screen_w, (unsigned long)s->screen_h);
+  s->gr->BufferClear(g->border & 0xFFFFFFul, 0, 0);
+}
+
 /* The present entry: copies what softgl drew last and shows the back
  * buffer of the card. */
 static void gr_present(void *user, sgl_context *c, const uint32_t *pixels, int width, int height,
@@ -844,20 +859,26 @@ static void gr_present(void *user, sgl_context *c, const uint32_t *pixels, int w
   gr_state *s = (gr_state *)g->state;
   (void)c, (void)pixels, (void)width, (void)height, (void)rowpixels;
   to_hardware(s);
-  s->gr->BufferSwap((int)s->interval);
   s->frame++;
+  if (s->single) {
+    /* The card draws on the screen: there is nothing to swap. A window
+     * that moves gets a new screen with the border color; the program
+     * draws its picture again. */
+    int ox = s->ox, oy = s->oy;
+    place(s, g);
+    if (s->ox != ox || s->oy != oy) {
+      border(s, g);
+      s->hw_newer[0] = 1;
+      s->soft_newer[0] = 0;
+    }
+    return;
+  }
+  s->gr->BufferSwap((int)s->interval);
   if (s->window) {
     /* The window can move: it is on the screen at x, y from now on.
      * The rest of the new back buffer gets the border color. */
-    int k[2];
     place(s, g);
-    k[0] = 1, k[1] = 0;
-    if (changed(s, K_CMASK, 2, k)) s->gr->ColorMask(k[0], k[1]);
-    k[0] = 0;
-    if (changed(s, K_DMASK, 1, k)) s->gr->DepthMask(k[0]);
-    forget(s, K_CLIP);
-    s->gr->ClipWindow(0, 0, (unsigned long)s->screen_w, (unsigned long)s->screen_h);
-    s->gr->BufferClear(g->border & 0xFFFFFFul, 0, 0);
+    border(s, g);
   }
   /* The new back buffer is the card's: softgl must read it before it
    * draws. */
@@ -928,6 +949,7 @@ int sgl_glide_attach(sgl_glide *g, sgl_context *ctx) {
   int res, i;
   if (!g || !ctx || !g->api) return 0;
   gr = g->api;
+  if ((g->flags & SGL_GLIDE_SINGLE) && !gr->RenderBuffer) return 0;
   res = resolution(g->width, g->height);
   if (res < 0 || ctx->width > g->width || ctx->height > g->height || ctx->width < 1 || ctx->height < 1 ||
       !ctx->color)
@@ -956,6 +978,8 @@ int sgl_glide_attach(sgl_glide *g, sgl_context *ctx) {
   s->screen_w = g->width;
   s->screen_h = g->height;
   s->window = ctx->width != g->width || ctx->height != g->height;
+  s->single = (g->flags & SGL_GLIDE_SINGLE) != 0;
+  s->color_buffer = s->single ? GR_BUFFER_FRONTBUFFER : GR_BUFFER_BACKBUFFER;
   place(s, g);
   s->tmus = tmu_count(hw);
   s->interval = (g->flags & SGL_GLIDE_NO_VSYNC) ? 0 : 1;
@@ -965,6 +989,13 @@ int sgl_glide_attach(sgl_glide *g, sgl_context *ctx) {
   }
   /* softgl culls; the card draws both faces. */
   gr->CullMode(GR_CULL_DISABLE);
+  if (s->single) {
+    /* The card draws on the screen. The screen gets the border color
+     * out of the window; the first copy to the card puts the picture of
+     * softgl in the window. */
+    gr->RenderBuffer(GR_BUFFER_FRONTBUFFER);
+    if (s->window) border(s, g);
+  }
   s->soft_newer[0] = s->soft_newer[1] = 1;
   g->state = s;
   if (!sgl_set_backend(ctx, &gr_backend, g)) {

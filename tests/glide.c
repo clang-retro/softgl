@@ -45,6 +45,7 @@ static struct {
   int filter[2][2], mipmap_mode[2];
   uint16_t color[SH][SW], aux[SH][SW];
   int ntmu;
+  int render_buffer, last_lock_buffer;
 } gr;
 
 /* Records grGlideInit. */
@@ -188,6 +189,7 @@ static int f_lock(int type, int buffer, int wm, int origin, int pipe, sgl_gr_lfb
     gr.locks_read++;
   else
     gr.locks_write++;
+  if (buffer != GR_BUFFER_AUXBUFFER) gr.last_lock_buffer = buffer;
   info->ptr = buffer == GR_BUFFER_AUXBUFFER ? (void *)gr.aux : (void *)gr.color;
   info->stride = SW * 2;
   return 1;
@@ -199,12 +201,16 @@ static int f_unlock(int type, int buffer) {
 }
 
 /* The Glide table of the test. */
+/* Records grRenderBuffer. */
+static void f_render(int buffer) { gr.render_buffer = buffer; }
+
 static sgl_glide_api api = {
     f_init,     f_shutdown, f_query,    f_select,  f_open,     f_close,    f_idle,   f_clear,
     f_swap,     f_tri,      f_line,     f_point,   f_dmode,    f_dfunc,    f_dmask,  f_cmask,
     f_ccombine, f_acombine, f_tcombine, f_blend,   f_afunc,    f_aref,     f_fogmode, f_fogcolor,
     f_fogtable, f_clip,     f_cull,     f_dither,  f_texmin,   f_texmax,   f_texmem, f_download,
-    f_source,   f_filter,   f_clamp,    f_mipmap,  f_lock,     f_unlock,   NULL};
+    f_source,   f_filter,   f_clamp,    f_mipmap,  f_lock,     f_unlock,   NULL,     0,
+    f_render};
 
 static uint32_t pixels[SW * SH];
 
@@ -502,6 +508,43 @@ static void test_window(void) {
   check("close of a window", gr.closes == 1);
 }
 
+/* Tests a single-buffered context: the card draws into the front
+ * buffer, the copies lock the front buffer, and sgl_present does not
+ * swap. Without RenderBuffer, the attach fails. */
+static void test_single(void) {
+  sgl_glide g;
+  sgl_context *c = sgl_create_context(NULL);
+  memset(&gr, 0, sizeof gr);
+  gr.ntmu = 1;
+  gr.render_buffer = -1;
+  sgl_make_current(c);
+  sgl_set_buffer(c, SW, SH, pixels, SW);
+  memset(&g, 0, sizeof g);
+  g.api = &api;
+  g.width = SW;
+  g.height = SH;
+  g.flags = SGL_GLIDE_SINGLE;
+  check("attach of a single-buffered context", sgl_glide_attach(&g, c) == 1);
+  check("render to the front buffer", gr.render_buffer == GR_BUFFER_FRONTBUFFER);
+  glViewport(0, 0, SW, SH);
+  triangle();
+  check("copy to the front buffer", gr.locks_write >= 1 && gr.last_lock_buffer == GR_BUFFER_FRONTBUFFER);
+  sgl_present(c);
+  check("no swap", gr.swaps == 0);
+  sgl_destroy_context(c);
+  {
+    sgl_glide_api none = api;
+    none.RenderBuffer = NULL;
+    c = sgl_create_context(NULL);
+    sgl_make_current(c);
+    sgl_set_buffer(c, SW, SH, pixels, SW);
+    g.api = &none;
+    g.state = NULL;
+    check("no single buffer without RenderBuffer", sgl_glide_attach(&g, c) == 0);
+    sgl_destroy_context(c);
+  }
+}
+
 int main(void) {
   test_triangle();
   test_copies();
@@ -510,6 +553,7 @@ int main(void) {
   test_fog();
   test_misc();
   test_window();
+  test_single();
   if (failures) return 1;
   printf("PASS softgl glide\n");
   return 0;

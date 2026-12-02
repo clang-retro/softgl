@@ -109,6 +109,7 @@
 #define GR_TEXTURE_BOUNDARY 0x200000ul
 
 /* The frame buffer (grLfbLock). */
+#define GR_BUFFER_FRONTBUFFER 0x0
 #define GR_BUFFER_BACKBUFFER 0x1
 #define GR_BUFFER_AUXBUFFER 0x2
 #define GR_LFB_READ_ONLY 0x00

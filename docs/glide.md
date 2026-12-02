@@ -82,6 +82,28 @@ the context is a window on the screen:
 The screen savers of clang-retro MFC on DOS use a window that moves
 over a black screen.
 
+### A single-buffered window
+
+Set `SGL_GLIDE_SINGLE` in `flags` for a context with one color buffer.
+Then:
+
+- The card draws into the front buffer, which is on the screen. The
+  program sees each primitive when the card draws it.
+- `sgl_present` does not swap the buffers. It sends the primitives to
+  the card and reads `x` and `y` again.
+- The back end clears all of the screen to `border` when it opens the
+  window and when the window moves. It does not clear the screen at
+  each present, because the program adds to the frame that is on the
+  screen.
+
+The driver must have the function `RenderBuffer` (`grRenderBuffer` of
+Glide). When the table does not have it, `sgl_glide_attach` gives 0 and
+the context stays in software. The Voodoo driver for DOS has this
+function. The other drivers for DOS do not have it yet.
+
+The Pipes screen saver of clang-retro MFC uses a single-buffered
+window.
+
 `examples/glide/glidecube.c` shows all the steps: a cube with a
 mipmapped texture and fog. Run it as `glidecube [frames]`. It stops at
 Esc, after 30 seconds, or after the given number of frames.
@@ -166,7 +188,9 @@ The driver does these steps:
    left origin. Thus the driver turns the rows over for the lower left
    origin. The fast fill of `grBufferClear` uses the rows of the Y
    origin, so the driver writes the rows without the turn for the fill.
-5. `grSstWinClose` gives the monitor back to the VGA card.
+5. `grRenderBuffer` selects the buffer that the triangles and the
+   fills write: the back buffer or the front buffer.
+6. `grSstWinClose` gives the monitor back to the VGA card.
 
 **The Banshee and the Voodoo3** have a VGA and one memory for the
 screen, the 3D buffers and the textures. The 3D registers are the

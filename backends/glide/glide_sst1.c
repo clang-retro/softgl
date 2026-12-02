@@ -147,6 +147,7 @@ static struct {
   int cc_texture, ac_texture; /* the combines use the texture */
   int cull;
   uint32_t clip_y;         /* clipLowYHighY in the rows of the Y origin */
+  int render_front;        /* grRenderBuffer: the engine draws the front buffer */
 } sst;
 
 /* Writes the register at byte offset reg (with its chip field). */
@@ -256,6 +257,7 @@ static void set_timing(const sst_timing *t) {
 static void initial_state(int origin) {
   wr(CHIP_TMU0 | R_TDETAIL, 0);
   sst.fbzmode = FBZ_CLIP | FBZ_RGB_WRITE | FBZ_DRAW_BACK | (origin == GR_ORIGIN_LOWER_LEFT ? FBZ_Y_ORIGIN : 0);
+  sst.render_front = 0;
   sst.colorpath = CP_PARMADJUST;
   sst.alphamode = 0;
   sst.fogmode = 0;
@@ -284,8 +286,8 @@ static int vbe_mode(int resolution, int *w, int *h) {
 }
 
 /* Tells the 3D engine of a Banshee or a Voodoo3 to draw into the back
- * buffer. */
-static void h3_target(void) { wr(R_COLBUFFERADDR, sst.buffer[sst.back]); }
+ * buffer, or into the front buffer after grRenderBuffer of the front. */
+static void h3_target(void) { wr(R_COLBUFFERADDR, sst.buffer[sst.render_front ? sst.front : sst.back]); }
 
 /* grSstWinOpen for the Banshee and the Voodoo3: sets a VBE mode with
  * the linear frame buffer, and divides video memory into the color
@@ -551,6 +553,19 @@ static void SGL_GLIDE_CALL gr_draw_point(const sgl_gr_vertex *a) {
 static void set_fbzmode(uint32_t clear, uint32_t set) {
   sst.fbzmode = (sst.fbzmode & ~clear) | set;
   wr(R_FBZMODE, sst.fbzmode);
+}
+
+/* grRenderBuffer: the 3D engine and the fast fill draw into the front
+ * buffer (on the screen) or into the back buffer. The Voodoo Graphics
+ * and the Voodoo2 select the buffer in fbzMode; the Banshee and the
+ * Voodoo3 in colBufferAddr. */
+static void SGL_GLIDE_CALL gr_render_buffer(int buffer) {
+  sst.render_front = buffer == GR_BUFFER_FRONTBUFFER;
+  if (sst.h3) {
+    h3_target();
+    return;
+  }
+  set_fbzmode(FBZ_DRAW_BACK, sst.render_front ? 0u : FBZ_DRAW_BACK);
 }
 
 /* grDepthBufferMode: the Z buffer on or off. */
@@ -1002,6 +1017,7 @@ int sgl_glide_sst1(sgl_glide_api *api) {
   api->TexMipMapMode = gr_tex_mipmap_mode;
   api->LfbLock = gr_lfb_lock;
   api->LfbUnlock = gr_lfb_unlock;
+  api->RenderBuffer = gr_render_buffer;
   api->library = NULL;
   return 1;
 }
