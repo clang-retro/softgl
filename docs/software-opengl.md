@@ -84,6 +84,19 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
   - `GL_ARB_occlusion_query` (`glGenQueriesARB` and the related
     functions)
   - `GL_EXT_shadow_funcs`
+  - `GL_EXT_abgr` (the `GL_ABGR_EXT` pixel format)
+  - `GL_EXT_texture`, `GL_EXT_texture_object`, `GL_EXT_copy_texture`
+    and `GL_EXT_subtexture` (`glBindTextureEXT`,
+    `glCopyTexSubImage2DEXT`, `glTexSubImage2DEXT` and the related
+    functions)
+  - `GL_EXT_polygon_offset` (`glPolygonOffsetEXT`)
+  - `GL_EXT_compiled_vertex_array` (`glLockArraysEXT` and
+    `glUnlockArraysEXT`)
+  - `GL_EXT_shared_texture_palette`
+  - `GL_SGIS_multitexture` (`glSelectTextureSGIS` and
+    `glMTexCoord2fSGIS`)
+  - `GL_SGIS_texture_border_clamp`, `GL_IBM_texture_mirrored_repeat`,
+    `GL_NV_texgen_reflection` and `GL_EXT_clip_volume_hint`
 - `wglGetProcAddress` also gives the functions of these extensions by
   their OpenGL 1.2 to 1.5 names, without the `ARB` or `EXT`
   suffix (for example `glActiveTexture`, `glDrawRangeElements`,
@@ -163,6 +176,21 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
   and the tokens of points, lines, polygons, bitmaps and pixel
   rectangles.
 - Color index mode (see below).
+
+### Shared palette and SGIS multitexture
+
+With `GL_SHARED_TEXTURE_PALETTE_EXT` on, all the paletted textures use
+the palette of `glColorTableEXT(GL_SHARED_TEXTURE_PALETTE_EXT, ...)`.
+The renderer makes the texels of a texture again from its indices when
+the palette that it shows changes. It does this in `glBegin`, once for
+each change, not for each pixel.
+
+`GL_SGIS_multitexture` is the multitexture of the 3Dfx MiniGL. The
+programs for the MiniGL (for example GLQuake and Quake II) give
+`0x835E` for unit 0 and `0x835F` for unit 1. The specification gives
+`0x83C7` for unit 0. The renderer accepts the two values.
+`glSelectTextureSGIS` selects the texture unit, the coordinate set and
+the texture matrix.
 
 ### Texture units
 

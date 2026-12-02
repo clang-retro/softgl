@@ -42,6 +42,7 @@ int sgl_format_components(GLenum format) {
       return 3;
     case GL_RGBA:
     case GL_BGRA_EXT:
+    case GL_ABGR_EXT:
       return 4;
     default:
       return 0;
@@ -377,6 +378,7 @@ int sgl_unpack_rgba8(const sgl_pixelstore *ps, int w, int h, GLenum format, GLen
           case GL_RGB: o[0] = row[0]; o[1] = row[1]; o[2] = row[2]; o[3] = 255; break;
           case GL_BGRA_EXT: o[0] = row[2]; o[1] = row[1]; o[2] = row[0]; o[3] = row[3]; break;
           case GL_BGR_EXT: o[0] = row[2]; o[1] = row[1]; o[2] = row[0]; o[3] = 255; break;
+          case GL_ABGR_EXT: o[0] = row[3]; o[1] = row[2]; o[2] = row[1]; o[3] = row[0]; break;
           case GL_LUMINANCE: case GL_COLOR_INDEX:
             o[0] = o[1] = o[2] = row[0]; o[3] = 255; break;
           case GL_LUMINANCE_ALPHA: o[0] = o[1] = o[2] = row[0]; o[3] = row[1]; break;
@@ -394,6 +396,12 @@ int sgl_unpack_rgba8(const sgl_pixelstore *ps, int w, int h, GLenum format, GLen
       int i0 = x * comps, swap = ps->swap_bytes;
       if (pk) packed_unpack(pk, packed_read(pk, row, x, swap), v);
       else switch (format) {
+        case GL_ABGR_EXT:
+          v[3] = element(row, i0, type, swap);
+          v[2] = element(row, i0 + 1, type, swap);
+          v[1] = element(row, i0 + 2, type, swap);
+          v[0] = element(row, i0 + 3, type, swap);
+          break;
         case GL_RGBA:
         case GL_BGRA_EXT:
           v[0] = element(row, i0, type, swap);
@@ -581,6 +589,7 @@ static void pack_rgba(sgl_context *c, int w, int h, const uint32_t *src, GLenum 
         case GL_BGRA_EXT: out[0] = v[2]; out[1] = v[1]; out[2] = v[0]; out[3] = v[3]; n = 4; break;
         case GL_RGB: out[0] = v[0]; out[1] = v[1]; out[2] = v[2]; n = 3; break;
         case GL_BGR_EXT: out[0] = v[2]; out[1] = v[1]; out[2] = v[0]; n = 3; break;
+        case GL_ABGR_EXT: out[0] = v[3]; out[1] = v[2]; out[2] = v[1]; out[3] = v[0]; n = 4; break;
         case GL_RED: out[0] = v[0]; n = 1; break;
         case GL_GREEN: out[0] = v[1]; n = 1; break;
         case GL_BLUE: out[0] = v[2]; n = 1; break;

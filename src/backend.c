@@ -17,6 +17,9 @@ static unsigned long texture_counter;
 /* Gives a texture a new serial: its image or a parameter changed. */
 void sgl_texture_touch(sgl_texture *t) { t->serial = ++texture_counter; }
 
+/* Gives a new serial number, which no texture and no palette had. */
+unsigned long sgl_new_serial(void) { return ++texture_counter; }
+
 /* Gives the id and the serial of a 2D texture (see softgl.h). */
 unsigned long sgl_texture_id(sgl_context *c, int u, unsigned long *serial) {
   sgl_texture *t;

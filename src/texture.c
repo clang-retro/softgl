@@ -253,15 +253,42 @@ static uint32_t texel(GLenum base, const uint8_t *p) {
   }
 }
 
-/* Makes the texels of a paletted level from its indices and the
- * palette of the texture. */
-static void expand_palette(sgl_texture *t, sgl_level *lv) {
+/* Makes the texels of a paletted level from its indices and a palette
+ * of size entries. */
+static void expand_with(sgl_level *lv, const uint32_t *pal, int size) {
   size_t i, n = (size_t)lv->width * lv->height * lv->depth;
   if (!lv->indices || !lv->texels) return;
   for (i = 0; i < n; i++) {
     int k = lv->indices[i];
-    lv->texels[i] = k < t->palette_size ? t->palette[k] : 0xFF000000u;
+    lv->texels[i] = k < size ? pal[k] : 0xFF000000u;
   }
+}
+
+/* Makes the texels of a paletted level from its indices and the
+ * palette of the texture. When the texture shows the shared palette,
+ * the next sgl_palette_sync makes all the levels again. */
+static void expand_palette(sgl_texture *t, sgl_level *lv) {
+  expand_with(lv, t->palette, t->palette_size);
+  if (t->palette_shown != 0) t->palette_shown = ~0UL;
+}
+
+/* Makes the texels of all the paletted levels of a texture from a
+ * palette of size entries in the internal format format. */
+static void expand_all(sgl_texture *t, const uint32_t *pal, int size, GLenum base) {
+  int i, f;
+  if (base == 0 || base == GL_COLOR_INDEX) base = GL_RGBA;
+  for (i = 0; i < SGL_MAX_TEXTURE_LEVELS; i++)
+    if (t->level[i].indices) {
+      t->level[i].base = base;
+      expand_with(&t->level[i], pal, size);
+    }
+  if (t->faces)
+    for (f = 0; f < 5; f++)
+      for (i = 0; i < SGL_MAX_TEXTURE_LEVELS; i++)
+        if (t->faces[f][i].indices) {
+          t->faces[f][i].base = base;
+          expand_with(&t->faces[f][i], pal, size);
+        }
 }
 
 /* Tells if the levels lv of a texture are all the levels of a mipmap,
@@ -1157,6 +1184,7 @@ void APIENTRY sgl_TexEnvfv(GLenum target, GLenum pname, const GLfloat *params) {
     return;
   }
   if (pname == GL_TEXTURE_ENV_MODE) {
+    if (v == GL_REPLACE_EXT) v = GL_REPLACE; /* GL_EXT_texture */
     if (v != GL_MODULATE && v != GL_DECAL && v != GL_BLEND && v != GL_REPLACE && v != GL_ADD &&
         v != GL_COMBINE) {
       sgl_error(GL_INVALID_ENUM);
@@ -1424,11 +1452,48 @@ static void set_palette(sgl_texture *t, int start, int count, GLenum format, GLe
     return;
   }
   for (i = 0; i < count; i++) t->palette[start + i] = texel(base_format((GLint)t->palette_format), rgba + i * 4);
-  for (i = 0; i < SGL_MAX_TEXTURE_LEVELS; i++) expand_palette(t, &t->level[i]);
-  if (t->faces) {
-    int f;
-    for (f = 0; f < 5; f++)
-      for (i = 0; i < SGL_MAX_TEXTURE_LEVELS; i++) expand_palette(t, &t->faces[f][i]);
+  if (t->palette_shown == 0) expand_all(t, t->palette, t->palette_size, base_format((GLint)t->palette_format));
+}
+
+/* Sets entries [start, start + count) of the shared palette
+ * (GL_EXT_shared_texture_palette) from an image of count pixels. */
+static void set_shared_palette(sgl_context *c, int start, int count, GLenum format, GLenum type,
+                               const void *data) {
+  uint8_t rgba[256 * 4];
+  int i;
+  if (start < 0 || count < 0 || start + count > 256) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  if (!data || count == 0) return;
+  if (!sgl_unpack_rgba8(&c->c.unpack, count, 1, format, type, data, rgba)) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  for (i = 0; i < count; i++)
+    c->shared_palette[start + i] = texel(base_format((GLint)c->shared_palette_format), rgba + i * 4);
+  c->shared_palette_serial = sgl_new_serial();
+}
+
+/* Makes the paletted textures of the units that are on show the correct
+ * palette: the shared palette while GL_SHARED_TEXTURE_PALETTE_EXT is on,
+ * else their own palette. glBegin calls it. */
+void sgl_palette_sync(sgl_context *c) {
+  unsigned long want = c->a.enabled[SGL_SHARED_TEXTURE_PALETTE] ? c->shared_palette_serial : 0;
+  int u;
+  for (u = 0; u < SGL_MAX_TEXTURE_UNITS; u++) {
+    sgl_texture *t;
+    const sgl_level *lv;
+    if (!(c->tex_units & (1u << u))) continue;
+    t = sgl_unit_texture(c, u);
+    lv = sgl_base_level(t);
+    if (!lv || !lv->indices || t->palette_shown == want) continue;
+    if (want)
+      expand_all(t, c->shared_palette, c->shared_palette_size, base_format((GLint)c->shared_palette_format));
+    else
+      expand_all(t, t->palette, t->palette_size, base_format((GLint)t->palette_format));
+    t->palette_shown = want;
+    sgl_texture_touch(t);
   }
 }
 
@@ -1447,18 +1512,20 @@ void APIENTRY sgl_ColorTableEXT(GLenum target, GLenum internal, GLsizei width, G
     c->proxy_palette_size = width;
     return;
   }
+  if (target == GL_SHARED_TEXTURE_PALETTE_EXT) {
+    c->shared_palette_format = internal;
+    c->shared_palette_size = width;
+    set_shared_palette(c, 0, width, format, type, table);
+    return;
+  }
   t = bound(c, target);
   if (!t) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
+  (void)i;
   t->palette_format = internal;
   t->palette_size = width;
-  for (i = 0; i < SGL_MAX_TEXTURE_LEVELS; i++)
-    if (t->level[i].indices) {
-      t->level[i].base = base_format((GLint)internal);
-      if (!t->level[i].base || t->level[i].base == GL_COLOR_INDEX) t->level[i].base = GL_RGBA;
-    }
   set_palette(t, 0, width, format, type, table);
 }
 
@@ -1466,7 +1533,12 @@ void APIENTRY sgl_ColorTableEXT(GLenum target, GLenum internal, GLsizei width, G
  * texture. */
 void APIENTRY sgl_ColorSubTableEXT(GLenum target, GLsizei start, GLsizei count, GLenum format,
                                    GLenum type, const void *data) {
-  sgl_texture *t = bound(sgl_ctx, target);
+  sgl_texture *t;
+  if (target == GL_SHARED_TEXTURE_PALETTE_EXT) {
+    set_shared_palette(sgl_ctx, start, count, format, type, data);
+    return;
+  }
+  t = bound(sgl_ctx, target);
   if (!t) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -1477,7 +1549,12 @@ void APIENTRY sgl_ColorSubTableEXT(GLenum target, GLsizei start, GLsizei count, 
 /* glGetColorTableEXT: gives the palette of the bound texture. */
 void APIENTRY sgl_GetColorTableEXT(GLenum target, GLenum format, GLenum type, void *data) {
   sgl_context *c = sgl_ctx;
-  sgl_texture *t = bound(c, target);
+  sgl_texture *t;
+  if (target == GL_SHARED_TEXTURE_PALETTE_EXT) {
+    sgl_pack_texels(c, c->shared_palette_size, 1, c->shared_palette, format, type, data);
+    return;
+  }
+  t = bound(c, target);
   if (!t) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -1492,6 +1569,9 @@ void APIENTRY sgl_GetColorTableParameterivEXT(GLenum target, GLenum pname, GLint
   GLenum fmt = GL_RGBA;
   if (target == GL_PROXY_TEXTURE_2D || target == GL_PROXY_TEXTURE_1D) {
     size = c->proxy_palette_size;
+  } else if (target == GL_SHARED_TEXTURE_PALETTE_EXT) {
+    size = c->shared_palette_size;
+    fmt = c->shared_palette_format;
   } else {
     sgl_texture *t = bound(c, target);
     if (!t) {

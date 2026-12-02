@@ -769,6 +769,7 @@ void APIENTRY sgl_Begin(GLenum mode) {
    * needs those of unit 0. */
   c->tex_units = sgl_texture_units(c);
   c->tex_coords = c->tex_units;
+  sgl_palette_sync(c);
   if (c->render_mode == GL_FEEDBACK && !c->index_mode) c->tex_coords |= 1u;
   {
     int u;

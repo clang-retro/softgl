@@ -1,0 +1,118 @@
+# OpenGL completeness
+
+This document compares softgl with the OpenGL specifications, with GLU,
+with the window system bindings and with the extensions that programs
+of the period use. Use it to find what softgl does and what it does
+not do.
+
+The status words are:
+
+- **Done**: softgl has the feature, and a test in `tests/` examines it.
+- **State only**: softgl keeps and gives the state, but the state has
+  no effect on the picture. The specification permits this.
+- **Partial**: softgl has a part of the feature. The notes tell which
+  part is missing.
+- **Missing**: softgl does not have the feature.
+
+## OpenGL core
+
+| Version | Feature | Status | Notes |
+| --- | --- | --- | --- |
+| 1.0 | Immediate mode, rectangles, display lists | Done | `tests/gl11.c` |
+| 1.0 | Transformation, matrix stacks, user clip planes | Done | Six clip planes. |
+| 1.0 | Lighting, materials, `glColorMaterial` | Done | Eight lights. |
+| 1.0 | Texture coordinate generation | Done | Also normal map and reflection map (1.3). |
+| 1.0 | Points, lines, polygons, stipples, polygon modes | Done | |
+| 1.0 | Antialiasing (`GL_POINT_SMOOTH`, `GL_LINE_SMOOTH`, `GL_POLYGON_SMOOTH`) | State only | The specification permits aliased rasterization. |
+| 1.0 | Fog, scissor, alpha, stencil and depth tests, blending, dither | Done | Dither is state only. |
+| 1.0 | Logical operation, masks | Done | |
+| 1.0 | Accumulation buffer | Done | |
+| 1.0 | Pixel operations, pixel store, pixel transfer, pixel maps | Done | |
+| 1.0 | Evaluators | Done | |
+| 1.0 | Selection and feedback | Done | |
+| 1.0 | Color index mode | Done | `sgl_create_index_context` |
+| 1.0 | Texture borders (`border` = 1) | Partial | softgl removes the border texels. `GL_CLAMP` operates as `GL_CLAMP_TO_EDGE`. |
+| 1.0 | Stereo, auxiliary buffers | Missing | `GL_STEREO` is false and `GL_AUX_BUFFERS` is 0. This is permitted. |
+| 1.1 | Vertex arrays, texture objects, polygon offset | Done | |
+| 1.1 | `glCopyTexImage`, `glTexSubImage`, internal formats, proxies | Done | |
+| 1.2 | 3D textures, BGRA, packed pixels | Done | `tests/gl12.c` |
+| 1.2 | Separate specular color, rescale normal | Done | |
+| 1.2 | Edge clamp, LOD control, `glDrawRangeElements` | Done | |
+| 1.2 | Imaging subset (`GL_ARB_imaging`) | Missing | Color tables, convolution, color matrix, histogram and minmax. The blend functions of the subset are done. |
+| 1.3 | Multitexture, cube maps, compressed textures | Done | `tests/gl13.c`. 2 texture units by default. |
+| 1.3 | `GL_COMBINE`, `GL_ADD`, `GL_DOT3`, border clamp | Done | |
+| 1.3 | Multisample | State only | `GL_SAMPLE_BUFFERS` is 0. |
+| 1.3 | Transpose matrices | Done | |
+| 1.4 | Blend functions, secondary color, fog coordinate | Done | `tests/gl14.c` |
+| 1.4 | Point parameters, `glWindowPos`, `glMultiDraw` | Done | |
+| 1.4 | Depth textures, shadows, generated mipmaps, LOD bias | Done | |
+| 1.4 | Stencil wrap, mirrored repeat | Done | |
+| 1.5 | Buffer objects, occlusion queries, shadow functions | Done | `tests/gl15.c` |
+
+## GLU
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| GLU 1.3: matrices, projection | Done | The SGI reference code. |
+| Mipmaps and image scale, also 3D (`gluBuild3DMipmaps`) | Done | |
+| Quadrics | Done | |
+| Tessellation | Done | |
+| NURBS | Done | Needs a C++ compiler. `NURBS=0` removes it. |
+
+## Window system bindings
+
+| Binding | System | Status | Notes |
+| --- | --- | --- | --- |
+| WGL | Windows ports of clang-retro MFC | Done | `port/src/opengl_soft.cpp` of MFC uses softgl. |
+| PGL | OS/2 Presentation Manager | Done | [os2.md](os2.md) |
+| AGL | Classic Mac OS, PowerPC | Done | The mac-sdk links to Apple OpenGL. softgl is not used. |
+| AGL | Classic Mac OS, 68k | Missing | MFC gives WGL on 68k. There is no AGL for 68k programs. |
+| GLX | X11 systems of the unix-sdk | Missing | |
+| Amiga | AmigaOS | Partial | The `sgl_amiga` calls only. There is no StormMesa or MiniGL interface. |
+| Atari | TOS and MiNT | Partial | The `sgl_atari` calls only. |
+| Glide and DOS | 32-bit DOS | Partial | The `sgl_glide` and `sgl_dos` calls only. |
+
+## Extensions
+
+These extensions are in the extension string.
+
+| Extension | Status | Notes |
+| --- | --- | --- |
+| `GL_WIN_swap_hint`, `GL_EXT_bgra`, `GL_EXT_vertex_array` | Done | The extensions of the Windows NT generic implementation. |
+| `GL_EXT_paletted_texture` | Done | |
+| `GL_EXT_shared_texture_palette` | Done | `tests/glext.c` |
+| `GL_EXT_abgr` | Done | `tests/glext.c` |
+| `GL_EXT_texture`, `GL_EXT_texture_object`, `GL_EXT_copy_texture`, `GL_EXT_subtexture` | Done | The names of OpenGL 1.1 before OpenGL 1.1. |
+| `GL_EXT_polygon_offset` | Done | The bias is a window z value. |
+| `GL_EXT_compiled_vertex_array` | Done | The lock is a record only. softgl reads the arrays when it draws. |
+| `GL_SGIS_multitexture` | Done | Also the values of the 3Dfx MiniGL (`0x835E` for unit 0). |
+| `GL_ARB_multitexture`, `GL_ARB_transpose_matrix` | Done | |
+| `GL_ARB_texture_env_add`, `_combine`, `_dot3`, `_crossbar` (and the EXT names) | Done | |
+| `GL_SGIS_texture_edge_clamp`, `GL_SGIS_texture_border_clamp`, `GL_ARB_texture_border_clamp` | Done | |
+| `GL_ARB_texture_mirrored_repeat`, `GL_IBM_texture_mirrored_repeat` | Done | |
+| `GL_SGIS_texture_lod`, `GL_EXT_texture_lod_bias`, `GL_SGIS_generate_mipmap` | Done | |
+| `GL_EXT_packed_pixels`, `GL_EXT_texture3D`, `GL_EXT_draw_range_elements` | Done | |
+| `GL_EXT_separate_specular_color`, `GL_EXT_rescale_normal` | Done | |
+| `GL_ARB_texture_cube_map`, `GL_EXT_texture_cube_map`, `GL_NV_texgen_reflection` | Done | |
+| `GL_ARB_texture_compression`, `GL_EXT_texture_compression_s3tc` | Done | |
+| `GL_ARB_multisample` | State only | |
+| `GL_EXT_blend_color`, `_minmax`, `_subtract`, `_func_separate`, `GL_NV_blend_square` | Done | |
+| `GL_EXT_stencil_wrap` | Done | |
+| `GL_ARB_depth_texture`, `GL_ARB_shadow`, `GL_EXT_shadow_funcs` | Done | |
+| `GL_ARB_window_pos`, `GL_EXT_multi_draw_arrays` | Done | |
+| `GL_ARB_point_parameters`, `GL_EXT_point_parameters` | Done | |
+| `GL_EXT_secondary_color`, `GL_EXT_fog_coord` | Done | |
+| `GL_ARB_vertex_buffer_object`, `GL_ARB_occlusion_query` | Done | |
+| `GL_EXT_clip_volume_hint` | State only | A hint. |
+
+These extensions of the period are not in softgl:
+
+| Extension | Notes |
+| --- | --- |
+| `GL_ARB_imaging` | Refer to the imaging subset above. |
+| `GL_EXT_stencil_two_side`, `GL_ATI_separate_stencil` | Two-sided stencil for shadow volumes. |
+| `GL_EXT_texture_filter_anisotropic` | softgl has no anisotropic filter. |
+| `GL_ARB_texture_non_power_of_two`, `GL_NV_texture_rectangle` | The rasterizer needs sizes that are powers of two. |
+| `GL_ARB_point_sprite` | |
+| `GL_ARB_vertex_program`, `GL_ARB_fragment_program` | softgl stops at the fixed-function pipeline. |
+| `GL_3DFX_texture_compression_FXT1` | |
