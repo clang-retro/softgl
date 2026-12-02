@@ -147,6 +147,7 @@ static struct {
   int cc_texture, ac_texture; /* the combines use the texture */
   int cull;
   uint32_t clip_y;         /* clipLowYHighY in the rows of the Y origin */
+  int flip_clip;           /* the triangles compare the clip rows with rows from the top */
   int render_front;        /* grRenderBuffer: the engine draws the front buffer */
 } sst;
 
@@ -251,6 +252,8 @@ static void set_timing(const sst_timing *t) {
   wr(R_VIDEODIMENSIONS, ((uint32_t)(t->h - 1) << 16) | (uint32_t)(t->w - 1));
 }
 
+static void probe_clip(void);
+
 /* Sets the rendering state of grSstWinOpen: the fbzMode for origin, the
  * color path, no alpha, no fog, a perspective texture, and the clip
  * window of the whole screen. */
@@ -327,6 +330,7 @@ static int h3_open(int resolution, int origin) {
   initial_state(origin);
   sgl_vbe_display_start(0, 0);
   sst.open = 1;
+  probe_clip();
   return 1;
 }
 
@@ -374,6 +378,7 @@ static int SGL_GLIDE_CALL gr_sst_win_open(unsigned long hwnd, int resolution, in
   idle();
   initial_state(origin);
   sst.open = 1;
+  probe_clip();
   return 1;
 }
 
@@ -410,8 +415,9 @@ static void SGL_GLIDE_CALL gr_buffer_clear(unsigned long color, unsigned alpha, 
   int flip = sst.origin == GR_ORIGIN_LOWER_LEFT;
   wr(R_COLOR1, (uint32_t)color);
   wr(R_ZACOLOR, ((uint32_t)(alpha & 0xFF) << 24) | (depth & 0xFFFF));
-  /* The fast fill turns the clip rows over itself (refer to
+  /* The fast fill uses the rows of the Y origin (refer to
    * gr_clip_window). */
+  flip = flip && sst.flip_clip;
   if (flip) wr(R_CLIPLOWYHIGHY, sst.clip_y);
   wr(R_FASTFILLCMD, 0);
   if (flip) {
@@ -707,15 +713,17 @@ static void SGL_GLIDE_CALL gr_fog_table(const unsigned char *table) {
 }
 
 /* grClipWindow: the pixels from minx to maxx - 1 and from miny to
- * maxy - 1 are drawn. The triangles compare the clip rows with screen
- * rows (the origin at the top), also when the Y origin is the lower
- * left. Thus the rows of a lower left origin are turned over. The fast
- * fill of grBufferClear uses the rows of the Y origin: sst.clip_y keeps
+ * maxy - 1 are drawn. The card compares the clip rows with the rows of
+ * the Y origin. The Voodoo of DOSBox-X compares them for the triangles
+ * with screen rows (the origin at the top), also when the Y origin is
+ * the lower left. probe_clip finds this (sst.flip_clip); then the rows
+ * of a lower left origin are turned over. The fast fill of
+ * grBufferClear always uses the rows of the Y origin: sst.clip_y keeps
  * them for it. */
 static void SGL_GLIDE_CALL gr_clip_window(unsigned long minx, unsigned long miny, unsigned long maxx,
                                           unsigned long maxy) {
   sst.clip_y = ((uint32_t)miny << 16) | (uint32_t)maxy;
-  if (sst.origin == GR_ORIGIN_LOWER_LEFT) {
+  if (sst.origin == GR_ORIGIN_LOWER_LEFT && sst.flip_clip) {
     unsigned long top = (unsigned long)sst.height - maxy;
     maxy = (unsigned long)sst.height - miny;
     miny = top;
@@ -974,6 +982,39 @@ static int SGL_GLIDE_CALL gr_lfb_unlock(int type, int buffer) {
   }
   idle();
   return 1;
+}
+
+
+/* Finds how the triangles compare the clip rows (sst.flip_clip). With
+ * the lower left origin, the function clips to the 8 bottom rows (in
+ * the rows of the Y origin) and draws a white triangle on the bottom
+ * left of the back buffer. When row 2 stays black, the triangles use
+ * rows from the top. Then the function clears the back buffer. */
+static void probe_clip(void) {
+  sgl_gr_vertex v[3];
+  sgl_gr_lfbinfo info;
+  uint16_t p = 0;
+  int i;
+  sst.flip_clip = 0;
+  if (sst.origin != GR_ORIGIN_LOWER_LEFT) return;
+  gr_clip_window(0, 0, (unsigned long)sst.width, (unsigned long)sst.height);
+  gr_buffer_clear(0, 0, 0xFFFF);
+  gr_clip_window(0, 0, 16, 8);
+  memset(v, 0, sizeof v);
+  for (i = 0; i < 3; i++) v[i].r = v[i].g = v[i].b = 255.0f, v[i].oow = 1.0f;
+  v[1].x = 64.0f;
+  v[2].y = 64.0f;
+  gr_draw_triangle(&v[0], &v[1], &v[2]);
+  idle();
+  memset(&info, 0, sizeof info);
+  info.size = sizeof info;
+  if (gr_lfb_lock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER, GR_LFBWRITEMODE_ANY, GR_ORIGIN_LOWER_LEFT, 0, &info)) {
+    p = *(volatile uint16_t *)((volatile uint8_t *)info.ptr + 2ul * info.stride + 4 * 2);
+    gr_lfb_unlock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER);
+  }
+  sst.flip_clip = p == 0;
+  gr_clip_window(0, 0, (unsigned long)sst.width, (unsigned long)sst.height);
+  gr_buffer_clear(0, 0, 0xFFFF);
 }
 
 /* Fills api with the functions of this file. Gives 0 when no Voodoo

@@ -185,11 +185,14 @@ The driver does these steps:
    512 x 384, 640 x 400, 640 x 480 and 800 x 600.
 3. The draw functions calculate the start values and the gradients of
    each triangle, and write them to the floating point registers.
-4. `grClipWindow` writes the clip registers. The triangles compare
-   these registers with screen rows from the top, also with the lower
-   left origin. Thus the driver turns the rows over for the lower left
-   origin. The fast fill of `grBufferClear` uses the rows of the Y
-   origin, so the driver writes the rows without the turn for the fill.
+4. `grClipWindow` writes the clip registers. The card compares these
+   registers with the rows of the Y origin. The Voodoo of DOSBox-X
+   compares them for the triangles with screen rows from the top, also
+   with the lower left origin. Thus `grSstWinOpen` draws a test
+   triangle in a small clip window and reads it back. When the
+   triangle is not in the bottom rows, the driver turns the clip rows
+   over for the triangles. The fast fill of `grBufferClear` always
+   uses the rows of the Y origin.
 5. `grRenderBuffer` selects the buffer that the triangles and the
    fills write: the back buffer or the front buffer.
 6. `grSstWinClose` gives the monitor back to the VGA card.
