@@ -9,6 +9,9 @@
 #                   and its example, with the Atari TOS compiler
 #   make glide      builds build/libsoftgl-glide.a (the 3dfx Glide back
 #                   end) and its example, with a Windows 9x compiler
+#   make os2        builds build/libsoftgl-os2.a (the pgl calls of OS/2:
+#                   OpenGL in Presentation Manager windows) and the
+#                   PM example, with the 32-bit OS/2 compiler
 #   make glide-dos  builds build/libsoftgl-glide-dos.a (the Glide back
 #                   end with the built-in Voodoo driver), its example and
 #                   its test, with the 32-bit DOS compiler
@@ -51,6 +54,21 @@ amiga: $(OUT)/libsoftgl-amiga.a $(OUT)/examples/amiga/cube $(OUT)/examples/amiga
 $(OUT)/examples/amiga/%: examples/amiga/%.c $(OUT)/libsoftgl-amiga.a $(OUT)/libsoftgl.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -std=gnu99 -Wall -Iinclude $< $(OUT)/libsoftgl-amiga.a $(OUT)/libsoftgl.a -lm -o $@
+
+# The OS/2 back end: the pgl calls. Build it with the 32-bit OS/2
+# compiler (CC="clang --target=i386-pc-os2").
+OS2_SRCS := backends/os2/pgl.c
+OS2_OBJS := $(patsubst %.c,$(OUT)/%.o,$(OS2_SRCS))
+
+os2: $(OUT)/libsoftgl-os2.a $(OUT)/examples/os2/pmcube.exe
+
+$(OUT)/libsoftgl-os2.a: $(OS2_OBJS)
+	@mkdir -p $(dir $@)
+	$(AR) rcs $@ $^
+
+$(OUT)/examples/os2/pmcube.exe: examples/os2/pmcube.c $(OUT)/libsoftgl-os2.a $(OUT)/libsoftgl.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -mwindows -std=gnu99 -Wall -Iinclude $< $(OUT)/libsoftgl-os2.a $(OUT)/libsoftgl.a -lm -o $@
 
 # The Atari back end. Build it with the Atari TOS compiler.
 ATARI_SRCS := backends/atari/atari.c backends/common/c2p.c
@@ -146,4 +164,4 @@ dispatch:
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all amiga atari glide glide-dos check dispatch clean
+.PHONY: all amiga atari glide glide-dos os2 check dispatch clean

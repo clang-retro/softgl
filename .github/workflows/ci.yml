@@ -65,6 +65,54 @@ jobs:
             CC="$CLANG_RETRO/bin/clang --config=atari.cfg" \
             CXX="$CLANG_RETRO/bin/clang++ --config=atari.cfg" CFLAGS="-O2 -Werror" all atari
 
+  # The pgl calls of 32-bit OS/2 (backends/os2) and the PM example. The
+  # nightly has no OS/2 sysroot, so the job builds it with os2-sdk's
+  # build-sysroot.sh (picolibc and the compiler-rt builtins) first.
+  os2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
+      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: actions/checkout@v4
+        with:
+          repository: clang-retro/os2-sdk
+          path: os2-sdk
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: clang-retro/picolibc
+          path: picolibc
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: clang-retro/llvm
+          path: llvm
+          persist-credentials: false
+          sparse-checkout: |
+            compiler-rt/lib/builtins
+            compiler-rt/cmake
+            compiler-rt/include
+            cmake
+            llvm/cmake
+      - name: Build the OS/2 sysroot
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build
+          pipx install meson
+          BIN="$CLANG_RETRO/bin" LLVM_SRC="$PWD/llvm" PICOLIBC_SRC="$PWD/picolibc" \
+            WORK="$RUNNER_TEMP/os2" sh os2-sdk/build-sysroot.sh 32 "$CLANG_RETRO/i386-os2"
+      - name: Build for OS/2
+        run: |
+          make -j"$(nproc)" OUT=build-os2 AR="$CLANG_RETRO/bin/llvm-ar" NURBS=0 \
+            CC="$CLANG_RETRO/bin/clang --target=i386-pc-os2" CFLAGS="-O2 -march=i486 -Werror" all os2
+          # softgl, not OPENGL.DLL, gives the gl and pgl functions.
+          if grep -q OPENGL build-os2/examples/os2/pmcube.exe; then
+            echo "pmcube.exe imports OPENGL.DLL" >&2
+            exit 1
+          fi
+
   # The 3dfx Glide back end for Windows 95 and 98: the build with
   # clang-retro's compiler, and a run of the example under Wine with a
   # glide2x.dll that records the calls (tests/wine/fake_glide2x.c).
