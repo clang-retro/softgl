@@ -304,7 +304,7 @@ typedef struct sgl_map {
 /* The capabilities of each texture unit, in the order of their bits. */
 enum sgl_unit_cap {
   SGL_U_TEXTURE_1D, SGL_U_TEXTURE_2D, SGL_U_GEN_S, SGL_U_GEN_T, SGL_U_GEN_R, SGL_U_GEN_Q,
-  SGL_U_TEXTURE_3D, SGL_U_TEXTURE_CUBE_MAP, SGL_UNIT_CAP_COUNT
+  SGL_U_TEXTURE_3D, SGL_U_TEXTURE_CUBE_MAP, SGL_U_TEXTURE_RECTANGLE, SGL_UNIT_CAP_COUNT
 };
 
 /* The bits of the enables, by capability. */
@@ -352,7 +352,7 @@ typedef struct sgl_unit_attrib {
   GLenum src_rgb[3], src_alpha[3], op_rgb[3], op_alpha[3];
   GLfloat rgb_scale, alpha_scale;
   GLfloat lod_bias;        /* GL_TEXTURE_LOD_BIAS of GL_TEXTURE_FILTER_CONTROL */
-  GLuint bound_1d, bound_2d, bound_3d, bound_cube; /* the bound names, at glPushAttrib */
+  GLuint bound_1d, bound_2d, bound_3d, bound_cube, bound_rect; /* the bound names, at glPushAttrib */
 } sgl_unit_attrib;
 
 /* The evaluator maps, in the order of the SGL_MAP1_ and SGL_MAP2_ caps. */
@@ -553,8 +553,10 @@ struct sgl_context {
 
   /* Textures. */
   sgl_texture default_1d, default_2d, default_3d, default_cube;
+  sgl_texture default_rect; /* GL_ARB_texture_rectangle */
   sgl_texture *tex_1d[SGL_MAX_TEXTURE_UNITS], *tex_2d[SGL_MAX_TEXTURE_UNITS];
   sgl_texture *tex_3d[SGL_MAX_TEXTURE_UNITS], *tex_cube[SGL_MAX_TEXTURE_UNITS];
+  sgl_texture *tex_rect[SGL_MAX_TEXTURE_UNITS];
 
   /* Evaluators. */
   sgl_map map1[SGL_MAP_TYPES], map2[SGL_MAP_TYPES];

@@ -72,6 +72,7 @@ typedef struct tunit {
   GLenum env, base;
   int envc[4];
   int one_d;                    /* a 1D texture: t is not used */
+  int rect;                     /* a rectangle texture: s and t are in texels */
   int three_d;                  /* a 3D texture: r selects the image */
   int cube;                     /* a cube map: s, t and r select the face and the texel */
   const uint32_t *face[6];      /* a cube map: the texels of each face */
@@ -212,6 +213,7 @@ static void setup_texture(frag *f, int k, int u, const sgl_texture *t, GLfloat r
   x->env = ua->env_mode;
   x->base = lv->base;
   x->one_d = t->target == GL_TEXTURE_1D;
+  x->rect = t->target == GL_TEXTURE_RECTANGLE_ARB;
   x->depth = lv->base == GL_DEPTH_COMPONENT;
   x->cmp = 0;
   if (x->depth) {
@@ -630,8 +632,8 @@ static void set_scales(GLfloat *ss, GLfloat *ts, GLfloat *ps, const tunit *x) {
     *ss = *ts = *ps = 65536.0f;
     return;
   }
-  *ss = (GLfloat)x->tw * 65536.0f;
-  *ts = x->one_d ? 0.0f : (GLfloat)x->th * 65536.0f;
+  *ss = x->rect ? 65536.0f : (GLfloat)x->tw * 65536.0f;
+  *ts = x->one_d ? 0.0f : x->rect ? 65536.0f : (GLfloat)x->th * 65536.0f;
   *ps = x->three_d ? (GLfloat)(x->dmask + 1) * 65536.0f : x->cmp ? (GLfloat)SGL_TEX_DEPTH_MAX : 0.0f;
 }
 
@@ -1349,7 +1351,9 @@ void sgl_raster_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *
       }
       {
         const sgl_level *bl = sgl_base_level(tex);
-        GLfloat w = (GLfloat)bl->width, h = (GLfloat)bl->height;
+        /* The coordinates of a rectangle texture are in texels. */
+        int rect = tex->target == GL_TEXTURE_RECTANGLE_ARB;
+        GLfloat w = rect ? 1.0f : (GLfloat)bl->width, h = rect ? 1.0f : (GLfloat)bl->height;
         GLfloat rx = dsdx * dsdx * w * w + dtdx * dtdx * h * h;
         GLfloat ry = dsdy * dsdy * w * w + dtdy * dtdy * h * h;
         if (tex->target == GL_TEXTURE_3D) {

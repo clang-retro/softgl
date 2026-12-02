@@ -27,7 +27,8 @@ static const char kExtensions[] =
     "GL_ARB_texture_env_crossbar GL_ARB_texture_compression GL_EXT_texture_compression_s3tc GL_ARB_multisample "
     "GL_EXT_blend_color GL_EXT_blend_minmax GL_EXT_blend_subtract GL_EXT_blend_func_separate "
     "GL_NV_blend_square GL_EXT_stencil_wrap GL_EXT_texture_lod_bias GL_SGIS_generate_mipmap "
-    "GL_EXT_texture_filter_anisotropic GL_ARB_texture_non_power_of_two "
+    "GL_EXT_texture_filter_anisotropic GL_ARB_texture_non_power_of_two GL_ARB_texture_rectangle "
+    "GL_EXT_texture_rectangle GL_NV_texture_rectangle "
     "GL_ARB_depth_texture GL_ARB_shadow GL_ARB_window_pos GL_EXT_multi_draw_arrays "
     "GL_ARB_point_parameters GL_EXT_point_parameters GL_EXT_secondary_color GL_EXT_fog_coord "
     "GL_ARB_vertex_buffer_object GL_ARB_occlusion_query GL_EXT_shadow_funcs "
@@ -135,6 +136,7 @@ int sgl_cap_index(GLenum cap) {
     case GL_TEXTURE_2D: return SGL_UCAP(sgl_ctx->a.active_texture, SGL_U_TEXTURE_2D);
     case GL_TEXTURE_3D: return SGL_UCAP(sgl_ctx->a.active_texture, SGL_U_TEXTURE_3D);
     case GL_TEXTURE_CUBE_MAP: return SGL_UCAP(sgl_ctx->a.active_texture, SGL_U_TEXTURE_CUBE_MAP);
+    case GL_TEXTURE_RECTANGLE_ARB: return SGL_UCAP(sgl_ctx->a.active_texture, SGL_U_TEXTURE_RECTANGLE);
     case GL_TEXTURE_GEN_S: return SGL_UCAP(sgl_ctx->a.active_texture, SGL_U_GEN_S);
     case GL_TEXTURE_GEN_T: return SGL_UCAP(sgl_ctx->a.active_texture, SGL_U_GEN_T);
     case GL_TEXTURE_GEN_R: return SGL_UCAP(sgl_ctx->a.active_texture, SGL_U_GEN_R);
@@ -1214,6 +1216,7 @@ void APIENTRY sgl_PushAttrib(GLbitfield mask) {
     s->unit[i].bound_2d = c->tex_2d[i]->name;
     s->unit[i].bound_3d = c->tex_3d[i]->name;
     s->unit[i].bound_cube = c->tex_cube[i]->name;
+    s->unit[i].bound_rect = c->tex_rect[i]->name;
   }
 }
 
@@ -1371,6 +1374,7 @@ void APIENTRY sgl_PopAttrib(void) {
       sgl_BindTexture(GL_TEXTURE_2D, s->unit[i].bound_2d);
       sgl_BindTexture(GL_TEXTURE_3D, s->unit[i].bound_3d);
       sgl_BindTexture(GL_TEXTURE_CUBE_MAP, s->unit[i].bound_cube);
+      sgl_BindTexture(GL_TEXTURE_RECTANGLE_ARB, s->unit[i].bound_rect);
     }
     a->active_texture = active;
   }
@@ -1536,6 +1540,7 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_MAX_TEXTURE_SIZE: v[0] = SGL_MAX_TEXTURE_SIZE; return 1;
     case GL_MAX_3D_TEXTURE_SIZE: v[0] = SGL_MAX_3D_TEXTURE_SIZE; return 1;
     case GL_MAX_CUBE_MAP_TEXTURE_SIZE: v[0] = SGL_MAX_CUBE_MAP_SIZE; return 1;
+    case GL_MAX_RECTANGLE_TEXTURE_SIZE_ARB: v[0] = SGL_MAX_TEXTURE_SIZE; return 1;
     case GL_MAX_EVAL_ORDER: v[0] = SGL_MAX_EVAL_ORDER; return 1;
     case GL_MAX_PIXEL_MAP_TABLE: v[0] = 256; return 1;
     case GL_MAX_VIEWPORT_DIMS: v[0] = v[1] = 4096; return 2;
@@ -1742,6 +1747,7 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_TEXTURE_BINDING_2D: v[0] = c->tex_2d[u]->name; return 1;
     case GL_TEXTURE_BINDING_3D: v[0] = c->tex_3d[u]->name; return 1;
     case GL_TEXTURE_BINDING_CUBE_MAP: v[0] = c->tex_cube[u]->name; return 1;
+    case GL_TEXTURE_BINDING_RECTANGLE_ARB: v[0] = c->tex_rect[u]->name; return 1;
     case GL_PERSPECTIVE_CORRECTION_HINT: v[0] = a->hint_perspective; *kind = Q_ENUM; return 1;
     case GL_POINT_SMOOTH_HINT: v[0] = a->hint_point; *kind = Q_ENUM; return 1;
     case GL_LINE_SMOOTH_HINT: v[0] = a->hint_line; *kind = Q_ENUM; return 1;

@@ -107,6 +107,7 @@ These extensions are in the extension string.
 | `GL_EXT_stencil_two_side`, `GL_ATI_separate_stencil` | Done | `tests/stencil.c`. Also `glStencilFuncSeparate`, `glStencilOpSeparate` and `glStencilMaskSeparate` of OpenGL 2.0. |
 | `GL_EXT_texture_filter_anisotropic` | Done | `tests/aniso.c`. Up to 16 samples. Refer to "Anisotropic filter" in `software-opengl.md`. |
 | `GL_ARB_texture_non_power_of_two` | Done | `tests/npot.c`. All the targets, wrap modes and mipmaps. |
+| `GL_ARB_texture_rectangle`, `GL_EXT_texture_rectangle`, `GL_NV_texture_rectangle` | Done | `tests/rect.c` |
 | `GL_ARB_imaging`, `GL_SGI_color_table`, `GL_SGI_color_matrix`, `GL_EXT_convolution`, `GL_EXT_histogram` | Partial | Refer to the imaging subset above. |
 
 These extensions of the period are not in softgl:

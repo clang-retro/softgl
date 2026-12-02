@@ -113,6 +113,14 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
     All the wrap modes and the mipmaps operate with these sizes.
     `GL_REPEAT` and `GL_MIRRORED_REPEAT` are slower with these sizes.
     The hardware back ends do not use these textures.
+  - `GL_ARB_texture_rectangle`, `GL_EXT_texture_rectangle` and
+    `GL_NV_texture_rectangle`: the target `GL_TEXTURE_RECTANGLE_ARB`.
+    The texture coordinates are in texels. A rectangle texture has one
+    level and no border. The wrap modes are `GL_CLAMP`,
+    `GL_CLAMP_TO_EDGE` and `GL_CLAMP_TO_BORDER`. A unit uses its cube
+    map, then its 3D texture, then its rectangle texture, then its 2D
+    texture, then its 1D texture. The hardware back ends do not use
+    these textures.
   - `GL_SGIS_texture_border_clamp`, `GL_IBM_texture_mirrored_repeat`,
     `GL_NV_texgen_reflection` and `GL_EXT_clip_volume_hint`
 - `wglGetProcAddress` also gives the functions of these extensions by
