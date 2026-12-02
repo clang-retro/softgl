@@ -97,6 +97,16 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
     `glMTexCoord2fSGIS`)
   - `GL_ARB_imaging`, `GL_SGI_color_table`, `GL_SGI_color_matrix`,
     `GL_EXT_convolution` and `GL_EXT_histogram` (see below)
+  - `GL_EXT_stencil_two_side` and `GL_ATI_separate_stencil`
+    (`glActiveStencilFaceEXT`, `glStencilOpSeparateATI` and
+    `glStencilFuncSeparateATI`), and the functions of OpenGL 2.0 that
+    do the same work (`glStencilFuncSeparate`, `glStencilOpSeparate`
+    and `glStencilMaskSeparate`). A back face uses the back state of
+    `GL_EXT_stencil_two_side` while `GL_STENCIL_TEST_TWO_SIDE_EXT` is
+    on, else the back state of OpenGL 2.0. `glStencilFunc`,
+    `glStencilOp` and `glStencilMask` set the front and the back state,
+    or only the back state of `GL_EXT_stencil_two_side` when
+    `glActiveStencilFaceEXT(GL_BACK)` selects it.
   - `GL_SGIS_texture_border_clamp`, `GL_IBM_texture_mirrored_repeat`,
     `GL_NV_texgen_reflection` and `GL_EXT_clip_volume_hint`
 - `wglGetProcAddress` also gives the functions of these extensions by

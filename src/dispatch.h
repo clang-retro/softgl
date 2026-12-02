@@ -512,6 +512,11 @@ struct sgl_dispatch {
   void (APIENTRY *Minmax)(GLenum target, GLenum internalformat, GLboolean sink);
   void (APIENTRY *ResetHistogram)(GLenum target);
   void (APIENTRY *ResetMinmax)(GLenum target);
+  void (APIENTRY *ActiveStencilFaceEXT)(GLenum face);
+  void (APIENTRY *StencilFuncSeparate)(GLenum face, GLenum func, GLint ref, GLuint mask);
+  void (APIENTRY *StencilOpSeparate)(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass);
+  void (APIENTRY *StencilMaskSeparate)(GLenum face, GLuint mask);
+  void (APIENTRY *StencilFuncSeparateATI)(GLenum frontfunc, GLenum backfunc, GLint ref, GLuint mask);
 };
 
 /* The operation codes of the commands in a display list. */
@@ -632,6 +637,10 @@ enum sgl_op {
   SGL_OP_Minmax,
   SGL_OP_ResetHistogram,
   SGL_OP_ResetMinmax,
+  SGL_OP_ActiveStencilFaceEXT,
+  SGL_OP_StencilFuncSeparate,
+  SGL_OP_StencilOpSeparate,
+  SGL_OP_StencilMaskSeparate,
   SGL_OP_COUNT
 };
 
@@ -904,6 +913,11 @@ void APIENTRY sgl_Histogram(GLenum target, GLsizei width, GLenum internalformat,
 void APIENTRY sgl_Minmax(GLenum target, GLenum internalformat, GLboolean sink);
 void APIENTRY sgl_ResetHistogram(GLenum target);
 void APIENTRY sgl_ResetMinmax(GLenum target);
+void APIENTRY sgl_ActiveStencilFaceEXT(GLenum face);
+void APIENTRY sgl_StencilFuncSeparate(GLenum face, GLenum func, GLint ref, GLuint mask);
+void APIENTRY sgl_StencilOpSeparate(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass);
+void APIENTRY sgl_StencilMaskSeparate(GLenum face, GLuint mask);
+void APIENTRY sgl_StencilFuncSeparateATI(GLenum frontfunc, GLenum backfunc, GLint ref, GLuint mask);
 
 /* The hand-written save functions (list.c). */
 void APIENTRY save_TexImage1D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLint border, GLenum format, GLenum type, const void *pixels);

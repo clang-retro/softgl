@@ -223,6 +223,16 @@ IMAGING = [
 ]
 EXTENSIONS += IMAGING
 
+# Two-sided stencil: GL_EXT_stencil_two_side, GL_ATI_separate_stencil
+# and the functions of OpenGL 2.0 with the same work.
+EXTENSIONS += [
+    ("void", "ActiveStencilFaceEXT", "GLenum face"),
+    ("void", "StencilFuncSeparate", "GLenum face, GLenum func, GLint ref, GLuint mask"),
+    ("void", "StencilOpSeparate", "GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass"),
+    ("void", "StencilMaskSeparate", "GLenum face, GLuint mask"),
+    ("void", "StencilFuncSeparateATI", "GLenum frontfunc, GLenum backfunc, GLint ref, GLuint mask"),
+]
+
 # Other names of the functions: the names of the ARB and EXT extensions
 # that became part of OpenGL. Each is exported and given by
 # wglGetProcAddress, and calls the entry of the core name.
@@ -272,6 +282,7 @@ ALIASES = dict(
                                 "GetHistogramParameteriv", "GetMinmax", "GetMinmaxParameterfv",
                                 "GetMinmaxParameteriv", "Histogram", "Minmax", "ResetHistogram",
                                 "ResetMinmax", "CopyColorSubTable")]
+    + [("StencilOpSeparateATI", "StencilOpSeparate")]
     # The names of the 3Dfx MiniGL for GL_SGIS_multitexture.
     + [("MTexCoord2fSGIS", "MultiTexCoord2fSGIS"), ("MTexCoord2fvSGIS", "MultiTexCoord2fvSGIS")])
 
@@ -299,7 +310,7 @@ DrawArrays DrawElements DrawRangeElements ArrayElement ArrayElementEXT DrawArray
 Map1d Map2d PixelMapuiv PixelMapusv MultiDrawArrays MultiDrawElements
 PolygonOffsetEXT SelectTextureSGIS SelectTextureCoordSetSGIS SelectTextureTransformSGIS
 MultiTexCoord2fSGIS MultiTexCoord2fvSGIS ColorTableParameteriv ConvolutionParameterf
-ConvolutionParameteri ConvolutionParameteriv
+ConvolutionParameteri ConvolutionParameteriv StencilFuncSeparateATI
 """.split())
 
 # Canonical functions whose save function is hand-written (save_NAME in

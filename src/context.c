@@ -34,7 +34,8 @@ static const char kExtensions[] =
     "GL_EXT_polygon_offset GL_EXT_compiled_vertex_array GL_EXT_shared_texture_palette "
     "GL_SGIS_multitexture GL_SGIS_texture_border_clamp GL_IBM_texture_mirrored_repeat "
     "GL_NV_texgen_reflection GL_EXT_clip_volume_hint GL_ARB_imaging GL_SGI_color_table "
-    "GL_SGI_color_matrix GL_EXT_convolution GL_EXT_histogram";
+    "GL_SGI_color_matrix GL_EXT_convolution GL_EXT_histogram GL_EXT_stencil_two_side "
+    "GL_ATI_separate_stencil";
 
 /* Records error e, if no error is recorded yet. */
 void sgl_error(GLenum e) {
@@ -115,6 +116,7 @@ int sgl_cap_index(GLenum cap) {
     case GL_SAMPLE_COVERAGE: return SGL_SAMPLE_COVERAGE;
     case GL_COLOR_SUM: return SGL_COLOR_SUM;
     case GL_SHARED_TEXTURE_PALETTE_EXT: return SGL_SHARED_TEXTURE_PALETTE;
+    case GL_STENCIL_TEST_TWO_SIDE_EXT: return SGL_STENCIL_TEST_TWO_SIDE;
     case GL_COLOR_TABLE: return SGL_COLOR_TABLE;
     case GL_POST_CONVOLUTION_COLOR_TABLE: return SGL_POST_CONVOLUTION_COLOR_TABLE;
     case GL_POST_COLOR_MATRIX_COLOR_TABLE: return SGL_POST_COLOR_MATRIX_COLOR_TABLE;
@@ -263,6 +265,13 @@ static void init_attrib(sgl_attrib *a) {
   a->stencil_func = GL_ALWAYS;
   a->stencil_fail = a->stencil_zfail = a->stencil_zpass = GL_KEEP;
   a->stencil_mask = a->stencil_writemask = 0xFFFFFFFFu;
+  for (i = 0; i < 2; i++) {
+    a->stencil_back[i].func = GL_ALWAYS;
+    a->stencil_back[i].fail = a->stencil_back[i].zfail = a->stencil_back[i].zpass = GL_KEEP;
+    a->stencil_back[i].ref = 0;
+    a->stencil_back[i].mask = a->stencil_back[i].writemask = 0xFFFFFFFFu;
+  }
+  a->stencil_face = GL_FRONT;
   a->depth_far = 1.0;
   a->matrix_mode = GL_MODELVIEW;
   a->hint_perspective = a->hint_point = a->hint_line = a->hint_polygon = a->hint_fog = GL_DONT_CARE;
@@ -776,7 +785,12 @@ void APIENTRY sgl_DepthMask(GLboolean flag) {
 /* glStencilMask: sets which stencil bits are written. */
 void APIENTRY sgl_StencilMask(GLuint mask) {
   sgl_context *c = outside();
-  if (c) c->a.stencil_writemask = mask;
+  if (!c) return;
+  if (c->a.stencil_face == GL_BACK) {
+    c->a.stencil_back[1].writemask = mask;
+    return;
+  }
+  c->a.stencil_writemask = c->a.stencil_back[0].writemask = mask;
 }
 
 /* glIndexMask: sets the bits of the color indices that can change in
@@ -892,13 +906,86 @@ void APIENTRY sgl_LogicOp(GLenum opcode) {
   c->a.logic_op = opcode;
 }
 
-/* glStencilFunc: sets the stencil test. */
+/* Tells if func is a comparison function. */
+static int valid_func(GLenum func) {
+  return func >= GL_NEVER && func <= GL_ALWAYS;
+}
+
+/* Sets the stencil function of the front faces (front), of the back
+ * faces of OpenGL 2.0 (back), or of the back faces of
+ * GL_EXT_stencil_two_side (ext). */
+static void set_stencil_func(sgl_context *c, int front, int back, int ext, GLenum func, GLint ref,
+                             GLuint mask) {
+  if (!valid_func(func)) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  if (front) {
+    c->a.stencil_func = func;
+    c->a.stencil_ref = ref;
+    c->a.stencil_mask = mask;
+  }
+  if (back) {
+    c->a.stencil_back[0].func = func;
+    c->a.stencil_back[0].ref = ref;
+    c->a.stencil_back[0].mask = mask;
+  }
+  if (ext) {
+    c->a.stencil_back[1].func = func;
+    c->a.stencil_back[1].ref = ref;
+    c->a.stencil_back[1].mask = mask;
+  }
+}
+
+/* glStencilFunc: sets the stencil test of the two faces, or of the
+ * back faces of GL_EXT_stencil_two_side when glActiveStencilFaceEXT
+ * selects them. */
 void APIENTRY sgl_StencilFunc(GLenum func, GLint ref, GLuint mask) {
   sgl_context *c = outside();
+  int ext;
   if (!c) return;
-  c->a.stencil_func = func;
-  c->a.stencil_ref = ref;
-  c->a.stencil_mask = mask;
+  ext = c->a.stencil_face == GL_BACK;
+  set_stencil_func(c, !ext, !ext, ext, func, ref, mask);
+}
+
+/* Gives the faces of a face enum in *front and *back. Gives 0 (with
+ * GL_INVALID_ENUM) for an invalid face. */
+static int faces_of(GLenum face, int *front, int *back) {
+  *front = face == GL_FRONT || face == GL_FRONT_AND_BACK;
+  *back = face == GL_BACK || face == GL_FRONT_AND_BACK;
+  if (!*front && !*back) {
+    sgl_error(GL_INVALID_ENUM);
+    return 0;
+  }
+  return 1;
+}
+
+/* glStencilFuncSeparate (OpenGL 2.0): sets the stencil test of the
+ * front faces, the back faces or both. */
+void APIENTRY sgl_StencilFuncSeparate(GLenum face, GLenum func, GLint ref, GLuint mask) {
+  sgl_context *c = outside();
+  int front, back;
+  if (!c || !faces_of(face, &front, &back)) return;
+  set_stencil_func(c, front, back, 0, func, ref, mask);
+}
+
+/* glStencilFuncSeparateATI: sets the stencil functions of the front and
+ * the back faces, with one reference value and mask. */
+void APIENTRY sgl_StencilFuncSeparateATI(GLenum frontfunc, GLenum backfunc, GLint ref, GLuint mask) {
+  SGL_DISPATCH->StencilFuncSeparate(GL_FRONT, frontfunc, ref, mask);
+  SGL_DISPATCH->StencilFuncSeparate(GL_BACK, backfunc, ref, mask);
+}
+
+/* glActiveStencilFaceEXT: selects the face that glStencilFunc,
+ * glStencilOp and glStencilMask change. */
+void APIENTRY sgl_ActiveStencilFaceEXT(GLenum face) {
+  sgl_context *c = outside();
+  if (!c) return;
+  if (face != GL_FRONT && face != GL_BACK) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  c->a.stencil_face = face;
 }
 
 /* Tells if op is a stencil operation. */
@@ -920,9 +1007,47 @@ void APIENTRY sgl_StencilOp(GLenum fail, GLenum zfail, GLenum zpass) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
-  c->a.stencil_fail = fail;
-  c->a.stencil_zfail = zfail;
-  c->a.stencil_zpass = zpass;
+  if (c->a.stencil_face == GL_BACK) {
+    c->a.stencil_back[1].fail = fail;
+    c->a.stencil_back[1].zfail = zfail;
+    c->a.stencil_back[1].zpass = zpass;
+    return;
+  }
+  c->a.stencil_fail = c->a.stencil_back[0].fail = fail;
+  c->a.stencil_zfail = c->a.stencil_back[0].zfail = zfail;
+  c->a.stencil_zpass = c->a.stencil_back[0].zpass = zpass;
+}
+
+/* glStencilOpSeparate (OpenGL 2.0, and glStencilOpSeparateATI): sets the
+ * stencil operations of the front faces, the back faces or both. */
+void APIENTRY sgl_StencilOpSeparate(GLenum face, GLenum fail, GLenum zfail, GLenum zpass) {
+  sgl_context *c = outside();
+  int front, back;
+  if (!c || !faces_of(face, &front, &back)) return;
+  if (!valid_stencil_op(fail) || !valid_stencil_op(zfail) || !valid_stencil_op(zpass)) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  if (front) {
+    c->a.stencil_fail = fail;
+    c->a.stencil_zfail = zfail;
+    c->a.stencil_zpass = zpass;
+  }
+  if (back) {
+    c->a.stencil_back[0].fail = fail;
+    c->a.stencil_back[0].zfail = zfail;
+    c->a.stencil_back[0].zpass = zpass;
+  }
+}
+
+/* glStencilMaskSeparate (OpenGL 2.0): sets the stencil write mask of the
+ * front faces, the back faces or both. */
+void APIENTRY sgl_StencilMaskSeparate(GLenum face, GLuint mask) {
+  sgl_context *c = outside();
+  int front, back;
+  if (!c || !faces_of(face, &front, &back)) return;
+  if (front) c->a.stencil_writemask = mask;
+  if (back) c->a.stencil_back[0].writemask = mask;
 }
 
 /* glDepthFunc: sets the depth test. */
@@ -1062,7 +1187,7 @@ static GLbitfield cap_group(int cap) {
     case SGL_NORMALIZE: case SGL_RESCALE_NORMAL: return GL_TRANSFORM_BIT;
     case SGL_POINT_SMOOTH: return GL_POINT_BIT;
     case SGL_SCISSOR_TEST: return GL_SCISSOR_BIT;
-    case SGL_STENCIL_TEST: return GL_STENCIL_BUFFER_BIT;
+    case SGL_STENCIL_TEST: case SGL_STENCIL_TEST_TWO_SIDE: return GL_STENCIL_BUFFER_BIT;
     case SGL_MULTISAMPLE: case SGL_SAMPLE_ALPHA_TO_COVERAGE: case SGL_SAMPLE_ALPHA_TO_ONE:
     case SGL_SAMPLE_COVERAGE:
       return GL_MULTISAMPLE_BIT;
@@ -1202,6 +1327,8 @@ void APIENTRY sgl_PopAttrib(void) {
   RESTORE(GL_STENCIL_BUFFER_BIT, stencil_clear);
   RESTORE(GL_STENCIL_BUFFER_BIT, stencil_mask);
   RESTORE(GL_STENCIL_BUFFER_BIT, stencil_writemask);
+  RESTORE_ARRAY(GL_STENCIL_BUFFER_BIT, stencil_back);
+  RESTORE(GL_STENCIL_BUFFER_BIT, stencil_face);
   RESTORE_ARRAY(GL_VIEWPORT_BIT, viewport);
   RESTORE(GL_VIEWPORT_BIT, depth_near);
   RESTORE(GL_VIEWPORT_BIT, depth_far);
@@ -1545,13 +1672,45 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
       for (i = 0; i < 4; i++) v[i] = a->color_mask[i];
       *kind = Q_BOOL;
       return 4;
-    case GL_STENCIL_FUNC: v[0] = a->stencil_func; *kind = Q_ENUM; return 1;
-    case GL_STENCIL_REF: v[0] = a->stencil_ref; return 1;
-    case GL_STENCIL_VALUE_MASK: v[0] = a->stencil_mask; return 1;
-    case GL_STENCIL_WRITEMASK: v[0] = a->stencil_writemask; return 1;
-    case GL_STENCIL_FAIL: v[0] = a->stencil_fail; *kind = Q_ENUM; return 1;
-    case GL_STENCIL_PASS_DEPTH_FAIL: v[0] = a->stencil_zfail; *kind = Q_ENUM; return 1;
-    case GL_STENCIL_PASS_DEPTH_PASS: v[0] = a->stencil_zpass; *kind = Q_ENUM; return 1;
+    case GL_STENCIL_FUNC: case GL_STENCIL_REF: case GL_STENCIL_VALUE_MASK:
+    case GL_STENCIL_WRITEMASK: case GL_STENCIL_FAIL: case GL_STENCIL_PASS_DEPTH_FAIL:
+    case GL_STENCIL_PASS_DEPTH_PASS:
+    case GL_STENCIL_BACK_FUNC: case GL_STENCIL_BACK_REF: case GL_STENCIL_BACK_VALUE_MASK:
+    case GL_STENCIL_BACK_WRITEMASK: case GL_STENCIL_BACK_FAIL: case GL_STENCIL_BACK_PASS_DEPTH_FAIL:
+    case GL_STENCIL_BACK_PASS_DEPTH_PASS: {
+      /* The front state, the back state of GL_EXT_stencil_two_side when
+       * glActiveStencilFaceEXT selects it, or the back state of OpenGL
+       * 2.0 for the GL_STENCIL_BACK names. */
+      sgl_stencil_face f;
+      int back2 = pname == GL_STENCIL_BACK_FUNC || pname == GL_STENCIL_BACK_REF ||
+                  pname == GL_STENCIL_BACK_VALUE_MASK || pname == GL_STENCIL_BACK_WRITEMASK ||
+                  pname == GL_STENCIL_BACK_FAIL || pname == GL_STENCIL_BACK_PASS_DEPTH_FAIL ||
+                  pname == GL_STENCIL_BACK_PASS_DEPTH_PASS;
+      if (back2) {
+        f = a->stencil_back[0];
+      } else if (a->stencil_face == GL_BACK) {
+        f = a->stencil_back[1];
+      } else {
+        f.func = a->stencil_func;
+        f.ref = a->stencil_ref;
+        f.mask = a->stencil_mask;
+        f.writemask = a->stencil_writemask;
+        f.fail = a->stencil_fail;
+        f.zfail = a->stencil_zfail;
+        f.zpass = a->stencil_zpass;
+      }
+      switch (pname) {
+        case GL_STENCIL_FUNC: case GL_STENCIL_BACK_FUNC: v[0] = f.func; *kind = Q_ENUM; break;
+        case GL_STENCIL_REF: case GL_STENCIL_BACK_REF: v[0] = f.ref; break;
+        case GL_STENCIL_VALUE_MASK: case GL_STENCIL_BACK_VALUE_MASK: v[0] = f.mask; break;
+        case GL_STENCIL_WRITEMASK: case GL_STENCIL_BACK_WRITEMASK: v[0] = f.writemask; break;
+        case GL_STENCIL_FAIL: case GL_STENCIL_BACK_FAIL: v[0] = f.fail; *kind = Q_ENUM; break;
+        case GL_STENCIL_PASS_DEPTH_FAIL: case GL_STENCIL_BACK_PASS_DEPTH_FAIL: v[0] = f.zfail; *kind = Q_ENUM; break;
+        default: v[0] = f.zpass; *kind = Q_ENUM; break;
+      }
+      return 1;
+    }
+    case GL_ACTIVE_STENCIL_FACE_EXT: v[0] = a->stencil_face; *kind = Q_ENUM; return 1;
     case GL_STENCIL_CLEAR_VALUE: v[0] = a->stencil_clear; return 1;
     case GL_LIGHT_MODEL_AMBIENT:
       for (i = 0; i < 4; i++) v[i] = a->model_ambient[i];
