@@ -243,8 +243,9 @@ int sgl_glide_sis(sgl_glide_api *api);
  * Gives 1 on success. The code is in backends/glide/glide_pm2.c. */
 int sgl_glide_pm2(sgl_glide_api *api);
 
-/* Fills api with the built-in driver for an S3 Savage4, ProSavage,
- * Twister or ProSavage DDR card, for 32-bit DOS (not tested). The
+/* Fills api with the built-in driver for an S3 Savage3D, Savage/MX,
+ * Savage/IX, Savage4, ProSavage, Twister or ProSavage DDR card, for
+ * 32-bit DOS (not tested). The
  * driver uses the BCI command FIFO, tiled buffers and the VBE BIOS.
  * Gives 1 on success. The code is in backends/glide/glide_savage.c. */
 int sgl_glide_savage(sgl_glide_api *api);
