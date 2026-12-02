@@ -1,6 +1,6 @@
 /* glide_savage.c - the Glide 2 functions of the Glide back end, on the
- * 3D engine of an S3 Savage4, ProSavage, Twister or ProSavage DDR card,
- * for 32-bit DOS. sgl_glide_savage fills an sgl_glide_api, and the
+ * 3D engine of an S3 Savage3D, Savage/MX, Savage/IX, Savage4, ProSavage,
+ * Twister or ProSavage DDR card, for 32-bit DOS. sgl_glide_savage fills an sgl_glide_api, and the
  * Glide back end (glide.c) uses it as it uses a Voodoo.
  *
  * The driver writes commands to the Burst Command Interface (BCI), a
@@ -23,6 +23,21 @@
  *
  * The driver sets no limits (SGL_GLIDE_LIMIT_), but it uses only the
  * largest level of a texture (no mipmaps) and one texture unit.
+ *
+ * The Savage3D, the Savage/MX and the Savage/IX (the Savage3D series)
+ * have the same BCI, 2D engine and tiles, with these differences:
+ * - PCI region 0 holds video memory, the registers at 16 MB and the
+ *   tiled aperture at 32 MB.
+ * - The status is at 48C00h, and the BCI uses a command overflow buffer
+ *   (COB) of 128 KB at the end of video memory.
+ * - The 3D registers have other indices and other layouts: one
+ *   DrawCtrl register for the blend, the alpha test and the texture
+ *   blend, a scissor in place of the clip of DrawCtrl0 and DrawCtrl1,
+ *   and one texture unit.
+ * - The texture wrap mode is the same for s and t (the s mode).
+ * - The texture unit always does the color key test (texXprEn, as the
+ *   Mesa driver does): a texel of the color 26AEh (5:6:5) is
+ *   transparent.
  *
  * The register facts come from the open source Savage drivers: the
  * Mesa savage DRI driver (savage_3d_reg.h, savagestate.c, savagetex.c,
@@ -56,7 +71,10 @@ enum {
   R_GBD_HIGH = 0x816C,
   R_ADVANCED_FUNCTION = 0x850C,
   R_BCI = 0x10000,     /* the BCI FIFO */
+  R_STATUS_S3D = 0x48C00, /* the status of the Savage3D series */
   R_SHADOW_STATUS = 0x48C0C,
+  R_COB_THRESHOLDS = 0x48C10,
+  R_COB = 0x48C14,
   R_BCI_CONTROL = 0x48C18,
   R_TILED_SURFACE = 0x48C40, /* surface n at R_TILED_SURFACE + 4 n */
   R_STATUS = 0x48C60
@@ -86,6 +104,20 @@ enum {
   G_TEX_BLEND_COLOR = 0x39,
   G_FIRST = G_DRAW_LOCAL_CTRL,
   G_LAST = G_TEX_BLEND_COLOR,
+  /* The 3D registers of the Savage3D series. */
+  G3_TEX_XPR_CLR = 0x19,
+  G3_TEX_ADDR = 0x1A,
+  G3_TEX_DESCR = 0x1B,
+  G3_TEX_CTRL = 0x1C,
+  G3_FOG_CTRL = 0x30,
+  G3_DRAW_CTRL = 0x31,
+  G3_ZBUF_CTRL = 0x32,
+  G3_ZBUF_OFFSET = 0x33,
+  G3_DEST_CTRL = 0x34,
+  G3_SCISSOR_START = 0x35,
+  G3_SCISSOR_END = 0x36,
+  G3_Z_WATERMARKS = 0x37,
+  G3_DEST_TEX_WATERMARKS = 0x38,
   G_BITPLANE_WRITE_MASK = 0xD7,
   G_PBD_LOW = 0xE2, /* the primary bitmap descriptor: the 2D destination */
   G_PBD_HIGH = 0xE3,
@@ -136,6 +168,34 @@ enum {
 /* A TexCtrl without a texture (from the Mesa driver). */
 #define TEX_CTRL_OFF 0x0020F040u
 
+/* The texture blends of DrawCtrl on the Savage3D series (bits 26 to
+ * 28, from the Mesa driver). */
+#define TBC3_DECAL 0u
+#define TBC3_DECAL_ALPHA 2u
+#define TBC3_MODULATE_ALPHA 3u
+#define TBC3_COPY_ALPHA 4u
+
+/* The bits of TexCtrl on the Savage3D series: the bilinear filter, no
+ * mipmaps, the LOD bias of the Mesa driver (8), the clamp mode, the
+ * texture on and the color key test. */
+#define TC3_BILINEAR 1u
+#define TC3_NO_MIPMAP (1u << 2)
+#define TC3_BIAS (8u << 3)
+#define TC3_CLAMP (1u << 14)
+#define TC3_ENABLE (1u << 16)
+#define TC3_COLOR_KEY (1u << 20)
+
+/* The color key of the Savage3D series: an improbable 5:6:5 color, as
+ * in the Mesa driver. */
+#define COLOR_KEY_S3D 0x26AE26AEu
+
+/* The command overflow buffer of the Savage3D series: 128 KB, size code
+ * 7, and the thresholds of the X.Org driver. */
+#define COB_SIZE 0x20000u
+#define COB_SIZE_CODE 7u
+#define COB_HIGH (COB_SIZE / 4u + 32u - 2560u)
+#define COB_LOW (COB_HIGH - 2560u)
+
 /* The color combines of glide.c, as the driver knows them. */
 enum { COMBINE_COLOR, COMBINE_REPLACE, COMBINE_MODULATE, COMBINE_DECAL };
 
@@ -146,9 +206,6 @@ enum { ALPHA_VERTEX, ALPHA_TEXTURE, ALPHA_PRODUCT };
 #define TILE_W 64
 #define TILE_H 16
 #define TILE_BYTES 2048u
-
-/* The pitch of a 16-bit surface in the tiled aperture, in bytes. */
-#define APERTURE_PITCH 0x1000u
 
 /* The tiled surfaces of the aperture: one for the back buffer and one
  * for the Z buffer. */
@@ -163,6 +220,10 @@ static struct {
   volatile uint32_t *bci; /* the next write to the BCI FIFO */
   uint32_t lfb_phys, memory;
   int pro;         /* 1 on a ProSavage, a Twister or a ProSavage DDR */
+  int s3d;         /* 1 on the Savage3D series */
+  uint32_t fb_bar;          /* the PCI address of video memory */
+  uint32_t aperture_pitch;  /* the pitch of a tiled surface in the aperture */
+  uint32_t cob;             /* the COB (Savage3D series), a byte offset */
   int open, width, height, stride, origin;
   int tiles_w, tiles_h; /* the size of a tiled buffer in tiles */
   uint32_t back, zbuffer, tex_min, tex_max; /* byte offsets in video memory */
@@ -176,7 +237,7 @@ static struct {
   uint32_t fog_color; /* 0xRRGGBB */
   int clip[4];        /* minx, miny, maxx, maxy (Glide coordinates) */
   /* The texture that TexSource selected. */
-  int textured, tex_wlog, tex_hlog, tex_alpha, tex_linear; /* the logs of the card (see card_log) */
+  int textured, tex_wlog, tex_hlog, tex_alpha, tex_linear, tex_clamp; /* the logs of the card (see card_log) */
   float tex_ss, tex_ts;                                       /* the scales from S and T to 0 to 1 */
   uint32_t tex_addr, tex_wrap;
   /* The values that the driver wrote last to the 3D registers, and 1
@@ -187,15 +248,27 @@ static struct {
   int lock_origin;
 } sv;
 
-/* The PCI IDs of the Savage4 family. */
-static const sgl_pci_id savage_ids[] = {{0x5333, 0x8A22}, {0x5333, 0x8A25}, {0x5333, 0x8A26}, {0x5333, 0x8D01},
-                                        {0x5333, 0x8D02}, {0x5333, 0x8D03}, {0x5333, 0x8D04}, {0, 0}};
+/* The host tests define SGL_SAVAGE_STORE to record each write. */
+#ifndef SGL_SAVAGE_STORE
+#define SGL_SAVAGE_STORE(addr, value) (*(volatile uint32_t *)(addr) = (value))
+#endif
+
+/* The PCI IDs of the Savage3D series (Savage3D, Savage3D-MV, Savage/MX-MV,
+ * Savage/MX, Savage/IX-MV and Savage/IX), then of the Savage4 family. */
+static const sgl_pci_id savage_ids[] = {{0x5333, 0x8A20}, {0x5333, 0x8A21}, {0x5333, 0x8C10}, {0x5333, 0x8C11},
+                                        {0x5333, 0x8C12}, {0x5333, 0x8C13}, {0x5333, 0x8A22}, {0x5333, 0x8A25},
+                                        {0x5333, 0x8A26}, {0x5333, 0x8D01}, {0x5333, 0x8D02}, {0x5333, 0x8D03},
+                                        {0x5333, 0x8D04}, {0, 0}};
+
+/* Gives 1 when the PCI device ID device is a card of the Savage3D
+ * series. */
+static int is_s3d(uint16_t device) { return device == 0x8A20 || device == 0x8A21 || (device >= 0x8C10 && device <= 0x8C13); }
 
 /* Reads a 32-bit register. */
 static uint32_t rd(uint32_t reg) { return *(volatile uint32_t *)(sv.regs + reg); }
 
 /* Writes a 32-bit register. */
-static void wr(uint32_t reg, uint32_t value) { *(volatile uint32_t *)(sv.regs + reg) = value; }
+static void wr(uint32_t reg, uint32_t value) { SGL_SAVAGE_STORE(sv.regs + reg, value); }
 
 /* Writes a 16-bit register. */
 static void wr16(uint32_t reg, uint16_t value) { *(volatile uint16_t *)(sv.regs + reg) = value; }
@@ -212,25 +285,35 @@ static void crtc_wr(int index, uint8_t value) {
   outportb(0x3D5, value);
 }
 
-/* Waits until the BCI FIFO has n free entries: the low 21 bits of the
- * status are the used entries of 0x7F00. Then the next write goes to
- * the start of the FIFO window. Stops after about one second. */
+/* Gives the used entries of the BCI FIFO (of 0x7F00): the low 21 bits
+ * of the status, or the low 16 bits on the Savage3D series. */
+static uint32_t fifo_used(void) { return sv.s3d ? rd(R_STATUS_S3D) & 0xFFFFu : rd(R_STATUS) & 0x1FFFFFu; }
+
+/* Waits until the BCI FIFO has n free entries. Then the next write goes
+ * to the start of the FIFO window. Stops after about one second. */
 static void begin(unsigned n) {
   uint32_t start = sgl_dos_ms();
-  while ((rd(R_STATUS) & 0x1FFFFFu) > 0x7F00u - n && sgl_dos_ms() - start < 1000) {
+  while (fifo_used() > 0x7F00u - n && sgl_dos_ms() - start < 1000) {
   }
   sv.bci = (volatile uint32_t *)(sv.regs + R_BCI);
 }
 
 /* Writes one word to the BCI FIFO. */
-static void put(uint32_t value) { *sv.bci++ = value; }
+static void put(uint32_t value) { SGL_SAVAGE_STORE(sv.bci++, value); }
 
-/* Waits until the card has done all the commands: the FIFO is empty and
- * the engines are idle. Stops after about one second. */
+/* Gives 1 when the FIFO is empty and the engines are idle (the tests of
+ * the X.Org driver). */
+static int is_idle(void) {
+  if (sv.s3d) return (rd(R_STATUS_S3D) & 0x0008FFFFu) == 0x00080000u;
+  return (rd(R_STATUS) & 0x00E1FFFFu) == 0x00E00000u;
+}
+
+/* Waits until the card has done all the commands. Stops after about one
+ * second. */
 static void idle(void) {
   uint32_t start = sgl_dos_ms();
   if (!sv.regs) return;
-  while ((rd(R_STATUS) & 0x00E1FFFFu) != 0x00E00000u && sgl_dos_ms() - start < 1000) {
+  while (!is_idle() && sgl_dos_ms() - start < 1000) {
   }
 }
 
@@ -238,15 +321,25 @@ static void idle(void) {
 static float screen_y(float y) { return sv.origin == GR_ORIGIN_LOWER_LEFT ? (float)sv.height - y : y; }
 
 /* grGlideInit: finds the card, enables its memory space and maps the
- * registers (region 0, 512 KB). */
+ * registers (512 KB). The registers are region 0 on the Savage4
+ * family, and at 16 MB in region 0 on the Savage3D series. */
 static void SGL_GLIDE_CALL gr_glide_init(void) {
   uint32_t regs_phys;
   memset(&sv, 0, sizeof sv);
   if (!sgl_pci_find(savage_ids, 0, &sv.pci)) return;
-  regs_phys = sgl_pci_bar(&sv.pci, 0);
-  sv.lfb_phys = sgl_pci_bar(&sv.pci, 1);
+  sv.s3d = is_s3d(sv.pci.device);
+  if (sv.s3d) {
+    sv.lfb_phys = sgl_pci_bar(&sv.pci, 0);
+    regs_phys = sv.lfb_phys ? sv.lfb_phys + 0x01000000ul : 0;
+    sv.aperture_pitch = 0x2000u;
+  } else {
+    regs_phys = sgl_pci_bar(&sv.pci, 0);
+    sv.lfb_phys = sgl_pci_bar(&sv.pci, 1);
+    sv.aperture_pitch = 0x1000u;
+  }
   if (!regs_phys || !sv.lfb_phys) return;
-  sv.pro = sv.pci.device != 0x8A22;
+  sv.fb_bar = sv.lfb_phys;
+  sv.pro = !sv.s3d && sv.pci.device != 0x8A22;
   sgl_pci_write16(&sv.pci, 0x04, (uint16_t)(sgl_pci_read16(&sv.pci, 0x04) | 0x0002));
   sv.regs = (volatile uint8_t *)sgl_map_physical(regs_phys, 0x80000ul);
 }
@@ -320,14 +413,18 @@ static void reg2d(int index, uint32_t value) {
   put(value);
 }
 
-/* Sets the 2D engine and the BCI, as the X.Org driver does for the
- * Savage4 family: the MMIO of the enhanced registers, the plane masks,
- * the BCI without the command overflow buffer and without the shadow
+/* Sets the 2D engine and the BCI, as the X.Org driver does: the MMIO of
+ * the enhanced registers, the plane masks, the BCI without the shadow
  * status, the global bitmap descriptor (the screen) and no block write.
- * Then the tiled surfaces of the aperture. */
+ * The Savage4 family uses no command overflow buffer; the Savage3D
+ * series uses the COB. Then the tiled surfaces of the aperture: the
+ * Savage4 family keeps the width in tiles at bit 20 and the offset in
+ * units of 32 bytes; the Savage3D series keeps the width at bit 24 and
+ * the offset in bytes. */
 static void setup_engine(void) {
   uint32_t enable = sv.pro ? 0u : 8u; /* the BCI enable bit of the GBD */
-  uint32_t tsr = ((uint32_t)sv.tiles_w << 20) | 0x80000000u; /* the width in tiles, 16 bits */
+  uint32_t tsr = sv.s3d ? ((uint32_t)sv.tiles_w << 24) | 0x80000000u : ((uint32_t)sv.tiles_w << 20) | 0x80000000u;
+  int shift = sv.s3d ? 0 : 5;
   crtc_wr(0x38, 0x48); /* unlock the S3 registers */
   crtc_wr(0x39, 0xA5);
   crtc_wr(0x40, (uint8_t)(crtc_rd(0x40) | 0x01));
@@ -337,16 +434,20 @@ static void setup_engine(void) {
   wr16(R_PLANE_8134, 0x27);
   wr16(R_PLANE_8136, 0x07);
   wr(R_BCI_CONTROL, rd(R_BCI_CONTROL) & 0x3FF0u);
+  if (sv.s3d) {
+    wr(R_COB, (sv.cob >> 11) | (COB_SIZE_CODE << 29));
+    wr(R_COB_THRESHOLDS, (COB_LOW << 16) | COB_HIGH);
+  }
   wr(R_SHADOW_STATUS, 0);
-  wr(R_BCI_CONTROL, rd(R_BCI_CONTROL) | 0x08u);
+  wr(R_BCI_CONTROL, rd(R_BCI_CONTROL) | (sv.s3d ? 0x0Cu : 0x08u));
   wr(R_GBD_HIGH, enable | 1u);
   crtc_wr(0x50, (uint8_t)(crtc_rd(0x50) | 0xC1)); /* use the GBD */
   wr(R_ADVANCED_FUNCTION, rd(R_ADVANCED_FUNCTION) | 0x8000u);
   wr(R_GBD_LOW, 0);
   wr(R_GBD_HIGH, sv.front_bd | enable | 1u);
   crtc_wr(0x88, (uint8_t)(crtc_rd(0x88) | 0x10)); /* no 2D block write */
-  wr(R_TILED_SURFACE + 4u * SURFACE_BACK, tsr | (sv.back >> 5));
-  wr(R_TILED_SURFACE + 4u * SURFACE_DEPTH, tsr | (sv.zbuffer >> 5));
+  wr(R_TILED_SURFACE + 4u * SURFACE_BACK, tsr | (sv.back >> shift));
+  wr(R_TILED_SURFACE + 4u * SURFACE_DEPTH, tsr | (sv.zbuffer >> shift));
 }
 
 /* Sets the 3D registers that do not change while the screen is open,
@@ -356,6 +457,17 @@ static void setup_3d(void) {
   int waited = 0;
   memset(sv.known, 0, sizeof sv.known);
   begin(64);
+  if (sv.s3d) {
+    /* The Z watermarks of the Mesa driver: read 8 to 24, write 0 to
+     * 24. */
+    reg3d(G3_DEST_CTRL, (uint32_t)sv.tiles_w | (1u << 7) | ((sv.back >> 11) << 8), &waited);
+    reg3d(G3_ZBUF_OFFSET, (sv.zbuffer >> 11) | ((uint32_t)sv.tiles_w << 25), &waited);
+    reg3d(G3_Z_WATERMARKS, 8u | (24u << 8) | (24u << 24), &waited);
+    reg3d(G3_DEST_TEX_WATERMARKS, (15u << 24) | (1u << 30), &waited);
+    reg3d(G3_TEX_XPR_CLR, COLOR_KEY_S3D, &waited);
+    reg2d(G_BITPLANE_WRITE_MASK, 0xFFFFFFFFu);
+    return;
+  }
   reg3d(G_DEST_CTRL, (uint32_t)sv.tiles_w | (1u << 7) | ((sv.back >> 11) << 8), &waited);
   reg3d(G_ZBUF_OFFSET, (sv.zbuffer >> 11) | ((uint32_t)sv.tiles_w << 25), &waited);
   reg3d(G_Z_WATERMARKS, 24u | (24u << 8), &waited);
@@ -371,11 +483,11 @@ static void setup_3d(void) {
 }
 
 /* Maps the tiled surface n of the aperture: 16 MB for each surface after
- * the first 32 MB of region 1. */
+ * the first 32 MB of the PCI region of video memory. */
 static volatile uint8_t *map_surface(int n) {
   uint32_t rows = (uint32_t)sv.tiles_h * TILE_H;
-  return (volatile uint8_t *)sgl_map_physical(sgl_pci_bar(&sv.pci, 1) + 0x02000000ul + 0x01000000ul * (uint32_t)n,
-                                              APERTURE_PITCH * rows);
+  return (volatile uint8_t *)sgl_map_physical(sv.fb_bar + 0x02000000ul + 0x01000000ul * (uint32_t)n,
+                                              sv.aperture_pitch * rows);
 }
 
 /* grSstWinOpen: sets the VBE mode, maps the frame buffer, divides
@@ -396,7 +508,7 @@ static int SGL_GLIDE_CALL gr_sst_win_open(unsigned long hwnd, int resolution, in
   tiled = (uint32_t)sv.tiles_w * (uint32_t)sv.tiles_h * TILE_BYTES;
   sv.memory = sgl_vbe_memory();
   if (!sv.memory) sv.memory = 0x800000ul;
-  need = screen + 2 * tiled + 0x100000ul;
+  need = screen + 2 * tiled + 0x100000ul + (sv.s3d ? COB_SIZE : 0u);
   if (need > sv.memory || info.stride & 31) return 0;
   if (!(info.attributes & 0x80) || !sgl_vbe_set_mode(mode, 1)) return 0;
   if (info.lfb) sv.lfb_phys = info.lfb;
@@ -409,7 +521,10 @@ static int SGL_GLIDE_CALL gr_sst_win_open(unsigned long hwnd, int resolution, in
   sv.back = screen;
   sv.zbuffer = sv.back + tiled;
   sv.tex_min = sv.zbuffer + tiled;
-  sv.tex_max = sv.memory - 0x1000ul; /* the hardware cursor */
+  /* The COB is at the end of video memory, on a 128 KB boundary (the
+   * Savage3D series); the hardware cursor is before it. */
+  sv.cob = sv.s3d ? (sv.memory - COB_SIZE) & ~(COB_SIZE - 1u) : sv.memory;
+  sv.tex_max = sv.cob - 0x1000ul;
   sv.front_bd = (uint32_t)(info.stride / 2) | BD_BPP16 | BD_BLOCK_WRITE_OFF;
   sv.back_bd = (uint32_t)(sv.tiles_w * TILE_W) | BD_BPP16 | BD_BLOCK_WRITE_OFF | ((sv.pro ? 1u : 2u) << 24);
   sv.aperture[SURFACE_BACK] = map_surface(SURFACE_BACK);
@@ -436,7 +551,7 @@ static void SGL_GLIDE_CALL gr_sst_win_close(void) {
   int i;
   if (!sv.open) return;
   idle();
-  wr(R_BCI_CONTROL, rd(R_BCI_CONTROL) & ~0x08u);
+  wr(R_BCI_CONTROL, rd(R_BCI_CONTROL) & ~(sv.s3d ? 0x0Cu : 0x08u));
   sgl_vbe_text_mode();
   for (i = 0; i < 3; i++) {
     if (sv.aperture[i]) sgl_unmap_physical(sv.aperture[i]);
@@ -584,10 +699,70 @@ static uint32_t texture_blend(void) {
   return color | alpha;
 }
 
+/* Gives the texture blend of DrawCtrl on the Savage3D series for the
+ * color combine and the alpha of glide.c, as the Mesa driver selects
+ * it: GL_MODULATE multiplies the color and the alpha, GL_DECAL mixes
+ * by the texture alpha, and GL_REPLACE takes the texture color, and
+ * the texture alpha when the alpha comes from the texture. */
+static uint32_t texture_blend_s3d(void) {
+  switch (sv.color_combine) {
+    case COMBINE_MODULATE: return TBC3_MODULATE_ALPHA;
+    case COMBINE_DECAL: return sv.tex_alpha ? TBC3_DECAL_ALPHA : TBC3_DECAL;
+    default: return sv.tex_alpha && sv.alpha_mode != ALPHA_VERTEX ? TBC3_COPY_ALPHA : TBC3_DECAL;
+  }
+}
+
+/* Writes the state of a triangle on the Savage3D series: DrawCtrl (the
+ * dither, no cull, the blend, the alpha test, the texture blend and
+ * the flush of the writes), the Z buffer, the scissor, the fog and the
+ * texture. Needs at most 20 words of FIFO space. */
+static void triangle_state_s3d(int textured) {
+  int top = clip_top(), bottom = top + (sv.clip[3] - sv.clip[1]) - 1, waited = 0;
+  int blend = !(sv.blend_src == GR_BLEND_ONE && sv.blend_dst == GR_BLEND_ZERO);
+  uint32_t src = blend ? blend_code[sv.blend_src & 7] : 1u;
+  uint32_t dst = blend ? blend_code[sv.blend_dst & 7] : 0u;
+  uint32_t draw = (1u << 2) | (dst << 7) | (src << 10) | (1u << 30); /* no cull, the flush of the Z writes */
+  uint32_t zctrl = sv.color_mask ? 1u << 3 : 0u;                     /* the color writes */
+  if (sv.dither) draw |= 1u;
+  if (dst != 0 || src == 2 || src == 3) draw |= 1u << 29; /* the blend reads the destination */
+  if (sv.alpha_func != GR_CMP_ALWAYS) {
+    draw |= ((uint32_t)(sv.alpha_func & 7) << 14) | (1u << 17) | ((uint32_t)(sv.alpha_ref & 0xFF) << 18);
+    zctrl |= 1u << 16; /* write Z after the alpha test */
+  }
+  if (textured) draw |= texture_blend_s3d() << 26;
+  if (sv.depth)
+    zctrl |= reverse_cmp[sv.depth_func & 7] | (sv.depth_mask ? 1u << 4 : 0u) | (1u << 5);
+  else if (!sv.color_mask)
+    zctrl |= 7u | (1u << 5); /* the Mesa driver keeps Z on without color writes */
+  else
+    zctrl |= 7u;
+  to_3d();
+  reg3d(G3_DRAW_CTRL, draw, &waited);
+  reg3d(G3_ZBUF_CTRL, zctrl, &waited);
+  reg3d(G3_SCISSOR_START, (uint32_t)(sv.clip[0] & 0x7FF) | ((uint32_t)(top & 0x7FF) << 16), &waited);
+  reg3d(G3_SCISSOR_END, (uint32_t)((sv.clip[2] - 1) & 0x7FF) | ((uint32_t)(bottom & 0x7FF) << 16), &waited);
+  reg3d(G3_FOG_CTRL, sv.fog ? sv.fog_color | (1u << 28) | (1u << 29) : 0u, &waited);
+  if (textured) {
+    uint32_t ctrl = (sv.tex_linear ? TC3_BILINEAR : 0u) | TC3_NO_MIPMAP | TC3_BIAS | (sv.tex_clamp ? TC3_CLAMP : 0u) |
+                    TC3_ENABLE | TC3_COLOR_KEY;
+    uint32_t descr = (uint32_t)sv.tex_wlog | ((uint32_t)sv.tex_hlog << 8) |
+                     ((sv.tex_alpha ? TFT_ARGB4444 : TFT_RGB565) << 16);
+    reg3d(G3_TEX_CTRL, ctrl, &waited);
+    reg3d(G3_TEX_ADDR, sv.tex_addr | 2u, &waited);
+    reg3d(G3_TEX_DESCR, descr, &waited);
+  } else {
+    reg3d(G3_TEX_CTRL, TC3_BIAS | TC3_COLOR_KEY, &waited);
+  }
+}
+
 /* Writes the state of a triangle: the clip window, the Z buffer, the
  * blend, the alpha test, the fog and the texture. Needs at most 40
  * words of FIFO space. */
 static void triangle_state(int textured) {
+  if (sv.s3d) {
+    triangle_state_s3d(textured);
+    return;
+  }
   int top = clip_top(), bottom = top + (sv.clip[3] - sv.clip[1]) - 1, waited = 0;
   int blend = !(sv.blend_src == GR_BLEND_ONE && sv.blend_dst == GR_BLEND_ZERO);
   uint32_t src = blend ? blend_code[sv.blend_src & 7] : 1u;
@@ -644,7 +819,8 @@ static void SGL_GLIDE_CALL gr_draw_triangle(const sgl_gr_vertex *a, const sgl_gr
   textured = sv.textured && sv.color_combine != COMBINE_COLOR;
   begin(48 + 3 * 8);
   triangle_state(textured);
-  put(CMD_DRAW_PRIM | (3u << 16) | SKIP_ST1 | (textured ? 0u : SKIP_ST0));
+  /* The Savage3D series has one texture unit: no skip flag for it. */
+  put(CMD_DRAW_PRIM | (3u << 16) | (sv.s3d ? 0u : SKIP_ST1) | (textured ? 0u : SKIP_ST0));
   for (i = 0; i < 3; i++) {
     const sgl_gr_vertex *v = g[i];
     uint32_t vis = sv.fog ? byte(fog_visibility(v->oow)) : 255u;
@@ -871,9 +1047,11 @@ static void SGL_GLIDE_CALL gr_tex_filter_mode(int tmu, int min, int mag) {
 }
 
 /* grTexClampMode: repeat (0) or clamp (1), for s (bits 16 and 17 of
- * TexCtrl) and for t (bits 18 and 19). */
+ * TexCtrl) and for t (bits 18 and 19). The Savage3D series has one mode
+ * for s and t: the driver uses the s mode. */
 static void SGL_GLIDE_CALL gr_tex_clamp_mode(int tmu, int s, int t) {
   (void)tmu;
+  sv.tex_clamp = s == GR_TEXTURECLAMP_CLAMP;
   sv.tex_wrap = (s == GR_TEXTURECLAMP_CLAMP ? 1u << 16 : 0u) | (t == GR_TEXTURECLAMP_CLAMP ? 1u << 18 : 0u);
 }
 
@@ -889,7 +1067,7 @@ static volatile uint16_t *lock_row(int buffer, int row) {
   volatile uint8_t *base;
   if (buffer != GR_BUFFER_BACKBUFFER && buffer != GR_BUFFER_AUXBUFFER) return (volatile uint16_t *)(sv.lfb + (unsigned long)row * sv.stride);
   base = sv.aperture[buffer == GR_BUFFER_AUXBUFFER ? SURFACE_DEPTH : SURFACE_BACK];
-  return base ? (volatile uint16_t *)(base + (unsigned long)row * APERTURE_PITCH) : NULL;
+  return base ? (volatile uint16_t *)(base + (unsigned long)row * sv.aperture_pitch) : NULL;
 }
 
 /* Gives the value of a pixel of the buffer as Glide sees it: the Z

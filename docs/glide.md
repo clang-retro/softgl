@@ -8,11 +8,10 @@ the Voodoo Graphics, the Voodoo2, the Banshee and the Voodoo3, and
 other built-in drivers give them on a PowerVR PCX2 card,
 on an S3 ViRGE card, on a Matrox card, on an ATI Rage card, on an ATI
 Rage 128 card, on the graphics of a SiS 530 or SiS 620 chipset and on
-a 3Dlabs Permedia 2 card, on an S3 Savage4 card, on an NVIDIA RIVA
-128, TNT or TNT2 card and on an NVIDIA GeForce 256, GeForce2,
-GeForce3 or GeForce4 Ti card.
-The drivers for the Permedia 2, the Savage4 and the NVIDIA cards are
-not tested. The
+a 3Dlabs Permedia 2 card, on an S3 Savage3D, Savage/MX, Savage/IX or
+Savage4 card, on an NVIDIA RIVA 128, TNT or TNT2 card and on an NVIDIA
+GeForce 256, GeForce2, GeForce3 or GeForce4 Ti card. The drivers for
+the Permedia 2, the Savage and the NVIDIA cards are not tested. The
 code is in
 `backends/glide/`.
 
@@ -719,15 +718,22 @@ them to softgl:
 - One texture unit.
 - The texture formats are RGB 565 and ARGB 4444.
 
-## The Savage4 driver for DOS
+## The Savage driver for DOS
 
 `backends/glide/glide_savage.c` has the same Glide 2 functions for the
-3D engine of the S3 Savage4 family: the Savage4 (PCI ID 5333h:8A22h),
-the ProSavage (8A25h, 8A26h), the Twister (8D01h, 8D02h) and the
-ProSavage DDR (8D03h, 8D04h). The register facts come from the open
-source Savage drivers: the Mesa `savage` DRI driver, the Linux `savage`
-DRM driver and the X.Org `savage` driver. 86Box does not emulate the
-cards. **The driver is not tested.** The Savage3D, the Savage MX, the
+3D engine of two S3 Savage families:
+
+- The Savage4 family: the Savage4 (PCI ID 5333h:8A22h), the ProSavage
+  (8A25h, 8A26h), the Twister (8D01h, 8D02h) and the ProSavage DDR
+  (8D03h, 8D04h).
+- The Savage3D series: the Savage3D (8A20h), the Savage3D-MV (8A21h),
+  the Savage/MX (8C10h, 8C11h) and the Savage/IX (8C12h, 8C13h).
+
+The register facts come from the open source Savage drivers: the Mesa
+`savage` DRI driver, the Linux `savage` DRM driver and the X.Org
+`savage` driver. 86Box does not emulate the cards. **The driver is not
+tested on a card.** The test `tests/savage3d.c` examines only the
+commands that the driver writes for the Savage3D series. The
 SuperSavage and the Savage 2000 have other registers, and the driver
 does not find them.
 
@@ -771,6 +777,36 @@ test and the scissor box. The driver sets no limits, but:
 - **No mipmaps.** The card uses the largest level of a texture.
 - One texture unit.
 - The texture formats are RGB 565 and ARGB 4444.
+
+### The Savage3D series
+
+The Savage3D series has the same BCI, 2D engine and tiles as the
+Savage4 family. The driver changes these items for it:
+
+- PCI region 0 holds video memory. The registers are at 16 MB in
+  region 0, and the tiled aperture is at 32 MB in region 0.
+- The status register is at 48C00h.
+- The BCI uses a command overflow buffer (COB) of 128 KB at the end of
+  video memory, as the X.Org driver does. The hardware cursor and the
+  textures are before the COB.
+- A tiled surface of the aperture has the width in tiles at bit 24 and
+  the offset in bytes. The aperture shows a surface as linear rows of
+  8192 bytes.
+- The 3D registers have other indices and other layouts. One DrawCtrl
+  register holds the blend, the alpha test, the dither and the texture
+  blend. Two scissor registers hold the clip window. DrawPrimitive has
+  no skip flags for a second texture.
+
+These limits apply only to the Savage3D series:
+
+- The texture wrap mode is the same for S and T. The driver uses the
+  mode of S.
+- The texture unit always does the color key test, as the Mesa driver
+  does. The Mesa driver must do this to get a correct alpha test and
+  blend. A texel of the color 26AEh (5:6:5) is transparent.
+- `GL_DECAL` and `GL_MODULATE` with an ARGB 4444 texture and the vertex
+  alpha use the texture blends of the Mesa driver. These blends can
+  multiply the alpha by the texture alpha.
 
 ## The TNT driver for DOS
 
@@ -1031,6 +1067,11 @@ glidecube 0 matrox
   It examines the state of `grSstWinOpen`, the vertices of a triangle,
   the combiners, the texture registers and the layout of the levels,
   the fills, the fog and the swap. The output is `radeon: ok`.
+- `tests/savage3d.c` runs in `make check`. It compiles the Savage driver
+  with a fake Savage3D, Savage/MX and Savage/IX card
+  (`tests/fake/nv.h`), and examines the registers and the BCI commands:
+  the detection, the COB, the tiled surfaces, the 3D state of a
+  triangle, the texture registers and the texture blends.
 - `tests/vsa100.c` runs in `make check`. It compiles the Voodoo driver
   on the host with the same fake card and a VSA-100 ID. It examines the
   registers that `grSstWinOpen` writes. The output is `vsa100: ok`.
