@@ -10,7 +10,7 @@
  * (tools/test-glide-86box.py), or on a computer with one of the cards
  * (also a Permedia 2 or a Savage4).
  *
- *     glidetest [voodoo | powervr | virge | matrox | ati | rage128 | sis | permedia2 | savage | tnt | geforce | riva128]
+ *     glidetest [voodoo | powervr | virge | matrox | ati | rage128 | sis | permedia2 | savage | tnt | geforce3 | geforce | riva128]
  *
  * Part of clang-retro softgl, a software implementation of OpenGL.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -102,7 +102,7 @@ static void texture(void) {
 
 /* Opens the card, draws each test scene, reads it back and closes all.
  * The argument can name the driver (voodoo, powervr, virge, matrox, ati,
- * rage128, sis, permedia2, savage, tnt, geforce or riva128). */
+ * rage128, sis, permedia2, savage, tnt, geforce3, geforce or riva128). */
 int main(int argc, char **argv) {
   static uint32_t color[WIDTH * HEIGHT];
   sgl_glide g = {0};

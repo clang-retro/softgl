@@ -9,7 +9,8 @@ other built-in drivers give them on a PowerVR PCX2 card,
 on an S3 ViRGE card, on a Matrox card, on an ATI Rage card, on an ATI
 Rage 128 card, on the graphics of a SiS 530 or SiS 620 chipset and on
 a 3Dlabs Permedia 2 card, on an S3 Savage4 card, on an NVIDIA RIVA
-128, TNT or TNT2 card and on an NVIDIA GeForce 256 or GeForce2 card.
+128, TNT or TNT2 card and on an NVIDIA GeForce 256, GeForce2 or
+GeForce3 card.
 The drivers for the Permedia 2, the Savage4 and the NVIDIA cards are
 not tested. The
 code is in
@@ -737,8 +738,8 @@ source NVIDIA drivers: the XFree86 4.3 `riva` driver (the fixed state
 of the NV10), the Mesa `nouveau` classic driver (`nv10_*.c`, the
 Celsius methods and the register combiners) and envytools. 86Box does
 not emulate the cards. **The driver is not tested.** The GeForce2 Go
-and later cards (NV17 and up) need other methods, and the driver does
-not find them.
+and the GeForce4 MX (NV17 and up) need other methods, and the driver
+does not find them. The GeForce3 has its own driver (see below).
 
 The driver does these steps:
 
@@ -788,6 +789,48 @@ These parts are not certain, and need a test on a real card:
 - The meaning of the coefficients of the linear fog.
 - The NOP methods before a change of the render target (the Mesa
   driver uses them on the NV11).
+
+## The GeForce3 driver for DOS
+
+`backends/glide/glide_nv20.c` has the same Glide 2 functions for the
+Kelvin 3D engine of the NVIDIA GeForce3 (NV20, PCI ID 10DEh:0200h to
+0203h: the GeForce3, the GeForce3 Ti 200, the GeForce3 Ti 500 and the
+Quadro DCC). The register facts come from the open source NVIDIA
+drivers: the Linux `rivafb` driver and the XFree86 `nv` driver (the
+PFIFO), the Linux `nouveau` driver (the PGRAPH and its context) and the
+Mesa `nouveau` classic driver (`nv20_*.c`, the Kelvin methods). 86Box
+does not emulate the cards. **The driver is not tested.** The GeForce4
+Ti (NV25, NV28) has another Kelvin class and another context, and the
+driver does not find it.
+
+The driver is the GeForce driver with these differences:
+
+1. The PGRAPH of the NV20 keeps the state of each channel in a context
+   in instance memory. The driver makes the context of channel 0 with
+   the default values of the `nouveau` driver, and writes the context
+   table. It sets the PGRAPH as the `nouveau` driver does, with the
+   automatic context switch. Then it marks the context as not loaded:
+   the first method of channel 0 loads the context.
+2. The driver adds a Kelvin object (class 97h) and a DMA object of
+   video memory, binds the Kelvin object to subchannel 7, and sets it
+   as the Mesa driver does.
+3. The vertices are in screen coordinates: the projection matrix is the
+   identity, and the viewport translation is 0. The driver sends (x w,
+   y w, z w, w) and the texture coordinates (s, t, 0, 1).
+4. The texture state of a unit has its own wrap method, and the texture
+   shader of the card must enable each unit that has a texture.
+
+The card does the same steps as the GeForce. The driver sets no limits.
+The texture formats are RGB 565 and ARGB 4444, and the mipmap filter is
+"nearest level".
+
+These parts are not certain, and need a test on a real card:
+
+- The PGRAPH context of the `nouveau` driver, and its load by the
+  automatic context switch in the PIO mode of the FIFO.
+- The interrupts of the PGRAPH. The driver does not handle them.
+- The meaning of the coefficients of the linear fog.
+- The position of the pixel centers.
 
 ## The RIVA 128 driver for DOS
 
@@ -849,8 +892,8 @@ These parts are not certain, and need a test on a real card:
 
 A DOS program calls `sgl_glide_dos(&api, name)`. The name is
 `"voodoo"`, `"powervr"`, `"virge"`, `"matrox"`, `"ati"`, `"rage128"`,
-`"sis"`, `"permedia2"`, `"savage"`, `"tnt"`, `"geforce"`, `"riva128"` or
-`NULL`. With `NULL`, the function
+`"sis"`, `"permedia2"`, `"savage"`, `"tnt"`, `"geforce3"`, `"geforce"`,
+`"riva128"` or `NULL`. With `NULL`, the function
 selects the first card that it finds. `glidecube.exe` and
 `glidetest.exe` take the name as an argument:
 
@@ -864,13 +907,13 @@ glidecube 0 matrox
   Glide table and examines the calls: the vertices, the copies of the
   buffers, the textures, the two units, the fog table and the other
   state. The output is `PASS softgl glide`.
-- `tests/nv10.c` and `tests/nv3.c` run in `make check`. No emulator has
-  the GeForce or the RIVA 128. Thus these tests compile the drivers on
+- `tests/nv20.c`, `tests/nv10.c` and `tests/nv3.c` run in `make check`.
+  No emulator has the GeForce3, the GeForce or the RIVA 128. Thus these tests compile the drivers on
   the host with a fake card (`tests/fake/nv.h`). The fake gives the
   DOS functions (PCI, DPMI and VBE) and records each write of the
   driver. The tests examine the objects, the methods of a triangle, the
   combiners, the texture state, the texel order, the clip, the swap and
-  the LFB copies. The output is `nv10: ok` and `nv3: ok`. The tests
+  the LFB copies. The output is `nv20: ok`, `nv10: ok` and `nv3: ok`. The tests
   do not show that the card draws correctly.
 - `tools/test-glide-wine.sh OUT` builds `glidecube.exe` and a fake
   `glide2x.dll` (`tests/wine/fake_glide2x.c`) for Windows 95, and runs
@@ -883,7 +926,7 @@ glidecube 0 matrox
   the card back through the linear frame buffer. The output is
   `PASS softgl glide on the voodoo card` (or `powervr`, `virge`,
   `matrox`, `ati`, `rage128`, `sis`, `permedia2`, `savage`, `tnt`,
-  `geforce` or `riva128`).
+  `geforce3`, `geforce` or `riva128`).
   `tools/test-glide-dosbox.sh build-dos32/tests/dos/glidetest.exe` runs
   it in DOSBox-X, which emulates a Voodoo Graphics card
   (`[voodoo] voodoo_card=software`). CI runs it.
