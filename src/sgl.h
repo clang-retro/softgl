@@ -313,6 +313,9 @@ enum sgl_cap {
   SGL_MULTISAMPLE, SGL_SAMPLE_ALPHA_TO_COVERAGE, SGL_SAMPLE_ALPHA_TO_ONE, SGL_SAMPLE_COVERAGE,
   SGL_COLOR_SUM,
   SGL_SHARED_TEXTURE_PALETTE, /* GL_EXT_shared_texture_palette */
+  /* The imaging subset (GL_ARB_imaging). */
+  SGL_COLOR_TABLE, SGL_POST_CONVOLUTION_COLOR_TABLE, SGL_POST_COLOR_MATRIX_COLOR_TABLE,
+  SGL_CONVOLUTION_1D, SGL_CONVOLUTION_2D, SGL_SEPARABLE_2D, SGL_HISTOGRAM, SGL_MINMAX,
   SGL_LIGHT0, /* to SGL_LIGHT0 + 7 */
   SGL_CLIP_PLANE0 = SGL_LIGHT0 + SGL_MAX_LIGHTS, /* to + 5 */
   SGL_UNIT_CAPS = SGL_CLIP_PLANE0 + SGL_MAX_CLIP_PLANES, /* the caps of the texture units */
@@ -417,6 +420,10 @@ typedef struct sgl_attrib {
   GLenum hint_compression; /* GL_TEXTURE_COMPRESSION_HINT */
   GLenum hint_mipmap;      /* GL_GENERATE_MIPMAP_HINT */
   GLenum hint_clip_volume; /* GL_CLIP_VOLUME_CLIPPING_HINT_EXT */
+  /* The imaging subset: the scale and bias after the convolution and
+   * after the color matrix (glPixelTransfer). */
+  GLfloat post_conv_scale[4], post_conv_bias[4];
+  GLfloat post_cm_scale[4], post_cm_bias[4];
   /* GL_MULTISAMPLE_BIT: there is no multisample buffer, so these have
    * no effect. */
   GLfloat sample_coverage;
@@ -571,6 +578,12 @@ struct sgl_context {
   GLenum shared_palette_format;
   unsigned long shared_palette_serial;
 
+  /* The imaging subset (imaging.c): the tables, filters, histogram and
+   * minmax, made at the first use, or NULL. The color matrix stack. */
+  struct sgl_imaging *img;
+  sgl_stack color_matrix;
+  int color_matrix_identity;
+
   /* GL_EXT_compiled_vertex_array: the locked range, count 0 when the
    * arrays are not locked. */
   GLint lock_first;
@@ -697,6 +710,32 @@ void sgl_feedback_raster(sgl_context *c, GLfloat token);
 
 /* texture.c */
 void sgl_palette_sync(sgl_context *c);
+
+/* imaging.c */
+int sgl_imaging_on(const sgl_context *c);
+int sgl_imaging_apply(sgl_context *c, GLfloat **px, int *w, int *h, int dims);
+void sgl_imaging_keep_size(sgl_context *c, GLfloat *px, int w, int h);
+void sgl_imaging_bytes(sgl_context *c, uint8_t *rgba, int w, int h);
+int sgl_imaging_target(GLenum target);
+void sgl_imaging_free(sgl_context *c);
+void sgl_imaging_color_table(GLenum target, GLenum internal, GLsizei width, GLenum format,
+                             GLenum type, const void *table);
+void sgl_imaging_color_sub_table(GLenum target, GLsizei start, GLsizei count, GLenum format,
+                                 GLenum type, const void *data);
+void sgl_imaging_get_color_table(GLenum target, GLenum format, GLenum type, void *data);
+void sgl_imaging_get_color_table_parameter(GLenum target, GLenum pname, GLfloat *params);
+extern int sgl_pixel_dims;
+void sgl_color_matrix_changed(sgl_context *c);
+int sgl_convolution_pname_count(GLenum pname);
+#define SGL_COLOR_MATRIX_DEPTH 4
+
+/* pixels.c: the parts of the pixel transfer that imaging.c uses. */
+int sgl_unpack_rgbaf(const sgl_pixelstore *ps, int w, int h, GLenum format, GLenum type,
+                     const void *pixels, GLfloat *out);
+void sgl_transfer_rgba(sgl_context *c, GLfloat *v, size_t n);
+void sgl_rgbaf_to_bytes(const GLfloat *v, size_t n, uint8_t *out);
+void sgl_pack_rgbaf(sgl_context *c, int w, int h, const GLfloat *src, GLenum format, GLenum type,
+                    void *dst);
 
 /* eval.c */
 void sgl_eval_init(sgl_context *c);

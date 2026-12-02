@@ -116,6 +116,10 @@ void sgl_update_inverse(sgl_context *c) {
 
 /* Marks the values that depend on the top of the current stack. */
 static void changed(sgl_context *c) {
+  if (c->stack == &c->color_matrix) {
+    sgl_color_matrix_changed(c);
+    return;
+  }
   if (c->stack >= &c->texture[0] && c->stack < &c->texture[SGL_MAX_TEXTURE_UNITS]) {
     const GLfloat *m = c->stack->top->m;
     c->texture_identity[c->stack - c->texture] = m[0] == 1 && m[1] == 0 && m[2] == 0 && m[3] == 0 && m[4] == 0 &&
@@ -155,6 +159,7 @@ void APIENTRY sgl_MatrixMode(GLenum mode) {
     case GL_MODELVIEW: c->stack = &c->modelview; break;
     case GL_PROJECTION: c->stack = &c->projection; break;
     case GL_TEXTURE: c->stack = &c->texture[c->a.active_texture]; break;
+    case GL_COLOR: c->stack = &c->color_matrix; break; /* the imaging subset */
     default: sgl_error(GL_INVALID_ENUM); return;
   }
   c->a.matrix_mode = mode;

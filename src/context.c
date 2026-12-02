@@ -33,7 +33,8 @@ static const char kExtensions[] =
     "GL_EXT_abgr GL_EXT_texture GL_EXT_texture_object GL_EXT_copy_texture GL_EXT_subtexture "
     "GL_EXT_polygon_offset GL_EXT_compiled_vertex_array GL_EXT_shared_texture_palette "
     "GL_SGIS_multitexture GL_SGIS_texture_border_clamp GL_IBM_texture_mirrored_repeat "
-    "GL_NV_texgen_reflection GL_EXT_clip_volume_hint";
+    "GL_NV_texgen_reflection GL_EXT_clip_volume_hint GL_ARB_imaging GL_SGI_color_table "
+    "GL_SGI_color_matrix GL_EXT_convolution GL_EXT_histogram";
 
 /* Records error e, if no error is recorded yet. */
 void sgl_error(GLenum e) {
@@ -114,6 +115,14 @@ int sgl_cap_index(GLenum cap) {
     case GL_SAMPLE_COVERAGE: return SGL_SAMPLE_COVERAGE;
     case GL_COLOR_SUM: return SGL_COLOR_SUM;
     case GL_SHARED_TEXTURE_PALETTE_EXT: return SGL_SHARED_TEXTURE_PALETTE;
+    case GL_COLOR_TABLE: return SGL_COLOR_TABLE;
+    case GL_POST_CONVOLUTION_COLOR_TABLE: return SGL_POST_CONVOLUTION_COLOR_TABLE;
+    case GL_POST_COLOR_MATRIX_COLOR_TABLE: return SGL_POST_COLOR_MATRIX_COLOR_TABLE;
+    case GL_CONVOLUTION_1D: return SGL_CONVOLUTION_1D;
+    case GL_CONVOLUTION_2D: return SGL_CONVOLUTION_2D;
+    case GL_SEPARABLE_2D: return SGL_SEPARABLE_2D;
+    case GL_HISTOGRAM: return SGL_HISTOGRAM;
+    case GL_MINMAX: return SGL_MINMAX;
     case GL_POINT_SMOOTH: return SGL_POINT_SMOOTH;
     case GL_POLYGON_SMOOTH: return SGL_POLYGON_SMOOTH;
     case GL_POLYGON_STIPPLE: return SGL_POLYGON_STIPPLE;
@@ -260,6 +269,7 @@ static void init_attrib(sgl_attrib *a) {
   a->hint_compression = GL_DONT_CARE;
   a->hint_mipmap = GL_DONT_CARE;
   a->hint_clip_volume = GL_DONT_CARE;
+  for (i = 0; i < 4; i++) a->post_conv_scale[i] = a->post_cm_scale[i] = 1.0f;
   a->enabled[SGL_MULTISAMPLE] = 1;
   a->sample_coverage = 1.0f;
   a->grid1_n = a->grid2_un = a->grid2_vn = 1;
@@ -329,7 +339,9 @@ sgl_context *sgl_create_context(sgl_context *share) {
   init_client(&c->c);
   sgl_stack_init(&c->modelview, SGL_MODELVIEW_DEPTH);
   sgl_stack_init(&c->projection, SGL_PROJECTION_DEPTH);
-  ok = c->modelview.base && c->projection.base;
+  sgl_stack_init(&c->color_matrix, SGL_COLOR_MATRIX_DEPTH);
+  c->color_matrix_identity = 1;
+  ok = c->modelview.base && c->projection.base && c->color_matrix.base;
   for (u = 0; u < SGL_MAX_TEXTURE_UNITS; u++) {
     sgl_stack_init(&c->texture[u], SGL_TEXTURE_DEPTH);
     if (!c->texture[u].base) ok = 0;
@@ -374,6 +386,8 @@ void sgl_destroy_context(sgl_context *c) {
   release_shared(c->shared);
   sgl_stack_free(&c->modelview);
   sgl_stack_free(&c->projection);
+  sgl_stack_free(&c->color_matrix);
+  sgl_imaging_free(c);
   for (i = 0; i < SGL_MAX_TEXTURE_UNITS; i++) sgl_stack_free(&c->texture[i]);
   sgl_eval_free(c);
   for (i = 0; i < 10; i++) free(c->pixel_map[i]);
@@ -1039,6 +1053,11 @@ static GLbitfield cap_group(int cap) {
       return GL_POLYGON_BIT;
     case SGL_DEPTH_TEST: return GL_DEPTH_BUFFER_BIT;
     case SGL_FOG: case SGL_COLOR_SUM: return GL_FOG_BIT;
+    case SGL_SHARED_TEXTURE_PALETTE: return GL_TEXTURE_BIT;
+    case SGL_COLOR_TABLE: case SGL_POST_CONVOLUTION_COLOR_TABLE:
+    case SGL_POST_COLOR_MATRIX_COLOR_TABLE: case SGL_CONVOLUTION_1D: case SGL_CONVOLUTION_2D:
+    case SGL_SEPARABLE_2D: case SGL_HISTOGRAM: case SGL_MINMAX:
+      return GL_PIXEL_MODE_BIT;
     case SGL_LINE_SMOOTH: case SGL_LINE_STIPPLE: return GL_LINE_BIT;
     case SGL_NORMALIZE: case SGL_RESCALE_NORMAL: return GL_TRANSFORM_BIT;
     case SGL_POINT_SMOOTH: return GL_POINT_BIT;
@@ -1198,6 +1217,10 @@ void APIENTRY sgl_PopAttrib(void) {
   RESTORE(GL_HINT_BIT, hint_compression);
   RESTORE(GL_HINT_BIT, hint_mipmap);
   RESTORE(GL_HINT_BIT, hint_clip_volume);
+  RESTORE_ARRAY(GL_PIXEL_MODE_BIT, post_conv_scale);
+  RESTORE_ARRAY(GL_PIXEL_MODE_BIT, post_conv_bias);
+  RESTORE_ARRAY(GL_PIXEL_MODE_BIT, post_cm_scale);
+  RESTORE_ARRAY(GL_PIXEL_MODE_BIT, post_cm_bias);
   RESTORE(GL_MULTISAMPLE_BIT, sample_coverage);
   RESTORE(GL_MULTISAMPLE_BIT, sample_invert);
   RESTORE_ARRAY(GL_SCISSOR_BIT, scissor);
@@ -1226,6 +1249,7 @@ void APIENTRY sgl_PopAttrib(void) {
   if (m & (GL_TRANSFORM_BIT | GL_TEXTURE_BIT))
     c->stack = a->matrix_mode == GL_PROJECTION ? &c->projection
                : a->matrix_mode == GL_TEXTURE  ? &c->texture[a->active_texture]
+               : a->matrix_mode == GL_COLOR    ? &c->color_matrix
                                                : &c->modelview;
 }
 
@@ -1460,6 +1484,36 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_POLYGON_OFFSET_BIAS_EXT: v[0] = a->offset_units / sgl_depth_units(); *kind = Q_FLOAT; return 1;
     case GL_SELECTED_TEXTURE_SGIS: v[0] = GL_TEXTURE0_SGIS + u; *kind = Q_ENUM; return 1;
     case GL_MAX_TEXTURES_SGIS: v[0] = SGL_MAX_TEXTURE_UNITS; return 1;
+    case GL_COLOR_MATRIX:
+      for (i = 0; i < 16; i++) v[i] = c->color_matrix.top->m[i];
+      *kind = Q_FLOAT;
+      return 16;
+    case GL_TRANSPOSE_COLOR_MATRIX:
+      for (i = 0; i < 16; i++) v[i] = c->color_matrix.top->m[(i % 4) * 4 + i / 4];
+      *kind = Q_FLOAT;
+      return 16;
+    case GL_COLOR_MATRIX_STACK_DEPTH: v[0] = c->color_matrix.depth + 1; return 1;
+    case GL_MAX_COLOR_MATRIX_STACK_DEPTH: v[0] = SGL_COLOR_MATRIX_DEPTH; return 1;
+    case GL_POST_CONVOLUTION_RED_SCALE: case GL_POST_CONVOLUTION_GREEN_SCALE:
+    case GL_POST_CONVOLUTION_BLUE_SCALE: case GL_POST_CONVOLUTION_ALPHA_SCALE:
+      v[0] = a->post_conv_scale[pname - GL_POST_CONVOLUTION_RED_SCALE];
+      *kind = Q_FLOAT;
+      return 1;
+    case GL_POST_CONVOLUTION_RED_BIAS: case GL_POST_CONVOLUTION_GREEN_BIAS:
+    case GL_POST_CONVOLUTION_BLUE_BIAS: case GL_POST_CONVOLUTION_ALPHA_BIAS:
+      v[0] = a->post_conv_bias[pname - GL_POST_CONVOLUTION_RED_BIAS];
+      *kind = Q_FLOAT;
+      return 1;
+    case GL_POST_COLOR_MATRIX_RED_SCALE: case GL_POST_COLOR_MATRIX_GREEN_SCALE:
+    case GL_POST_COLOR_MATRIX_BLUE_SCALE: case GL_POST_COLOR_MATRIX_ALPHA_SCALE:
+      v[0] = a->post_cm_scale[pname - GL_POST_COLOR_MATRIX_RED_SCALE];
+      *kind = Q_FLOAT;
+      return 1;
+    case GL_POST_COLOR_MATRIX_RED_BIAS: case GL_POST_COLOR_MATRIX_GREEN_BIAS:
+    case GL_POST_COLOR_MATRIX_BLUE_BIAS: case GL_POST_COLOR_MATRIX_ALPHA_BIAS:
+      v[0] = a->post_cm_bias[pname - GL_POST_COLOR_MATRIX_RED_BIAS];
+      *kind = Q_FLOAT;
+      return 1;
     case GL_SECONDARY_COLOR_ARRAY_SIZE: v[0] = c->c.color2.size; return 1;
     case GL_SECONDARY_COLOR_ARRAY_TYPE: v[0] = c->c.color2.type; *kind = Q_ENUM; return 1;
     case GL_SECONDARY_COLOR_ARRAY_STRIDE: v[0] = c->c.color2.stride; return 1;

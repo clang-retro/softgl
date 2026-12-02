@@ -3700,6 +3700,194 @@ static void APIENTRY nop_MultiTexCoord2fvSGIS(GLenum target, const GLfloat *v) {
   (void)target;
   (void)v;
 }
+/* Does nothing: no context is current (glColorTableParameterfv). */
+static void APIENTRY nop_ColorTableParameterfv(GLenum target, GLenum pname, const GLfloat *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glColorTableParameteriv). */
+static void APIENTRY nop_ColorTableParameteriv(GLenum target, GLenum pname, const GLint *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glCopyColorTable). */
+static void APIENTRY nop_CopyColorTable(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width) {
+  (void)target;
+  (void)internalformat;
+  (void)x;
+  (void)y;
+  (void)width;
+}
+/* Does nothing: no context is current (glCopyColorSubTable). */
+static void APIENTRY nop_CopyColorSubTable(GLenum target, GLsizei start, GLint x, GLint y, GLsizei width) {
+  (void)target;
+  (void)start;
+  (void)x;
+  (void)y;
+  (void)width;
+}
+/* Does nothing: no context is current (glConvolutionFilter1D). */
+static void APIENTRY nop_ConvolutionFilter1D(GLenum target, GLenum internalformat, GLsizei width, GLenum format, GLenum type, const void *image) {
+  (void)target;
+  (void)internalformat;
+  (void)width;
+  (void)format;
+  (void)type;
+  (void)image;
+}
+/* Does nothing: no context is current (glConvolutionFilter2D). */
+static void APIENTRY nop_ConvolutionFilter2D(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *image) {
+  (void)target;
+  (void)internalformat;
+  (void)width;
+  (void)height;
+  (void)format;
+  (void)type;
+  (void)image;
+}
+/* Does nothing: no context is current (glConvolutionParameterf). */
+static void APIENTRY nop_ConvolutionParameterf(GLenum target, GLenum pname, GLfloat params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glConvolutionParameterfv). */
+static void APIENTRY nop_ConvolutionParameterfv(GLenum target, GLenum pname, const GLfloat *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glConvolutionParameteri). */
+static void APIENTRY nop_ConvolutionParameteri(GLenum target, GLenum pname, GLint params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glConvolutionParameteriv). */
+static void APIENTRY nop_ConvolutionParameteriv(GLenum target, GLenum pname, const GLint *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glCopyConvolutionFilter1D). */
+static void APIENTRY nop_CopyConvolutionFilter1D(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width) {
+  (void)target;
+  (void)internalformat;
+  (void)x;
+  (void)y;
+  (void)width;
+}
+/* Does nothing: no context is current (glCopyConvolutionFilter2D). */
+static void APIENTRY nop_CopyConvolutionFilter2D(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height) {
+  (void)target;
+  (void)internalformat;
+  (void)x;
+  (void)y;
+  (void)width;
+  (void)height;
+}
+/* Does nothing: no context is current (glGetConvolutionFilter). */
+static void APIENTRY nop_GetConvolutionFilter(GLenum target, GLenum format, GLenum type, void *image) {
+  (void)target;
+  (void)format;
+  (void)type;
+  (void)image;
+}
+/* Does nothing: no context is current (glGetConvolutionParameterfv). */
+static void APIENTRY nop_GetConvolutionParameterfv(GLenum target, GLenum pname, GLfloat *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetConvolutionParameteriv). */
+static void APIENTRY nop_GetConvolutionParameteriv(GLenum target, GLenum pname, GLint *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetSeparableFilter). */
+static void APIENTRY nop_GetSeparableFilter(GLenum target, GLenum format, GLenum type, void *row, void *column, void *span) {
+  (void)target;
+  (void)format;
+  (void)type;
+  (void)row;
+  (void)column;
+  (void)span;
+}
+/* Does nothing: no context is current (glSeparableFilter2D). */
+static void APIENTRY nop_SeparableFilter2D(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *row, const void *column) {
+  (void)target;
+  (void)internalformat;
+  (void)width;
+  (void)height;
+  (void)format;
+  (void)type;
+  (void)row;
+  (void)column;
+}
+/* Does nothing: no context is current (glGetHistogram). */
+static void APIENTRY nop_GetHistogram(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values) {
+  (void)target;
+  (void)reset;
+  (void)format;
+  (void)type;
+  (void)values;
+}
+/* Does nothing: no context is current (glGetHistogramParameterfv). */
+static void APIENTRY nop_GetHistogramParameterfv(GLenum target, GLenum pname, GLfloat *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetHistogramParameteriv). */
+static void APIENTRY nop_GetHistogramParameteriv(GLenum target, GLenum pname, GLint *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetMinmax). */
+static void APIENTRY nop_GetMinmax(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values) {
+  (void)target;
+  (void)reset;
+  (void)format;
+  (void)type;
+  (void)values;
+}
+/* Does nothing: no context is current (glGetMinmaxParameterfv). */
+static void APIENTRY nop_GetMinmaxParameterfv(GLenum target, GLenum pname, GLfloat *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetMinmaxParameteriv). */
+static void APIENTRY nop_GetMinmaxParameteriv(GLenum target, GLenum pname, GLint *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glHistogram). */
+static void APIENTRY nop_Histogram(GLenum target, GLsizei width, GLenum internalformat, GLboolean sink) {
+  (void)target;
+  (void)width;
+  (void)internalformat;
+  (void)sink;
+}
+/* Does nothing: no context is current (glMinmax). */
+static void APIENTRY nop_Minmax(GLenum target, GLenum internalformat, GLboolean sink) {
+  (void)target;
+  (void)internalformat;
+  (void)sink;
+}
+/* Does nothing: no context is current (glResetHistogram). */
+static void APIENTRY nop_ResetHistogram(GLenum target) {
+  (void)target;
+}
+/* Does nothing: no context is current (glResetMinmax). */
+static void APIENTRY nop_ResetMinmax(GLenum target) {
+  (void)target;
+}
 
 /* Records glCullFace in the display list that is compiled. */
 static void APIENTRY save_CullFace(GLenum mode) {
@@ -4467,6 +4655,92 @@ static void APIENTRY save_EndQuery(GLenum target) {
   if (a) a[0].u = target;
   if (sgl_list_executes()) sgl_EndQuery(target);
 }
+/* Records glColorTableParameterfv in the display list that is compiled. */
+static void APIENTRY save_ColorTableParameterfv(GLenum target, GLenum pname, const GLfloat *params) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ColorTableParameterfv, 3);
+  if (a) a[0].u = target;
+  if (a) a[1].u = pname;
+  if (a) a[2].p = sgl_list_copy(params, (size_t)(4) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_ColorTableParameterfv(target, pname, params);
+}
+/* Records glCopyColorTable in the display list that is compiled. */
+static void APIENTRY save_CopyColorTable(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width) {
+  sgl_cell *a = sgl_list_add(SGL_OP_CopyColorTable, 5);
+  if (a) a[0].u = target;
+  if (a) a[1].u = internalformat;
+  if (a) a[2].i = x;
+  if (a) a[3].i = y;
+  if (a) a[4].i = width;
+  if (sgl_list_executes()) sgl_CopyColorTable(target, internalformat, x, y, width);
+}
+/* Records glCopyColorSubTable in the display list that is compiled. */
+static void APIENTRY save_CopyColorSubTable(GLenum target, GLsizei start, GLint x, GLint y, GLsizei width) {
+  sgl_cell *a = sgl_list_add(SGL_OP_CopyColorSubTable, 5);
+  if (a) a[0].u = target;
+  if (a) a[1].i = start;
+  if (a) a[2].i = x;
+  if (a) a[3].i = y;
+  if (a) a[4].i = width;
+  if (sgl_list_executes()) sgl_CopyColorSubTable(target, start, x, y, width);
+}
+/* Records glConvolutionParameterfv in the display list that is compiled. */
+static void APIENTRY save_ConvolutionParameterfv(GLenum target, GLenum pname, const GLfloat *params) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ConvolutionParameterfv, 3);
+  if (a) a[0].u = target;
+  if (a) a[1].u = pname;
+  if (a) a[2].p = sgl_list_copy(params, (size_t)(sgl_convolution_pname_count(pname)) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_ConvolutionParameterfv(target, pname, params);
+}
+/* Records glCopyConvolutionFilter1D in the display list that is compiled. */
+static void APIENTRY save_CopyConvolutionFilter1D(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width) {
+  sgl_cell *a = sgl_list_add(SGL_OP_CopyConvolutionFilter1D, 5);
+  if (a) a[0].u = target;
+  if (a) a[1].u = internalformat;
+  if (a) a[2].i = x;
+  if (a) a[3].i = y;
+  if (a) a[4].i = width;
+  if (sgl_list_executes()) sgl_CopyConvolutionFilter1D(target, internalformat, x, y, width);
+}
+/* Records glCopyConvolutionFilter2D in the display list that is compiled. */
+static void APIENTRY save_CopyConvolutionFilter2D(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height) {
+  sgl_cell *a = sgl_list_add(SGL_OP_CopyConvolutionFilter2D, 6);
+  if (a) a[0].u = target;
+  if (a) a[1].u = internalformat;
+  if (a) a[2].i = x;
+  if (a) a[3].i = y;
+  if (a) a[4].i = width;
+  if (a) a[5].i = height;
+  if (sgl_list_executes()) sgl_CopyConvolutionFilter2D(target, internalformat, x, y, width, height);
+}
+/* Records glHistogram in the display list that is compiled. */
+static void APIENTRY save_Histogram(GLenum target, GLsizei width, GLenum internalformat, GLboolean sink) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Histogram, 4);
+  if (a) a[0].u = target;
+  if (a) a[1].i = width;
+  if (a) a[2].u = internalformat;
+  if (a) a[3].u = sink;
+  if (sgl_list_executes()) sgl_Histogram(target, width, internalformat, sink);
+}
+/* Records glMinmax in the display list that is compiled. */
+static void APIENTRY save_Minmax(GLenum target, GLenum internalformat, GLboolean sink) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Minmax, 3);
+  if (a) a[0].u = target;
+  if (a) a[1].u = internalformat;
+  if (a) a[2].u = sink;
+  if (sgl_list_executes()) sgl_Minmax(target, internalformat, sink);
+}
+/* Records glResetHistogram in the display list that is compiled. */
+static void APIENTRY save_ResetHistogram(GLenum target) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ResetHistogram, 1);
+  if (a) a[0].u = target;
+  if (sgl_list_executes()) sgl_ResetHistogram(target);
+}
+/* Records glResetMinmax in the display list that is compiled. */
+static void APIENTRY save_ResetMinmax(GLenum target) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ResetMinmax, 1);
+  if (a) a[0].u = target;
+  if (sgl_list_executes()) sgl_ResetMinmax(target);
+}
 
 /* The table when no context is current. */
 const struct sgl_dispatch sgl_nop_table = {
@@ -4945,6 +5219,33 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_SelectTextureTransformSGIS,
   nop_MultiTexCoord2fSGIS,
   nop_MultiTexCoord2fvSGIS,
+  nop_ColorTableParameterfv,
+  nop_ColorTableParameteriv,
+  nop_CopyColorTable,
+  nop_CopyColorSubTable,
+  nop_ConvolutionFilter1D,
+  nop_ConvolutionFilter2D,
+  nop_ConvolutionParameterf,
+  nop_ConvolutionParameterfv,
+  nop_ConvolutionParameteri,
+  nop_ConvolutionParameteriv,
+  nop_CopyConvolutionFilter1D,
+  nop_CopyConvolutionFilter2D,
+  nop_GetConvolutionFilter,
+  nop_GetConvolutionParameterfv,
+  nop_GetConvolutionParameteriv,
+  nop_GetSeparableFilter,
+  nop_SeparableFilter2D,
+  nop_GetHistogram,
+  nop_GetHistogramParameterfv,
+  nop_GetHistogramParameteriv,
+  nop_GetMinmax,
+  nop_GetMinmaxParameterfv,
+  nop_GetMinmaxParameteriv,
+  nop_Histogram,
+  nop_Minmax,
+  nop_ResetHistogram,
+  nop_ResetMinmax,
 };
 
 /* The table for execution. */
@@ -5424,6 +5725,33 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_SelectTextureTransformSGIS,
   sgl_MultiTexCoord2fSGIS,
   sgl_MultiTexCoord2fvSGIS,
+  sgl_ColorTableParameterfv,
+  sgl_ColorTableParameteriv,
+  sgl_CopyColorTable,
+  sgl_CopyColorSubTable,
+  sgl_ConvolutionFilter1D,
+  sgl_ConvolutionFilter2D,
+  sgl_ConvolutionParameterf,
+  sgl_ConvolutionParameterfv,
+  sgl_ConvolutionParameteri,
+  sgl_ConvolutionParameteriv,
+  sgl_CopyConvolutionFilter1D,
+  sgl_CopyConvolutionFilter2D,
+  sgl_GetConvolutionFilter,
+  sgl_GetConvolutionParameterfv,
+  sgl_GetConvolutionParameteriv,
+  sgl_GetSeparableFilter,
+  sgl_SeparableFilter2D,
+  sgl_GetHistogram,
+  sgl_GetHistogramParameterfv,
+  sgl_GetHistogramParameteriv,
+  sgl_GetMinmax,
+  sgl_GetMinmaxParameterfv,
+  sgl_GetMinmaxParameteriv,
+  sgl_Histogram,
+  sgl_Minmax,
+  sgl_ResetHistogram,
+  sgl_ResetMinmax,
 };
 
 /* The table for the compilation of a display list. */
@@ -5903,6 +6231,33 @@ const struct sgl_dispatch sgl_save_table = {
   sgl_SelectTextureTransformSGIS,
   sgl_MultiTexCoord2fSGIS,
   sgl_MultiTexCoord2fvSGIS,
+  save_ColorTableParameterfv,
+  sgl_ColorTableParameteriv,
+  save_CopyColorTable,
+  save_CopyColorSubTable,
+  save_ConvolutionFilter1D,
+  save_ConvolutionFilter2D,
+  sgl_ConvolutionParameterf,
+  save_ConvolutionParameterfv,
+  sgl_ConvolutionParameteri,
+  sgl_ConvolutionParameteriv,
+  save_CopyConvolutionFilter1D,
+  save_CopyConvolutionFilter2D,
+  sgl_GetConvolutionFilter,
+  sgl_GetConvolutionParameterfv,
+  sgl_GetConvolutionParameteriv,
+  sgl_GetSeparableFilter,
+  save_SeparableFilter2D,
+  sgl_GetHistogram,
+  sgl_GetHistogramParameterfv,
+  sgl_GetHistogramParameteriv,
+  sgl_GetMinmax,
+  sgl_GetMinmaxParameterfv,
+  sgl_GetMinmaxParameteriv,
+  save_Histogram,
+  save_Minmax,
+  save_ResetHistogram,
+  save_ResetMinmax,
 };
 
 /* Plays the generated command with code op and arguments a back. */
@@ -6219,6 +6574,36 @@ void sgl_play_generated(int op, const sgl_cell *a) {
       break;
     case SGL_OP_EndQuery:
       sgl_EndQuery((GLenum)a[0].u);
+      break;
+    case SGL_OP_ColorTableParameterfv:
+      sgl_ColorTableParameterfv((GLenum)a[0].u, (GLenum)a[1].u, (const GLfloat *)a[2].p);
+      break;
+    case SGL_OP_CopyColorTable:
+      sgl_CopyColorTable((GLenum)a[0].u, (GLenum)a[1].u, (GLint)a[2].i, (GLint)a[3].i, (GLsizei)a[4].i);
+      break;
+    case SGL_OP_CopyColorSubTable:
+      sgl_CopyColorSubTable((GLenum)a[0].u, (GLsizei)a[1].i, (GLint)a[2].i, (GLint)a[3].i, (GLsizei)a[4].i);
+      break;
+    case SGL_OP_ConvolutionParameterfv:
+      sgl_ConvolutionParameterfv((GLenum)a[0].u, (GLenum)a[1].u, (const GLfloat *)a[2].p);
+      break;
+    case SGL_OP_CopyConvolutionFilter1D:
+      sgl_CopyConvolutionFilter1D((GLenum)a[0].u, (GLenum)a[1].u, (GLint)a[2].i, (GLint)a[3].i, (GLsizei)a[4].i);
+      break;
+    case SGL_OP_CopyConvolutionFilter2D:
+      sgl_CopyConvolutionFilter2D((GLenum)a[0].u, (GLenum)a[1].u, (GLint)a[2].i, (GLint)a[3].i, (GLsizei)a[4].i, (GLsizei)a[5].i);
+      break;
+    case SGL_OP_Histogram:
+      sgl_Histogram((GLenum)a[0].u, (GLsizei)a[1].i, (GLenum)a[2].u, (GLboolean)a[3].u);
+      break;
+    case SGL_OP_Minmax:
+      sgl_Minmax((GLenum)a[0].u, (GLenum)a[1].u, (GLboolean)a[2].u);
+      break;
+    case SGL_OP_ResetHistogram:
+      sgl_ResetHistogram((GLenum)a[0].u);
+      break;
+    case SGL_OP_ResetMinmax:
+      sgl_ResetMinmax((GLenum)a[0].u);
       break;
     default:
       (void)a;
@@ -8270,6 +8655,141 @@ void APIENTRY glMultiTexCoord2fvSGIS(GLenum target, const GLfloat *v);
 void APIENTRY glMultiTexCoord2fvSGIS(GLenum target, const GLfloat *v) {
   SGL_DISPATCH->MultiTexCoord2fvSGIS(target, v);
 }
+void APIENTRY glColorTableParameterfv(GLenum target, GLenum pname, const GLfloat *params);
+/* glColorTableParameterfv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glColorTableParameterfv(GLenum target, GLenum pname, const GLfloat *params) {
+  SGL_DISPATCH->ColorTableParameterfv(target, pname, params);
+}
+void APIENTRY glColorTableParameteriv(GLenum target, GLenum pname, const GLint *params);
+/* glColorTableParameteriv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glColorTableParameteriv(GLenum target, GLenum pname, const GLint *params) {
+  SGL_DISPATCH->ColorTableParameteriv(target, pname, params);
+}
+void APIENTRY glCopyColorTable(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width);
+/* glCopyColorTable: an extension, which wglGetProcAddress gives. */
+void APIENTRY glCopyColorTable(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width) {
+  SGL_DISPATCH->CopyColorTable(target, internalformat, x, y, width);
+}
+void APIENTRY glCopyColorSubTable(GLenum target, GLsizei start, GLint x, GLint y, GLsizei width);
+/* glCopyColorSubTable: an extension, which wglGetProcAddress gives. */
+void APIENTRY glCopyColorSubTable(GLenum target, GLsizei start, GLint x, GLint y, GLsizei width) {
+  SGL_DISPATCH->CopyColorSubTable(target, start, x, y, width);
+}
+void APIENTRY glConvolutionFilter1D(GLenum target, GLenum internalformat, GLsizei width, GLenum format, GLenum type, const void *image);
+/* glConvolutionFilter1D: an extension, which wglGetProcAddress gives. */
+void APIENTRY glConvolutionFilter1D(GLenum target, GLenum internalformat, GLsizei width, GLenum format, GLenum type, const void *image) {
+  SGL_DISPATCH->ConvolutionFilter1D(target, internalformat, width, format, type, image);
+}
+void APIENTRY glConvolutionFilter2D(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *image);
+/* glConvolutionFilter2D: an extension, which wglGetProcAddress gives. */
+void APIENTRY glConvolutionFilter2D(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *image) {
+  SGL_DISPATCH->ConvolutionFilter2D(target, internalformat, width, height, format, type, image);
+}
+void APIENTRY glConvolutionParameterf(GLenum target, GLenum pname, GLfloat params);
+/* glConvolutionParameterf: an extension, which wglGetProcAddress gives. */
+void APIENTRY glConvolutionParameterf(GLenum target, GLenum pname, GLfloat params) {
+  SGL_DISPATCH->ConvolutionParameterf(target, pname, params);
+}
+void APIENTRY glConvolutionParameterfv(GLenum target, GLenum pname, const GLfloat *params);
+/* glConvolutionParameterfv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glConvolutionParameterfv(GLenum target, GLenum pname, const GLfloat *params) {
+  SGL_DISPATCH->ConvolutionParameterfv(target, pname, params);
+}
+void APIENTRY glConvolutionParameteri(GLenum target, GLenum pname, GLint params);
+/* glConvolutionParameteri: an extension, which wglGetProcAddress gives. */
+void APIENTRY glConvolutionParameteri(GLenum target, GLenum pname, GLint params) {
+  SGL_DISPATCH->ConvolutionParameteri(target, pname, params);
+}
+void APIENTRY glConvolutionParameteriv(GLenum target, GLenum pname, const GLint *params);
+/* glConvolutionParameteriv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glConvolutionParameteriv(GLenum target, GLenum pname, const GLint *params) {
+  SGL_DISPATCH->ConvolutionParameteriv(target, pname, params);
+}
+void APIENTRY glCopyConvolutionFilter1D(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width);
+/* glCopyConvolutionFilter1D: an extension, which wglGetProcAddress gives. */
+void APIENTRY glCopyConvolutionFilter1D(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width) {
+  SGL_DISPATCH->CopyConvolutionFilter1D(target, internalformat, x, y, width);
+}
+void APIENTRY glCopyConvolutionFilter2D(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height);
+/* glCopyConvolutionFilter2D: an extension, which wglGetProcAddress gives. */
+void APIENTRY glCopyConvolutionFilter2D(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height) {
+  SGL_DISPATCH->CopyConvolutionFilter2D(target, internalformat, x, y, width, height);
+}
+void APIENTRY glGetConvolutionFilter(GLenum target, GLenum format, GLenum type, void *image);
+/* glGetConvolutionFilter: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetConvolutionFilter(GLenum target, GLenum format, GLenum type, void *image) {
+  SGL_DISPATCH->GetConvolutionFilter(target, format, type, image);
+}
+void APIENTRY glGetConvolutionParameterfv(GLenum target, GLenum pname, GLfloat *params);
+/* glGetConvolutionParameterfv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetConvolutionParameterfv(GLenum target, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetConvolutionParameterfv(target, pname, params);
+}
+void APIENTRY glGetConvolutionParameteriv(GLenum target, GLenum pname, GLint *params);
+/* glGetConvolutionParameteriv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetConvolutionParameteriv(GLenum target, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetConvolutionParameteriv(target, pname, params);
+}
+void APIENTRY glGetSeparableFilter(GLenum target, GLenum format, GLenum type, void *row, void *column, void *span);
+/* glGetSeparableFilter: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetSeparableFilter(GLenum target, GLenum format, GLenum type, void *row, void *column, void *span) {
+  SGL_DISPATCH->GetSeparableFilter(target, format, type, row, column, span);
+}
+void APIENTRY glSeparableFilter2D(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *row, const void *column);
+/* glSeparableFilter2D: an extension, which wglGetProcAddress gives. */
+void APIENTRY glSeparableFilter2D(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *row, const void *column) {
+  SGL_DISPATCH->SeparableFilter2D(target, internalformat, width, height, format, type, row, column);
+}
+void APIENTRY glGetHistogram(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values);
+/* glGetHistogram: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetHistogram(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values) {
+  SGL_DISPATCH->GetHistogram(target, reset, format, type, values);
+}
+void APIENTRY glGetHistogramParameterfv(GLenum target, GLenum pname, GLfloat *params);
+/* glGetHistogramParameterfv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetHistogramParameterfv(GLenum target, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetHistogramParameterfv(target, pname, params);
+}
+void APIENTRY glGetHistogramParameteriv(GLenum target, GLenum pname, GLint *params);
+/* glGetHistogramParameteriv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetHistogramParameteriv(GLenum target, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetHistogramParameteriv(target, pname, params);
+}
+void APIENTRY glGetMinmax(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values);
+/* glGetMinmax: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetMinmax(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values) {
+  SGL_DISPATCH->GetMinmax(target, reset, format, type, values);
+}
+void APIENTRY glGetMinmaxParameterfv(GLenum target, GLenum pname, GLfloat *params);
+/* glGetMinmaxParameterfv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetMinmaxParameterfv(GLenum target, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetMinmaxParameterfv(target, pname, params);
+}
+void APIENTRY glGetMinmaxParameteriv(GLenum target, GLenum pname, GLint *params);
+/* glGetMinmaxParameteriv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetMinmaxParameteriv(GLenum target, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetMinmaxParameteriv(target, pname, params);
+}
+void APIENTRY glHistogram(GLenum target, GLsizei width, GLenum internalformat, GLboolean sink);
+/* glHistogram: an extension, which wglGetProcAddress gives. */
+void APIENTRY glHistogram(GLenum target, GLsizei width, GLenum internalformat, GLboolean sink) {
+  SGL_DISPATCH->Histogram(target, width, internalformat, sink);
+}
+void APIENTRY glMinmax(GLenum target, GLenum internalformat, GLboolean sink);
+/* glMinmax: an extension, which wglGetProcAddress gives. */
+void APIENTRY glMinmax(GLenum target, GLenum internalformat, GLboolean sink) {
+  SGL_DISPATCH->Minmax(target, internalformat, sink);
+}
+void APIENTRY glResetHistogram(GLenum target);
+/* glResetHistogram: an extension, which wglGetProcAddress gives. */
+void APIENTRY glResetHistogram(GLenum target) {
+  SGL_DISPATCH->ResetHistogram(target);
+}
+void APIENTRY glResetMinmax(GLenum target);
+/* glResetMinmax: an extension, which wglGetProcAddress gives. */
+void APIENTRY glResetMinmax(GLenum target) {
+  SGL_DISPATCH->ResetMinmax(target);
+}
 void APIENTRY glActiveTextureARB(GLenum texture);
 /* glActiveTextureARB: the name of glActiveTexture in an extension. */
 void APIENTRY glActiveTextureARB(GLenum texture) {
@@ -8325,6 +8845,31 @@ void APIENTRY glClientActiveTextureARB(GLenum texture);
 void APIENTRY glClientActiveTextureARB(GLenum texture) {
   SGL_DISPATCH->ClientActiveTexture(texture);
 }
+void APIENTRY glColorSubTable(GLenum target, GLsizei start, GLsizei count, GLenum format, GLenum type, const void *data);
+/* glColorSubTable: the name of glColorSubTableEXT in an extension. */
+void APIENTRY glColorSubTable(GLenum target, GLsizei start, GLsizei count, GLenum format, GLenum type, const void *data) {
+  SGL_DISPATCH->ColorSubTableEXT(target, start, count, format, type, data);
+}
+void APIENTRY glColorTable(GLenum target, GLenum internalFormat, GLsizei width, GLenum format, GLenum type, const void *table);
+/* glColorTable: the name of glColorTableEXT in an extension. */
+void APIENTRY glColorTable(GLenum target, GLenum internalFormat, GLsizei width, GLenum format, GLenum type, const void *table) {
+  SGL_DISPATCH->ColorTableEXT(target, internalFormat, width, format, type, table);
+}
+void APIENTRY glColorTableParameterfvSGI(GLenum target, GLenum pname, const GLfloat *params);
+/* glColorTableParameterfvSGI: the name of glColorTableParameterfv in an extension. */
+void APIENTRY glColorTableParameterfvSGI(GLenum target, GLenum pname, const GLfloat *params) {
+  SGL_DISPATCH->ColorTableParameterfv(target, pname, params);
+}
+void APIENTRY glColorTableParameterivSGI(GLenum target, GLenum pname, const GLint *params);
+/* glColorTableParameterivSGI: the name of glColorTableParameteriv in an extension. */
+void APIENTRY glColorTableParameterivSGI(GLenum target, GLenum pname, const GLint *params) {
+  SGL_DISPATCH->ColorTableParameteriv(target, pname, params);
+}
+void APIENTRY glColorTableSGI(GLenum target, GLenum internalFormat, GLsizei width, GLenum format, GLenum type, const void *table);
+/* glColorTableSGI: the name of glColorTableEXT in an extension. */
+void APIENTRY glColorTableSGI(GLenum target, GLenum internalFormat, GLsizei width, GLenum format, GLenum type, const void *table) {
+  SGL_DISPATCH->ColorTableEXT(target, internalFormat, width, format, type, table);
+}
 void APIENTRY glCompressedTexImage1DARB(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLint border, GLsizei imageSize, const void *data);
 /* glCompressedTexImage1DARB: the name of glCompressedTexImage1D in an extension. */
 void APIENTRY glCompressedTexImage1DARB(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLint border, GLsizei imageSize, const void *data) {
@@ -8354,6 +8899,56 @@ void APIENTRY glCompressedTexSubImage3DARB(GLenum target, GLint level, GLint xof
 /* glCompressedTexSubImage3DARB: the name of glCompressedTexSubImage3D in an extension. */
 void APIENTRY glCompressedTexSubImage3DARB(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLsizei imageSize, const void *data) {
   SGL_DISPATCH->CompressedTexSubImage3D(target, level, xoffset, yoffset, zoffset, width, height, depth, format, imageSize, data);
+}
+void APIENTRY glConvolutionFilter1DEXT(GLenum target, GLenum internalformat, GLsizei width, GLenum format, GLenum type, const void *image);
+/* glConvolutionFilter1DEXT: the name of glConvolutionFilter1D in an extension. */
+void APIENTRY glConvolutionFilter1DEXT(GLenum target, GLenum internalformat, GLsizei width, GLenum format, GLenum type, const void *image) {
+  SGL_DISPATCH->ConvolutionFilter1D(target, internalformat, width, format, type, image);
+}
+void APIENTRY glConvolutionFilter2DEXT(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *image);
+/* glConvolutionFilter2DEXT: the name of glConvolutionFilter2D in an extension. */
+void APIENTRY glConvolutionFilter2DEXT(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *image) {
+  SGL_DISPATCH->ConvolutionFilter2D(target, internalformat, width, height, format, type, image);
+}
+void APIENTRY glConvolutionParameterfEXT(GLenum target, GLenum pname, GLfloat params);
+/* glConvolutionParameterfEXT: the name of glConvolutionParameterf in an extension. */
+void APIENTRY glConvolutionParameterfEXT(GLenum target, GLenum pname, GLfloat params) {
+  SGL_DISPATCH->ConvolutionParameterf(target, pname, params);
+}
+void APIENTRY glConvolutionParameterfvEXT(GLenum target, GLenum pname, const GLfloat *params);
+/* glConvolutionParameterfvEXT: the name of glConvolutionParameterfv in an extension. */
+void APIENTRY glConvolutionParameterfvEXT(GLenum target, GLenum pname, const GLfloat *params) {
+  SGL_DISPATCH->ConvolutionParameterfv(target, pname, params);
+}
+void APIENTRY glConvolutionParameteriEXT(GLenum target, GLenum pname, GLint params);
+/* glConvolutionParameteriEXT: the name of glConvolutionParameteri in an extension. */
+void APIENTRY glConvolutionParameteriEXT(GLenum target, GLenum pname, GLint params) {
+  SGL_DISPATCH->ConvolutionParameteri(target, pname, params);
+}
+void APIENTRY glConvolutionParameterivEXT(GLenum target, GLenum pname, const GLint *params);
+/* glConvolutionParameterivEXT: the name of glConvolutionParameteriv in an extension. */
+void APIENTRY glConvolutionParameterivEXT(GLenum target, GLenum pname, const GLint *params) {
+  SGL_DISPATCH->ConvolutionParameteriv(target, pname, params);
+}
+void APIENTRY glCopyColorSubTableEXT(GLenum target, GLsizei start, GLint x, GLint y, GLsizei width);
+/* glCopyColorSubTableEXT: the name of glCopyColorSubTable in an extension. */
+void APIENTRY glCopyColorSubTableEXT(GLenum target, GLsizei start, GLint x, GLint y, GLsizei width) {
+  SGL_DISPATCH->CopyColorSubTable(target, start, x, y, width);
+}
+void APIENTRY glCopyColorTableSGI(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width);
+/* glCopyColorTableSGI: the name of glCopyColorTable in an extension. */
+void APIENTRY glCopyColorTableSGI(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width) {
+  SGL_DISPATCH->CopyColorTable(target, internalformat, x, y, width);
+}
+void APIENTRY glCopyConvolutionFilter1DEXT(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width);
+/* glCopyConvolutionFilter1DEXT: the name of glCopyConvolutionFilter1D in an extension. */
+void APIENTRY glCopyConvolutionFilter1DEXT(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width) {
+  SGL_DISPATCH->CopyConvolutionFilter1D(target, internalformat, x, y, width);
+}
+void APIENTRY glCopyConvolutionFilter2DEXT(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height);
+/* glCopyConvolutionFilter2DEXT: the name of glCopyConvolutionFilter2D in an extension. */
+void APIENTRY glCopyConvolutionFilter2DEXT(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height) {
+  SGL_DISPATCH->CopyConvolutionFilter2D(target, internalformat, x, y, width, height);
 }
 void APIENTRY glCopyTexImage1DEXT(GLenum target, GLint level, GLenum internalformat, GLint x, GLint y, GLsizei width, GLint border);
 /* glCopyTexImage1DEXT: the name of glCopyTexImage1D in an extension. */
@@ -8460,10 +9055,85 @@ void APIENTRY glGetBufferSubDataARB(GLenum target, GLintptr offset, GLsizeiptr s
 void APIENTRY glGetBufferSubDataARB(GLenum target, GLintptr offset, GLsizeiptr size, void *data) {
   SGL_DISPATCH->GetBufferSubData(target, offset, size, data);
 }
+void APIENTRY glGetColorTable(GLenum target, GLenum format, GLenum type, void *data);
+/* glGetColorTable: the name of glGetColorTableEXT in an extension. */
+void APIENTRY glGetColorTable(GLenum target, GLenum format, GLenum type, void *data) {
+  SGL_DISPATCH->GetColorTableEXT(target, format, type, data);
+}
+void APIENTRY glGetColorTableParameterfv(GLenum target, GLenum pname, GLfloat *params);
+/* glGetColorTableParameterfv: the name of glGetColorTableParameterfvEXT in an extension. */
+void APIENTRY glGetColorTableParameterfv(GLenum target, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetColorTableParameterfvEXT(target, pname, params);
+}
+void APIENTRY glGetColorTableParameterfvSGI(GLenum target, GLenum pname, GLfloat *params);
+/* glGetColorTableParameterfvSGI: the name of glGetColorTableParameterfvEXT in an extension. */
+void APIENTRY glGetColorTableParameterfvSGI(GLenum target, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetColorTableParameterfvEXT(target, pname, params);
+}
+void APIENTRY glGetColorTableParameteriv(GLenum target, GLenum pname, GLint *params);
+/* glGetColorTableParameteriv: the name of glGetColorTableParameterivEXT in an extension. */
+void APIENTRY glGetColorTableParameteriv(GLenum target, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetColorTableParameterivEXT(target, pname, params);
+}
+void APIENTRY glGetColorTableParameterivSGI(GLenum target, GLenum pname, GLint *params);
+/* glGetColorTableParameterivSGI: the name of glGetColorTableParameterivEXT in an extension. */
+void APIENTRY glGetColorTableParameterivSGI(GLenum target, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetColorTableParameterivEXT(target, pname, params);
+}
+void APIENTRY glGetColorTableSGI(GLenum target, GLenum format, GLenum type, void *data);
+/* glGetColorTableSGI: the name of glGetColorTableEXT in an extension. */
+void APIENTRY glGetColorTableSGI(GLenum target, GLenum format, GLenum type, void *data) {
+  SGL_DISPATCH->GetColorTableEXT(target, format, type, data);
+}
 void APIENTRY glGetCompressedTexImageARB(GLenum target, GLint level, void *img);
 /* glGetCompressedTexImageARB: the name of glGetCompressedTexImage in an extension. */
 void APIENTRY glGetCompressedTexImageARB(GLenum target, GLint level, void *img) {
   SGL_DISPATCH->GetCompressedTexImage(target, level, img);
+}
+void APIENTRY glGetConvolutionFilterEXT(GLenum target, GLenum format, GLenum type, void *image);
+/* glGetConvolutionFilterEXT: the name of glGetConvolutionFilter in an extension. */
+void APIENTRY glGetConvolutionFilterEXT(GLenum target, GLenum format, GLenum type, void *image) {
+  SGL_DISPATCH->GetConvolutionFilter(target, format, type, image);
+}
+void APIENTRY glGetConvolutionParameterfvEXT(GLenum target, GLenum pname, GLfloat *params);
+/* glGetConvolutionParameterfvEXT: the name of glGetConvolutionParameterfv in an extension. */
+void APIENTRY glGetConvolutionParameterfvEXT(GLenum target, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetConvolutionParameterfv(target, pname, params);
+}
+void APIENTRY glGetConvolutionParameterivEXT(GLenum target, GLenum pname, GLint *params);
+/* glGetConvolutionParameterivEXT: the name of glGetConvolutionParameteriv in an extension. */
+void APIENTRY glGetConvolutionParameterivEXT(GLenum target, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetConvolutionParameteriv(target, pname, params);
+}
+void APIENTRY glGetHistogramEXT(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values);
+/* glGetHistogramEXT: the name of glGetHistogram in an extension. */
+void APIENTRY glGetHistogramEXT(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values) {
+  SGL_DISPATCH->GetHistogram(target, reset, format, type, values);
+}
+void APIENTRY glGetHistogramParameterfvEXT(GLenum target, GLenum pname, GLfloat *params);
+/* glGetHistogramParameterfvEXT: the name of glGetHistogramParameterfv in an extension. */
+void APIENTRY glGetHistogramParameterfvEXT(GLenum target, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetHistogramParameterfv(target, pname, params);
+}
+void APIENTRY glGetHistogramParameterivEXT(GLenum target, GLenum pname, GLint *params);
+/* glGetHistogramParameterivEXT: the name of glGetHistogramParameteriv in an extension. */
+void APIENTRY glGetHistogramParameterivEXT(GLenum target, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetHistogramParameteriv(target, pname, params);
+}
+void APIENTRY glGetMinmaxEXT(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values);
+/* glGetMinmaxEXT: the name of glGetMinmax in an extension. */
+void APIENTRY glGetMinmaxEXT(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values) {
+  SGL_DISPATCH->GetMinmax(target, reset, format, type, values);
+}
+void APIENTRY glGetMinmaxParameterfvEXT(GLenum target, GLenum pname, GLfloat *params);
+/* glGetMinmaxParameterfvEXT: the name of glGetMinmaxParameterfv in an extension. */
+void APIENTRY glGetMinmaxParameterfvEXT(GLenum target, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetMinmaxParameterfv(target, pname, params);
+}
+void APIENTRY glGetMinmaxParameterivEXT(GLenum target, GLenum pname, GLint *params);
+/* glGetMinmaxParameterivEXT: the name of glGetMinmaxParameteriv in an extension. */
+void APIENTRY glGetMinmaxParameterivEXT(GLenum target, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetMinmaxParameteriv(target, pname, params);
 }
 void APIENTRY glGetQueryObjectivARB(GLuint id, GLenum pname, GLint *params);
 /* glGetQueryObjectivARB: the name of glGetQueryObjectiv in an extension. */
@@ -8479,6 +9149,16 @@ void APIENTRY glGetQueryivARB(GLenum target, GLenum pname, GLint *params);
 /* glGetQueryivARB: the name of glGetQueryiv in an extension. */
 void APIENTRY glGetQueryivARB(GLenum target, GLenum pname, GLint *params) {
   SGL_DISPATCH->GetQueryiv(target, pname, params);
+}
+void APIENTRY glGetSeparableFilterEXT(GLenum target, GLenum format, GLenum type, void *row, void *column, void *span);
+/* glGetSeparableFilterEXT: the name of glGetSeparableFilter in an extension. */
+void APIENTRY glGetSeparableFilterEXT(GLenum target, GLenum format, GLenum type, void *row, void *column, void *span) {
+  SGL_DISPATCH->GetSeparableFilter(target, format, type, row, column, span);
+}
+void APIENTRY glHistogramEXT(GLenum target, GLsizei width, GLenum internalformat, GLboolean sink);
+/* glHistogramEXT: the name of glHistogram in an extension. */
+void APIENTRY glHistogramEXT(GLenum target, GLsizei width, GLenum internalformat, GLboolean sink) {
+  SGL_DISPATCH->Histogram(target, width, internalformat, sink);
 }
 GLboolean APIENTRY glIsBufferARB(GLuint buffer);
 /* glIsBufferARB: the name of glIsBuffer in an extension. */
@@ -8519,6 +9199,11 @@ void * APIENTRY glMapBufferARB(GLenum target, GLenum access);
 /* glMapBufferARB: the name of glMapBuffer in an extension. */
 void * APIENTRY glMapBufferARB(GLenum target, GLenum access) {
   return SGL_DISPATCH->MapBuffer(target, access);
+}
+void APIENTRY glMinmaxEXT(GLenum target, GLenum internalformat, GLboolean sink);
+/* glMinmaxEXT: the name of glMinmax in an extension. */
+void APIENTRY glMinmaxEXT(GLenum target, GLenum internalformat, GLboolean sink) {
+  SGL_DISPATCH->Minmax(target, internalformat, sink);
 }
 void APIENTRY glMultTransposeMatrixdARB(const GLdouble *m);
 /* glMultTransposeMatrixdARB: the name of glMultTransposeMatrixd in an extension. */
@@ -8725,6 +9410,16 @@ void APIENTRY glPrioritizeTexturesEXT(GLsizei n, const GLuint *textures, const G
 void APIENTRY glPrioritizeTexturesEXT(GLsizei n, const GLuint *textures, const GLfloat *priorities) {
   SGL_DISPATCH->PrioritizeTextures(n, textures, priorities);
 }
+void APIENTRY glResetHistogramEXT(GLenum target);
+/* glResetHistogramEXT: the name of glResetHistogram in an extension. */
+void APIENTRY glResetHistogramEXT(GLenum target) {
+  SGL_DISPATCH->ResetHistogram(target);
+}
+void APIENTRY glResetMinmaxEXT(GLenum target);
+/* glResetMinmaxEXT: the name of glResetMinmax in an extension. */
+void APIENTRY glResetMinmaxEXT(GLenum target) {
+  SGL_DISPATCH->ResetMinmax(target);
+}
 void APIENTRY glSampleCoverageARB(GLfloat value, GLboolean invert);
 /* glSampleCoverageARB: the name of glSampleCoverage in an extension. */
 void APIENTRY glSampleCoverageARB(GLfloat value, GLboolean invert) {
@@ -8814,6 +9509,11 @@ void APIENTRY glSecondaryColorPointerEXT(GLint size, GLenum type, GLsizei stride
 /* glSecondaryColorPointerEXT: the name of glSecondaryColorPointer in an extension. */
 void APIENTRY glSecondaryColorPointerEXT(GLint size, GLenum type, GLsizei stride, const void *pointer) {
   SGL_DISPATCH->SecondaryColorPointer(size, type, stride, pointer);
+}
+void APIENTRY glSeparableFilter2DEXT(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *row, const void *column);
+/* glSeparableFilter2DEXT: the name of glSeparableFilter2D in an extension. */
+void APIENTRY glSeparableFilter2DEXT(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *row, const void *column) {
+  SGL_DISPATCH->SeparableFilter2D(target, internalformat, width, height, format, type, row, column);
 }
 void APIENTRY glTexImage3DEXT(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, const void *pixels);
 /* glTexImage3DEXT: the name of glTexImage3D in an extension. */
@@ -9062,6 +9762,33 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glSelectTextureTransformSGIS", (void (*)(void))glSelectTextureTransformSGIS},
   {"glMultiTexCoord2fSGIS", (void (*)(void))glMultiTexCoord2fSGIS},
   {"glMultiTexCoord2fvSGIS", (void (*)(void))glMultiTexCoord2fvSGIS},
+  {"glColorTableParameterfv", (void (*)(void))glColorTableParameterfv},
+  {"glColorTableParameteriv", (void (*)(void))glColorTableParameteriv},
+  {"glCopyColorTable", (void (*)(void))glCopyColorTable},
+  {"glCopyColorSubTable", (void (*)(void))glCopyColorSubTable},
+  {"glConvolutionFilter1D", (void (*)(void))glConvolutionFilter1D},
+  {"glConvolutionFilter2D", (void (*)(void))glConvolutionFilter2D},
+  {"glConvolutionParameterf", (void (*)(void))glConvolutionParameterf},
+  {"glConvolutionParameterfv", (void (*)(void))glConvolutionParameterfv},
+  {"glConvolutionParameteri", (void (*)(void))glConvolutionParameteri},
+  {"glConvolutionParameteriv", (void (*)(void))glConvolutionParameteriv},
+  {"glCopyConvolutionFilter1D", (void (*)(void))glCopyConvolutionFilter1D},
+  {"glCopyConvolutionFilter2D", (void (*)(void))glCopyConvolutionFilter2D},
+  {"glGetConvolutionFilter", (void (*)(void))glGetConvolutionFilter},
+  {"glGetConvolutionParameterfv", (void (*)(void))glGetConvolutionParameterfv},
+  {"glGetConvolutionParameteriv", (void (*)(void))glGetConvolutionParameteriv},
+  {"glGetSeparableFilter", (void (*)(void))glGetSeparableFilter},
+  {"glSeparableFilter2D", (void (*)(void))glSeparableFilter2D},
+  {"glGetHistogram", (void (*)(void))glGetHistogram},
+  {"glGetHistogramParameterfv", (void (*)(void))glGetHistogramParameterfv},
+  {"glGetHistogramParameteriv", (void (*)(void))glGetHistogramParameteriv},
+  {"glGetMinmax", (void (*)(void))glGetMinmax},
+  {"glGetMinmaxParameterfv", (void (*)(void))glGetMinmaxParameterfv},
+  {"glGetMinmaxParameteriv", (void (*)(void))glGetMinmaxParameteriv},
+  {"glHistogram", (void (*)(void))glHistogram},
+  {"glMinmax", (void (*)(void))glMinmax},
+  {"glResetHistogram", (void (*)(void))glResetHistogram},
+  {"glResetMinmax", (void (*)(void))glResetMinmax},
   {"glActiveTextureARB", (void (*)(void))glActiveTextureARB},
   {"glAreTexturesResidentEXT", (void (*)(void))glAreTexturesResidentEXT},
   {"glBeginQueryARB", (void (*)(void))glBeginQueryARB},
@@ -9073,12 +9800,27 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glBufferDataARB", (void (*)(void))glBufferDataARB},
   {"glBufferSubDataARB", (void (*)(void))glBufferSubDataARB},
   {"glClientActiveTextureARB", (void (*)(void))glClientActiveTextureARB},
+  {"glColorSubTable", (void (*)(void))glColorSubTable},
+  {"glColorTable", (void (*)(void))glColorTable},
+  {"glColorTableParameterfvSGI", (void (*)(void))glColorTableParameterfvSGI},
+  {"glColorTableParameterivSGI", (void (*)(void))glColorTableParameterivSGI},
+  {"glColorTableSGI", (void (*)(void))glColorTableSGI},
   {"glCompressedTexImage1DARB", (void (*)(void))glCompressedTexImage1DARB},
   {"glCompressedTexImage2DARB", (void (*)(void))glCompressedTexImage2DARB},
   {"glCompressedTexImage3DARB", (void (*)(void))glCompressedTexImage3DARB},
   {"glCompressedTexSubImage1DARB", (void (*)(void))glCompressedTexSubImage1DARB},
   {"glCompressedTexSubImage2DARB", (void (*)(void))glCompressedTexSubImage2DARB},
   {"glCompressedTexSubImage3DARB", (void (*)(void))glCompressedTexSubImage3DARB},
+  {"glConvolutionFilter1DEXT", (void (*)(void))glConvolutionFilter1DEXT},
+  {"glConvolutionFilter2DEXT", (void (*)(void))glConvolutionFilter2DEXT},
+  {"glConvolutionParameterfEXT", (void (*)(void))glConvolutionParameterfEXT},
+  {"glConvolutionParameterfvEXT", (void (*)(void))glConvolutionParameterfvEXT},
+  {"glConvolutionParameteriEXT", (void (*)(void))glConvolutionParameteriEXT},
+  {"glConvolutionParameterivEXT", (void (*)(void))glConvolutionParameterivEXT},
+  {"glCopyColorSubTableEXT", (void (*)(void))glCopyColorSubTableEXT},
+  {"glCopyColorTableSGI", (void (*)(void))glCopyColorTableSGI},
+  {"glCopyConvolutionFilter1DEXT", (void (*)(void))glCopyConvolutionFilter1DEXT},
+  {"glCopyConvolutionFilter2DEXT", (void (*)(void))glCopyConvolutionFilter2DEXT},
   {"glCopyTexImage1DEXT", (void (*)(void))glCopyTexImage1DEXT},
   {"glCopyTexImage2DEXT", (void (*)(void))glCopyTexImage2DEXT},
   {"glCopyTexSubImage1DEXT", (void (*)(void))glCopyTexSubImage1DEXT},
@@ -9100,10 +9842,27 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetBufferParameterivARB", (void (*)(void))glGetBufferParameterivARB},
   {"glGetBufferPointervARB", (void (*)(void))glGetBufferPointervARB},
   {"glGetBufferSubDataARB", (void (*)(void))glGetBufferSubDataARB},
+  {"glGetColorTable", (void (*)(void))glGetColorTable},
+  {"glGetColorTableParameterfv", (void (*)(void))glGetColorTableParameterfv},
+  {"glGetColorTableParameterfvSGI", (void (*)(void))glGetColorTableParameterfvSGI},
+  {"glGetColorTableParameteriv", (void (*)(void))glGetColorTableParameteriv},
+  {"glGetColorTableParameterivSGI", (void (*)(void))glGetColorTableParameterivSGI},
+  {"glGetColorTableSGI", (void (*)(void))glGetColorTableSGI},
   {"glGetCompressedTexImageARB", (void (*)(void))glGetCompressedTexImageARB},
+  {"glGetConvolutionFilterEXT", (void (*)(void))glGetConvolutionFilterEXT},
+  {"glGetConvolutionParameterfvEXT", (void (*)(void))glGetConvolutionParameterfvEXT},
+  {"glGetConvolutionParameterivEXT", (void (*)(void))glGetConvolutionParameterivEXT},
+  {"glGetHistogramEXT", (void (*)(void))glGetHistogramEXT},
+  {"glGetHistogramParameterfvEXT", (void (*)(void))glGetHistogramParameterfvEXT},
+  {"glGetHistogramParameterivEXT", (void (*)(void))glGetHistogramParameterivEXT},
+  {"glGetMinmaxEXT", (void (*)(void))glGetMinmaxEXT},
+  {"glGetMinmaxParameterfvEXT", (void (*)(void))glGetMinmaxParameterfvEXT},
+  {"glGetMinmaxParameterivEXT", (void (*)(void))glGetMinmaxParameterivEXT},
   {"glGetQueryObjectivARB", (void (*)(void))glGetQueryObjectivARB},
   {"glGetQueryObjectuivARB", (void (*)(void))glGetQueryObjectuivARB},
   {"glGetQueryivARB", (void (*)(void))glGetQueryivARB},
+  {"glGetSeparableFilterEXT", (void (*)(void))glGetSeparableFilterEXT},
+  {"glHistogramEXT", (void (*)(void))glHistogramEXT},
   {"glIsBufferARB", (void (*)(void))glIsBufferARB},
   {"glIsQueryARB", (void (*)(void))glIsQueryARB},
   {"glIsTextureEXT", (void (*)(void))glIsTextureEXT},
@@ -9112,6 +9871,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glMTexCoord2fSGIS", (void (*)(void))glMTexCoord2fSGIS},
   {"glMTexCoord2fvSGIS", (void (*)(void))glMTexCoord2fvSGIS},
   {"glMapBufferARB", (void (*)(void))glMapBufferARB},
+  {"glMinmaxEXT", (void (*)(void))glMinmaxEXT},
   {"glMultTransposeMatrixdARB", (void (*)(void))glMultTransposeMatrixdARB},
   {"glMultTransposeMatrixfARB", (void (*)(void))glMultTransposeMatrixfARB},
   {"glMultiDrawArraysEXT", (void (*)(void))glMultiDrawArraysEXT},
@@ -9153,6 +9913,8 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glPointParameterfvARB", (void (*)(void))glPointParameterfvARB},
   {"glPointParameterfvEXT", (void (*)(void))glPointParameterfvEXT},
   {"glPrioritizeTexturesEXT", (void (*)(void))glPrioritizeTexturesEXT},
+  {"glResetHistogramEXT", (void (*)(void))glResetHistogramEXT},
+  {"glResetMinmaxEXT", (void (*)(void))glResetMinmaxEXT},
   {"glSampleCoverageARB", (void (*)(void))glSampleCoverageARB},
   {"glSecondaryColor3bEXT", (void (*)(void))glSecondaryColor3bEXT},
   {"glSecondaryColor3bvEXT", (void (*)(void))glSecondaryColor3bvEXT},
@@ -9171,6 +9933,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glSecondaryColor3usEXT", (void (*)(void))glSecondaryColor3usEXT},
   {"glSecondaryColor3usvEXT", (void (*)(void))glSecondaryColor3usvEXT},
   {"glSecondaryColorPointerEXT", (void (*)(void))glSecondaryColorPointerEXT},
+  {"glSeparableFilter2DEXT", (void (*)(void))glSeparableFilter2DEXT},
   {"glTexImage3DEXT", (void (*)(void))glTexImage3DEXT},
   {"glTexSubImage1DEXT", (void (*)(void))glTexSubImage1DEXT},
   {"glTexSubImage2DEXT", (void (*)(void))glTexSubImage2DEXT},

@@ -485,6 +485,33 @@ struct sgl_dispatch {
   void (APIENTRY *SelectTextureTransformSGIS)(GLenum target);
   void (APIENTRY *MultiTexCoord2fSGIS)(GLenum target, GLfloat s, GLfloat t);
   void (APIENTRY *MultiTexCoord2fvSGIS)(GLenum target, const GLfloat *v);
+  void (APIENTRY *ColorTableParameterfv)(GLenum target, GLenum pname, const GLfloat *params);
+  void (APIENTRY *ColorTableParameteriv)(GLenum target, GLenum pname, const GLint *params);
+  void (APIENTRY *CopyColorTable)(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width);
+  void (APIENTRY *CopyColorSubTable)(GLenum target, GLsizei start, GLint x, GLint y, GLsizei width);
+  void (APIENTRY *ConvolutionFilter1D)(GLenum target, GLenum internalformat, GLsizei width, GLenum format, GLenum type, const void *image);
+  void (APIENTRY *ConvolutionFilter2D)(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *image);
+  void (APIENTRY *ConvolutionParameterf)(GLenum target, GLenum pname, GLfloat params);
+  void (APIENTRY *ConvolutionParameterfv)(GLenum target, GLenum pname, const GLfloat *params);
+  void (APIENTRY *ConvolutionParameteri)(GLenum target, GLenum pname, GLint params);
+  void (APIENTRY *ConvolutionParameteriv)(GLenum target, GLenum pname, const GLint *params);
+  void (APIENTRY *CopyConvolutionFilter1D)(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width);
+  void (APIENTRY *CopyConvolutionFilter2D)(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height);
+  void (APIENTRY *GetConvolutionFilter)(GLenum target, GLenum format, GLenum type, void *image);
+  void (APIENTRY *GetConvolutionParameterfv)(GLenum target, GLenum pname, GLfloat *params);
+  void (APIENTRY *GetConvolutionParameteriv)(GLenum target, GLenum pname, GLint *params);
+  void (APIENTRY *GetSeparableFilter)(GLenum target, GLenum format, GLenum type, void *row, void *column, void *span);
+  void (APIENTRY *SeparableFilter2D)(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *row, const void *column);
+  void (APIENTRY *GetHistogram)(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values);
+  void (APIENTRY *GetHistogramParameterfv)(GLenum target, GLenum pname, GLfloat *params);
+  void (APIENTRY *GetHistogramParameteriv)(GLenum target, GLenum pname, GLint *params);
+  void (APIENTRY *GetMinmax)(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values);
+  void (APIENTRY *GetMinmaxParameterfv)(GLenum target, GLenum pname, GLfloat *params);
+  void (APIENTRY *GetMinmaxParameteriv)(GLenum target, GLenum pname, GLint *params);
+  void (APIENTRY *Histogram)(GLenum target, GLsizei width, GLenum internalformat, GLboolean sink);
+  void (APIENTRY *Minmax)(GLenum target, GLenum internalformat, GLboolean sink);
+  void (APIENTRY *ResetHistogram)(GLenum target);
+  void (APIENTRY *ResetMinmax)(GLenum target);
 };
 
 /* The operation codes of the commands in a display list. */
@@ -595,6 +622,16 @@ enum sgl_op {
   SGL_OP_WindowPos3f,
   SGL_OP_BeginQuery,
   SGL_OP_EndQuery,
+  SGL_OP_ColorTableParameterfv,
+  SGL_OP_CopyColorTable,
+  SGL_OP_CopyColorSubTable,
+  SGL_OP_ConvolutionParameterfv,
+  SGL_OP_CopyConvolutionFilter1D,
+  SGL_OP_CopyConvolutionFilter2D,
+  SGL_OP_Histogram,
+  SGL_OP_Minmax,
+  SGL_OP_ResetHistogram,
+  SGL_OP_ResetMinmax,
   SGL_OP_COUNT
 };
 
@@ -840,6 +877,33 @@ void APIENTRY sgl_SelectTextureCoordSetSGIS(GLenum target);
 void APIENTRY sgl_SelectTextureTransformSGIS(GLenum target);
 void APIENTRY sgl_MultiTexCoord2fSGIS(GLenum target, GLfloat s, GLfloat t);
 void APIENTRY sgl_MultiTexCoord2fvSGIS(GLenum target, const GLfloat *v);
+void APIENTRY sgl_ColorTableParameterfv(GLenum target, GLenum pname, const GLfloat *params);
+void APIENTRY sgl_ColorTableParameteriv(GLenum target, GLenum pname, const GLint *params);
+void APIENTRY sgl_CopyColorTable(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width);
+void APIENTRY sgl_CopyColorSubTable(GLenum target, GLsizei start, GLint x, GLint y, GLsizei width);
+void APIENTRY sgl_ConvolutionFilter1D(GLenum target, GLenum internalformat, GLsizei width, GLenum format, GLenum type, const void *image);
+void APIENTRY sgl_ConvolutionFilter2D(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *image);
+void APIENTRY sgl_ConvolutionParameterf(GLenum target, GLenum pname, GLfloat params);
+void APIENTRY sgl_ConvolutionParameterfv(GLenum target, GLenum pname, const GLfloat *params);
+void APIENTRY sgl_ConvolutionParameteri(GLenum target, GLenum pname, GLint params);
+void APIENTRY sgl_ConvolutionParameteriv(GLenum target, GLenum pname, const GLint *params);
+void APIENTRY sgl_CopyConvolutionFilter1D(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width);
+void APIENTRY sgl_CopyConvolutionFilter2D(GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height);
+void APIENTRY sgl_GetConvolutionFilter(GLenum target, GLenum format, GLenum type, void *image);
+void APIENTRY sgl_GetConvolutionParameterfv(GLenum target, GLenum pname, GLfloat *params);
+void APIENTRY sgl_GetConvolutionParameteriv(GLenum target, GLenum pname, GLint *params);
+void APIENTRY sgl_GetSeparableFilter(GLenum target, GLenum format, GLenum type, void *row, void *column, void *span);
+void APIENTRY sgl_SeparableFilter2D(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *row, const void *column);
+void APIENTRY sgl_GetHistogram(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values);
+void APIENTRY sgl_GetHistogramParameterfv(GLenum target, GLenum pname, GLfloat *params);
+void APIENTRY sgl_GetHistogramParameteriv(GLenum target, GLenum pname, GLint *params);
+void APIENTRY sgl_GetMinmax(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values);
+void APIENTRY sgl_GetMinmaxParameterfv(GLenum target, GLenum pname, GLfloat *params);
+void APIENTRY sgl_GetMinmaxParameteriv(GLenum target, GLenum pname, GLint *params);
+void APIENTRY sgl_Histogram(GLenum target, GLsizei width, GLenum internalformat, GLboolean sink);
+void APIENTRY sgl_Minmax(GLenum target, GLenum internalformat, GLboolean sink);
+void APIENTRY sgl_ResetHistogram(GLenum target);
+void APIENTRY sgl_ResetMinmax(GLenum target);
 
 /* The hand-written save functions (list.c). */
 void APIENTRY save_TexImage1D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLint border, GLenum format, GLenum type, const void *pixels);
@@ -859,6 +923,9 @@ void APIENTRY save_TexImage3D(GLenum target, GLint level, GLint internalformat, 
 void APIENTRY save_TexSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, const void *pixels);
 void APIENTRY save_CompressedTexImage2D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, GLsizei imageSize, const void *data);
 void APIENTRY save_CompressedTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLsizei imageSize, const void *data);
+void APIENTRY save_ConvolutionFilter1D(GLenum target, GLenum internalformat, GLsizei width, GLenum format, GLenum type, const void *image);
+void APIENTRY save_ConvolutionFilter2D(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *image);
+void APIENTRY save_SeparableFilter2D(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *row, const void *column);
 
 /* Plays the generated command with code op and arguments a back. */
 void sgl_play_generated(int op, const sgl_cell *a);
