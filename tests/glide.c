@@ -357,6 +357,30 @@ static void test_texture(void) {
   sgl_destroy_context(c);
 }
 
+/* Tests a paletted texture: it goes to the card as 565 texels, and a
+ * new palette loads it again. */
+static void test_paletted(void) {
+  sgl_glide g;
+  sgl_context *c = make(&g, 1);
+  static const uint8_t index[4] = {1, 0, 0, 1};
+  static const uint8_t red_green[2 * 3] = {255, 0, 0, 0, 255, 0};
+  static const uint8_t blue_red[2 * 3] = {0, 0, 255, 255, 0, 0};
+  GLuint t;
+  glGenTextures(1, &t);
+  glBindTexture(GL_TEXTURE_2D, t);
+  glColorTableEXT(GL_TEXTURE_2D, GL_RGB, 2, GL_RGB, GL_UNSIGNED_BYTE, red_green);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT, 2, 2, 0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE, index);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glEnable(GL_TEXTURE_2D);
+  triangle();
+  check("paletted texture on the card", gr.triangles == 1 && gr.downloads == 1 &&
+                                            gr.download.format == GR_TEXFMT_RGB_565 && gr.first_texel == 0x07E0);
+  glColorTableEXT(GL_TEXTURE_2D, GL_RGB, 2, GL_RGB, GL_UNSIGNED_BYTE, blue_red);
+  triangle();
+  check("new palette", gr.triangles == 2 && gr.downloads == 2 && gr.first_texel == 0xF800);
+  sgl_destroy_context(c);
+}
+
 /* Tests two texture units on a card with two TMUs, and one TMU. */
 static void test_units(void) {
   static const uint8_t white[4 * 4 * 4] = {0};
@@ -559,6 +583,7 @@ int main(void) {
   test_triangle();
   test_copies();
   test_texture();
+  test_paletted();
   test_units();
   test_fog();
   test_misc();

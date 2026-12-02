@@ -125,9 +125,11 @@ draws the primitive in software when one of these is true:
 - A blend equation other than `GL_FUNC_ADD`, separate blend factors for
   alpha, or a blend factor that Glide does not have (for example the
   constant color).
-- A texture that is not 2D, a paletted texture, a depth texture, a
-  texture that is not RGB or RGBA, or a texture environment other than
-  `GL_MODULATE`, `GL_REPLACE` and `GL_DECAL`.
+- A texture that is not 2D, a depth texture, a texture that is not RGB
+  or RGBA, or a texture environment other than `GL_MODULATE`,
+  `GL_REPLACE` and `GL_DECAL`. A paletted texture goes to the card as
+  RGB or RGBA texels. When the palette changes, the back end loads the
+  texture again.
 - A texture larger than 256 texels on a side, or with a ratio of width
   to height larger than 8.
 - A texture on unit 1 with a card that has one TMU. With two TMUs,
