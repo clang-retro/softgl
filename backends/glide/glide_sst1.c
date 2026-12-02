@@ -919,13 +919,16 @@ static void h3_copy(int buffer, int origin, int to_card) {
 
 /* grLfbLock for the Banshee and the Voodoo3: gives a copy of the buffer
  * in system memory (RGB 565 or the depth values). A write lock copies
- * the pixels to the card in grLfbUnlock. */
+ * all the pixels to the card in grLfbUnlock. */
 static int h3_lfb_lock(int type, int buffer, int write_mode, int origin, sgl_gr_lfbinfo *info) {
   if (!sst.shadow) sst.shadow = (uint16_t *)malloc((size_t)sst.width * (size_t)sst.height * 2u);
   if (!sst.shadow) return 0;
   idle();
   sst.lock_origin = origin;
-  if (type == GR_LFB_READ_ONLY) h3_copy(buffer, origin, 0);
+  /* A write lock reads the buffer too: grLfbUnlock writes all the rows
+   * of the copy back to the card. */
+  (void)type;
+  h3_copy(buffer, origin, 0);
   info->ptr = sst.shadow;
   info->stride = (unsigned long)sst.width * 2ul;
   info->write_mode = write_mode;
