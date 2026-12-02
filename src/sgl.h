@@ -105,6 +105,7 @@ typedef uint32_t sgl_depth_t;
 #endif
 #define SGL_MAX_EVAL_ORDER 16
 #define SGL_MAX_LOD_BIAS 11.0f /* GL_MAX_TEXTURE_LOD_BIAS: the levels of a mipmap */
+#define SGL_MAX_ANISOTROPY 16 /* GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT: the samples of the filter */
 #define SGL_MAX_POINT_SIZE 64.0f
 /* The largest depth of a texel of a depth texture (30 bits). */
 #define SGL_TEX_DEPTH_MAX 0x3FFFFFFFu
@@ -210,6 +211,9 @@ typedef struct sgl_level {
   uint8_t *compressed;     /* an S3TC level: the blocks as given, for glGetCompressedTexImage */
   size_t compressed_size;
   GLint border;
+  /* A 1D or 2D level with a border: all its texels with the border
+   * ((width + 2) x (height + 2), or (width + 2) x 1 for 1D), or NULL. */
+  uint32_t *bordered;
 } sgl_level;
 
 /* A texture object. */
@@ -226,6 +230,7 @@ typedef struct sgl_texture {
   GLfloat min_lod, max_lod;
   GLfloat priority;
   GLfloat lod_bias;        /* OpenGL 1.4: GL_TEXTURE_LOD_BIAS of the texture */
+  GLfloat max_anisotropy;  /* GL_TEXTURE_MAX_ANISOTROPY_EXT: 1 is no anisotropic filter */
   GLboolean generate_mipmap; /* OpenGL 1.4: GL_GENERATE_MIPMAP */
   GLenum compare_mode, compare_func, depth_mode; /* OpenGL 1.4: depth textures */
   uint32_t palette[256];   /* GL_EXT_paletted_texture */
@@ -299,7 +304,7 @@ typedef struct sgl_map {
 /* The capabilities of each texture unit, in the order of their bits. */
 enum sgl_unit_cap {
   SGL_U_TEXTURE_1D, SGL_U_TEXTURE_2D, SGL_U_GEN_S, SGL_U_GEN_T, SGL_U_GEN_R, SGL_U_GEN_Q,
-  SGL_U_TEXTURE_3D, SGL_U_TEXTURE_CUBE_MAP, SGL_UNIT_CAP_COUNT
+  SGL_U_TEXTURE_3D, SGL_U_TEXTURE_CUBE_MAP, SGL_U_TEXTURE_RECTANGLE, SGL_UNIT_CAP_COUNT
 };
 
 /* The bits of the enables, by capability. */
@@ -347,7 +352,7 @@ typedef struct sgl_unit_attrib {
   GLenum src_rgb[3], src_alpha[3], op_rgb[3], op_alpha[3];
   GLfloat rgb_scale, alpha_scale;
   GLfloat lod_bias;        /* GL_TEXTURE_LOD_BIAS of GL_TEXTURE_FILTER_CONTROL */
-  GLuint bound_1d, bound_2d, bound_3d, bound_cube; /* the bound names, at glPushAttrib */
+  GLuint bound_1d, bound_2d, bound_3d, bound_cube, bound_rect; /* the bound names, at glPushAttrib */
 } sgl_unit_attrib;
 
 /* The evaluator maps, in the order of the SGL_MAP1_ and SGL_MAP2_ caps. */
@@ -548,8 +553,10 @@ struct sgl_context {
 
   /* Textures. */
   sgl_texture default_1d, default_2d, default_3d, default_cube;
+  sgl_texture default_rect; /* GL_ARB_texture_rectangle */
   sgl_texture *tex_1d[SGL_MAX_TEXTURE_UNITS], *tex_2d[SGL_MAX_TEXTURE_UNITS];
   sgl_texture *tex_3d[SGL_MAX_TEXTURE_UNITS], *tex_cube[SGL_MAX_TEXTURE_UNITS];
+  sgl_texture *tex_rect[SGL_MAX_TEXTURE_UNITS];
 
   /* Evaluators. */
   sgl_map map1[SGL_MAP_TYPES], map2[SGL_MAP_TYPES];

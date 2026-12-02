@@ -31,7 +31,7 @@ The status words are:
 | 1.0 | Evaluators | Done | |
 | 1.0 | Selection and feedback | Done | |
 | 1.0 | Color index mode | Done | `sgl_create_index_context` |
-| 1.0 | Texture borders (`border` = 1) | Partial | softgl removes the border texels. `GL_CLAMP` operates as `GL_CLAMP_TO_EDGE`. |
+| 1.0 | Texture borders (`border` = 1), `GL_CLAMP` | Done | `tests/border.c`. Refer to "Texture borders" in `software-opengl.md` for the limits. |
 | 1.0 | Stereo, auxiliary buffers | Missing | `GL_STEREO` is false and `GL_AUX_BUFFERS` is 0. This is permitted. |
 | 1.1 | Vertex arrays, texture objects, polygon offset | Done | |
 | 1.1 | `glCopyTexImage`, `glTexSubImage`, internal formats, proxies | Done | |
@@ -66,8 +66,8 @@ The status words are:
 | WGL | Windows ports of clang-retro MFC | Done | `port/src/opengl_soft.cpp` of MFC uses softgl. |
 | PGL | OS/2 Presentation Manager | Done | [os2.md](os2.md) |
 | AGL | Classic Mac OS, PowerPC | Done | The mac-sdk links to Apple OpenGL. softgl is not used. |
-| AGL | Classic Mac OS, 68k | Missing | MFC gives WGL on 68k. There is no AGL for 68k programs. |
-| GLX | X11 systems of the unix-sdk | Missing | |
+| AGL | Classic Mac OS, 68k | Done | AGL 2.0 with `CopyBits`. Refer to [mac.md](mac.md). |
+| GLX | X11 systems | Done | GLX 1.3 on Xlib, with `XPutImage`. Refer to [glx.md](glx.md). |
 | Amiga | AmigaOS | Partial | The `sgl_amiga` calls only. There is no StormMesa or MiniGL interface. |
 | Atari | TOS and MiNT | Partial | The `sgl_atari` calls only. |
 | Glide and DOS | 32-bit DOS | Partial | The `sgl_glide` and `sgl_dos` calls only. |
@@ -105,14 +105,15 @@ These extensions are in the extension string.
 | `GL_ARB_vertex_buffer_object`, `GL_ARB_occlusion_query` | Done | |
 | `GL_EXT_clip_volume_hint` | State only | A hint. |
 | `GL_EXT_stencil_two_side`, `GL_ATI_separate_stencil` | Done | `tests/stencil.c`. Also `glStencilFuncSeparate`, `glStencilOpSeparate` and `glStencilMaskSeparate` of OpenGL 2.0. |
+| `GL_EXT_texture_filter_anisotropic` | Done | `tests/aniso.c`. Up to 16 samples. Refer to "Anisotropic filter" in `software-opengl.md`. |
+| `GL_ARB_texture_non_power_of_two` | Done | `tests/npot.c`. All the targets, wrap modes and mipmaps. |
+| `GL_ARB_texture_rectangle`, `GL_EXT_texture_rectangle`, `GL_NV_texture_rectangle` | Done | `tests/rect.c` |
 | `GL_ARB_imaging`, `GL_SGI_color_table`, `GL_SGI_color_matrix`, `GL_EXT_convolution`, `GL_EXT_histogram` | Partial | Refer to the imaging subset above. |
 
 These extensions of the period are not in softgl:
 
 | Extension | Notes |
 | --- | --- |
-| `GL_EXT_texture_filter_anisotropic` | softgl has no anisotropic filter. |
-| `GL_ARB_texture_non_power_of_two`, `GL_NV_texture_rectangle` | The rasterizer needs sizes that are powers of two. |
 | `GL_ARB_point_sprite` | |
 | `GL_ARB_vertex_program`, `GL_ARB_fragment_program` | softgl stops at the fixed-function pipeline. |
 | `GL_3DFX_texture_compression_FXT1` | |

@@ -107,6 +107,20 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
     `glStencilOp` and `glStencilMask` set the front and the back state,
     or only the back state of `GL_EXT_stencil_two_side` when
     `glActiveStencilFaceEXT(GL_BACK)` selects it.
+  - `GL_EXT_texture_filter_anisotropic`
+  - `GL_ARB_texture_non_power_of_two`: the width, the height and the
+    depth of a texture image can be any size from 1 to the maximum.
+    All the wrap modes and the mipmaps operate with these sizes.
+    `GL_REPEAT` and `GL_MIRRORED_REPEAT` are slower with these sizes.
+    The hardware back ends do not use these textures.
+  - `GL_ARB_texture_rectangle`, `GL_EXT_texture_rectangle` and
+    `GL_NV_texture_rectangle`: the target `GL_TEXTURE_RECTANGLE_ARB`.
+    The texture coordinates are in texels. A rectangle texture has one
+    level and no border. The wrap modes are `GL_CLAMP`,
+    `GL_CLAMP_TO_EDGE` and `GL_CLAMP_TO_BORDER`. A unit uses its cube
+    map, then its 3D texture, then its rectangle texture, then its 2D
+    texture, then its 1D texture. The hardware back ends do not use
+    these textures.
   - `GL_SGIS_texture_border_clamp`, `GL_IBM_texture_mirrored_repeat`,
     `GL_NV_texgen_reflection` and `GL_EXT_clip_volume_hint`
 - `wglGetProcAddress` also gives the functions of these extensions by
@@ -211,6 +225,42 @@ histogram and the minmax. Refer to `src/imaging.c`.
 - The state is made at the first use: a program that does not use the
   imaging subset does not use its memory (approximately 20 KB).
 
+### Texture borders
+
+A 1D or 2D texture image can have a border of one texel (`border` = 1).
+softgl keeps the border texels of an RGBA image. Refer to
+`src/texture.c` and `src/raster.c`.
+
+- With `GL_CLAMP` and the linear filter, the edge pixels mix the edge
+  texels with the border texels. The coordinate is clamped to [0, 1].
+- With `GL_CLAMP` and the nearest filter, softgl uses the edge texel.
+- A level with no border texels uses the border color
+  (`GL_TEXTURE_BORDER_COLOR`) for `GL_CLAMP`.
+- `glTexSubImage1D` and `glTexSubImage2D` can change the border
+  texels: the offsets start at -1.
+- These levels use the border color for `GL_CLAMP`: a 3D texture, a
+  color index texture and a depth texture. A cube map uses
+  `GL_CLAMP_TO_EDGE`.
+- The Glide and Warp3D back ends do not use the border texels. They
+  use the edge texels.
+
+### Anisotropic filter
+
+`GL_EXT_texture_filter_anisotropic` adds the texture parameter
+`GL_TEXTURE_MAX_ANISOTROPY_EXT`. The default value is 1: then softgl
+does not use the anisotropic filter. The maximum value
+(`GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT`) is 16. Refer to `src/raster.c`.
+
+- softgl calculates the footprint of a pixel in the texture one time
+  for each triangle.
+- When the footprint is long, the level of the mipmap is for the short
+  axis. The filter takes n samples along the long axis and gives the
+  mean. n is the ratio of the two axes, and it is not more than the
+  value of the texture.
+- The filter applies to 1D and 2D textures in triangles. It does not
+  apply to 3D textures, cube maps, depth textures, points and lines.
+- The hardware back ends do not use the filter.
+
 ### Shared palette and SGIS multitexture
 
 With `GL_SHARED_TEXTURE_PALETTE_EXT` on, all the paletted textures use
@@ -243,8 +293,8 @@ that uses one unit is not slower with 2 units in the build.
 
 ### 3D textures
 
-A 3D texture is a stack of 2D images. The size of each side must be a
-power of two, and not more than `SGL_MAX_3D_TEXTURE_SIZE` (default 64).
+A 3D texture is a stack of 2D images. The size of each side must not
+be more than `SGL_MAX_3D_TEXTURE_SIZE` (default 64).
 A 64 x 64 x 64 texture uses 1 MB. Set a smaller value for a small
 machine:
 
@@ -550,7 +600,6 @@ In clang-retro MFC:
 
 - Dithering has no effect. The buffer has 8 bits for each component.
 - Smooth points, lines and polygons are drawn without antialiasing.
-- The width and the height of a texture must be powers of two.
 - There is no multisample buffer. Thus multisample antialiasing has
   no effect.
 - There is no compressed format for 1D and 3D textures.

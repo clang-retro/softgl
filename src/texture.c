@@ -22,10 +22,16 @@ static void init_texture(sgl_texture *t, GLuint name, GLenum target) {
   t->min_filter = GL_NEAREST_MIPMAP_LINEAR;
   t->mag_filter = GL_LINEAR;
   t->wrap_s = t->wrap_t = t->wrap_r = GL_REPEAT;
+  if (target == GL_TEXTURE_RECTANGLE_ARB) {
+    /* A rectangle texture has no mipmap and does not repeat. */
+    t->min_filter = GL_LINEAR;
+    t->wrap_s = t->wrap_t = t->wrap_r = GL_CLAMP_TO_EDGE;
+  }
   t->max_level = 1000;
   t->min_lod = -1000.0f;
   t->max_lod = 1000.0f;
   t->priority = 1.0f;
+  t->max_anisotropy = 1.0f;
   t->compare_mode = GL_NONE;
   t->compare_func = GL_LEQUAL;
   t->depth_mode = GL_LUMINANCE;
@@ -40,9 +46,11 @@ static void free_levels(sgl_texture *t) {
     free(t->level[i].texels);
     free(t->level[i].indices);
     free(t->level[i].compressed);
+    free(t->level[i].bordered);
     t->level[i].texels = NULL;
     t->level[i].indices = NULL;
     t->level[i].compressed = NULL;
+    t->level[i].bordered = NULL;
   }
   if (t->faces) {
     int f;
@@ -51,6 +59,7 @@ static void free_levels(sgl_texture *t) {
         free(t->faces[f][i].texels);
         free(t->faces[f][i].indices);
         free(t->faces[f][i].compressed);
+        free(t->faces[f][i].bordered);
       }
     free(t->faces);
     t->faces = NULL;
@@ -65,6 +74,7 @@ static void bind_defaults(sgl_context *c) {
     c->tex_2d[u] = &c->default_2d;
     c->tex_3d[u] = &c->default_3d;
     c->tex_cube[u] = &c->default_cube;
+    c->tex_rect[u] = &c->default_rect;
   }
 }
 
@@ -75,6 +85,7 @@ void sgl_texture_init(sgl_context *c) {
   init_texture(&c->default_2d, 0, GL_TEXTURE_2D);
   init_texture(&c->default_3d, 0, GL_TEXTURE_3D);
   init_texture(&c->default_cube, 0, GL_TEXTURE_CUBE_MAP);
+  init_texture(&c->default_rect, 0, GL_TEXTURE_RECTANGLE_ARB);
   bind_defaults(c);
 }
 
@@ -85,6 +96,7 @@ void sgl_texture_release(sgl_context *c) {
   free_levels(&c->default_2d);
   free_levels(&c->default_3d);
   free_levels(&c->default_cube);
+  free_levels(&c->default_rect);
   bind_defaults(c);
 }
 
@@ -111,11 +123,12 @@ static sgl_texture *find_texture(sgl_shared *s, GLuint name) {
 }
 
 /* Gives the texture of texture unit u for the primitives: the cube map
- * when it is on, else the 3D texture, else the 2D texture, else the 1D
- * texture, or NULL. */
+ * when it is on, else the 3D texture, else the rectangle texture, else
+ * the 2D texture, else the 1D texture, or NULL. */
 sgl_texture *sgl_unit_texture(sgl_context *c, int u) {
   if (c->a.enabled[SGL_UCAP(u, SGL_U_TEXTURE_CUBE_MAP)]) return c->tex_cube[u];
   if (c->a.enabled[SGL_UCAP(u, SGL_U_TEXTURE_3D)]) return c->tex_3d[u];
+  if (c->a.enabled[SGL_UCAP(u, SGL_U_TEXTURE_RECTANGLE)]) return c->tex_rect[u];
   if (c->a.enabled[SGL_UCAP(u, SGL_U_TEXTURE_2D)]) return c->tex_2d[u];
   if (c->a.enabled[SGL_UCAP(u, SGL_U_TEXTURE_1D)]) return c->tex_1d[u];
   return NULL;
@@ -169,7 +182,8 @@ unsigned sgl_texture_units(const sgl_context *c) {
   if (c->index_mode) return 0;
   for (u = 0; u < SGL_MAX_TEXTURE_UNITS; u++)
     if (c->a.enabled[SGL_UCAP(u, SGL_U_TEXTURE_1D)] || c->a.enabled[SGL_UCAP(u, SGL_U_TEXTURE_2D)] ||
-        c->a.enabled[SGL_UCAP(u, SGL_U_TEXTURE_3D)] || c->a.enabled[SGL_UCAP(u, SGL_U_TEXTURE_CUBE_MAP)])
+        c->a.enabled[SGL_UCAP(u, SGL_U_TEXTURE_3D)] || c->a.enabled[SGL_UCAP(u, SGL_U_TEXTURE_CUBE_MAP)] ||
+        c->a.enabled[SGL_UCAP(u, SGL_U_TEXTURE_RECTANGLE)])
       m |= 1u << u;
   return m;
 }
@@ -181,6 +195,7 @@ static sgl_texture *bound(sgl_context *c, GLenum target) {
   if (target == GL_TEXTURE_2D) return c->tex_2d[u];
   if (target == GL_TEXTURE_1D) return c->tex_1d[u];
   if (target == GL_TEXTURE_3D) return c->tex_3d[u];
+  if (target == GL_TEXTURE_RECTANGLE_ARB) return c->tex_rect[u];
   if (target == GL_TEXTURE_CUBE_MAP || is_face(target))
     return c->tex_cube[u];
   return NULL;
@@ -410,6 +425,8 @@ static void generate_mipmaps(sgl_texture *t, int face) {
     free(dst->texels);
     free(dst->indices);
     free(dst->compressed);
+    free(dst->bordered);
+    dst->bordered = NULL;
     dst->texels = out;
     dst->indices = NULL;
     dst->compressed = NULL;
@@ -446,12 +463,16 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
   sgl_level *lv;
   GLenum base = base_format(internal);
   int three = is_3d(target), db = three ? border : 0;
-  int wl = log2_exact(w - 2 * border), hl = log2_exact(h - 2 * border), dl = log2_exact(d - 2 * db);
+  /* A 1D image has no border rows: tb is the border above and below. */
+  int tb = target == GL_TEXTURE_1D || target == GL_PROXY_TEXTURE_1D ? 0 : border;
+  int wl = log2_exact(w - 2 * border), hl = log2_exact(h - 2 * tb), dl = log2_exact(d - 2 * db);
   int max = three ? SGL_MAX_3D_TEXTURE_SIZE : SGL_MAX_TEXTURE_SIZE;
   int W = w, H = h, D = d, x, y, z;
   size_t n;
-  if (level < 0 || level >= SGL_MAX_TEXTURE_LEVELS || border < 0 || border > 1 || wl < 0 ||
-      hl < 0 || dl < 0 || w > max + 2 || h > max + 2 || d > max + 2) {
+  /* GL_ARB_texture_non_power_of_two: a size is not always a power of
+   * two (then its log is -1). */
+  if (level < 0 || level >= SGL_MAX_TEXTURE_LEVELS || border < 0 || border > 1 || w - 2 * border < 1 ||
+      h - 2 * tb < 1 || d - 2 * db < 1 || w > max + 2 || h > max + 2 || d > max + 2) {
     sgl_error(GL_INVALID_VALUE);
     return 0;
   }
@@ -460,8 +481,14 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
     sgl_error(GL_INVALID_VALUE);
     return 0;
   }
+  if ((target == GL_TEXTURE_RECTANGLE_ARB || target == GL_PROXY_TEXTURE_RECTANGLE_ARB) &&
+      (level != 0 || border != 0)) {
+    /* A rectangle texture has one level and no border. */
+    sgl_error(GL_INVALID_VALUE);
+    return 0;
+  }
   if (target == GL_PROXY_TEXTURE_2D || target == GL_PROXY_TEXTURE_1D || target == GL_PROXY_TEXTURE_3D ||
-      target == GL_PROXY_TEXTURE_CUBE_MAP)
+      target == GL_PROXY_TEXTURE_CUBE_MAP || target == GL_PROXY_TEXTURE_RECTANGLE_ARB)
     return 1;
   t = bound(c, target);
   if (!t || face_of(target) < 0) {
@@ -492,15 +519,17 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
   }
   /* The border texels are dropped: the texture is the inside. */
   w -= 2 * border;
-  h -= 2 * border;
+  h -= 2 * tb;
   d -= 2 * db;
   lv = &sgl_face_levels(t, face_of(target))[level];
   n = (size_t)w * h * d;
   free(lv->texels);
   free(lv->indices);
   free(lv->compressed);
+  free(lv->bordered);
   lv->indices = NULL;
   lv->compressed = NULL;
+  lv->bordered = NULL;
   lv->compressed_size = 0;
   lv->texels = (uint32_t *)malloc(n * 4);
   if (!lv->texels) {
@@ -533,7 +562,7 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
       for (z = 0; z < d; z++)
         for (y = 0; y < h; y++)
           memcpy(lv->indices + ((size_t)z * h + y) * w,
-                 all + (((size_t)(z + db) * H + y + border) * W + border), (size_t)w);
+                 all + (((size_t)(z + db) * H + y + tb) * W + border), (size_t)w);
       free(all);
     } else {
       memset(lv->indices, 0, n);
@@ -553,7 +582,7 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
         return 0;
       }
       for (y = 0; y < h; y++)
-        memcpy(lv->texels + (size_t)y * w, dz + ((size_t)(y + border) * W + border), (size_t)w * 4);
+        memcpy(lv->texels + (size_t)y * w, dz + ((size_t)(y + tb) * W + border), (size_t)w * 4);
       free(dz);
     } else {
       memset(lv->texels, 0, n * 4);
@@ -573,10 +602,17 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
       }
       for (z = 0; z < d; z++)
         for (y = 0; y < h; y++) {
-          const uint8_t *src = rgba + (((size_t)(z + db) * H + y + border) * W + border) * 4;
+          const uint8_t *src = rgba + (((size_t)(z + db) * H + y + tb) * W + border) * 4;
           uint32_t *dst = lv->texels + ((size_t)z * h + y) * w;
           for (x = 0; x < w; x++, src += 4) dst[x] = texel(base, src);
         }
+      if (border && !three) {
+        /* Keep the border texels for GL_CLAMP. */
+        size_t i, all = (size_t)W * H;
+        lv->bordered = (uint32_t *)malloc(all * 4);
+        if (lv->bordered)
+          for (i = 0; i < all; i++) lv->bordered[i] = texel(base, rgba + i * 4);
+      }
       free(rgba);
     } else {
       memset(lv->texels, 0, n * 4);
@@ -592,7 +628,7 @@ void APIENTRY sgl_TexImage2D(GLenum target, GLint level, GLint internal, GLsizei
                              GLint border, GLenum format, GLenum type, const void *pixels) {
   sgl_context *c = sgl_ctx;
   if (target != GL_TEXTURE_2D && target != GL_PROXY_TEXTURE_2D && target != GL_PROXY_TEXTURE_CUBE_MAP &&
-      !is_face(target)) {
+      target != GL_TEXTURE_RECTANGLE_ARB && target != GL_PROXY_TEXTURE_RECTANGLE_ARB && !is_face(target)) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
@@ -608,7 +644,7 @@ void APIENTRY sgl_TexImage1D(GLenum target, GLint level, GLint internal, GLsizei
     sgl_error(GL_INVALID_ENUM);
     return;
   }
-  set_image(c, target, level, internal, w, 1 + 2 * border, 1, border, format, type, pixels,
+  set_image(c, target, level, internal, w, 1, 1, border, format, type, pixels,
             &c->c.unpack);
 }
 
@@ -620,7 +656,7 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
   sgl_texture *t = bound(c, target);
   sgl_level *lv;
   if (t) sgl_texture_touch(t);
-  int i, j, k, three = is_3d(target);
+  int i, j, k, bx, by, three = is_3d(target);
   if (!t) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -634,8 +670,11 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
     return;
   }
   lv = &sgl_face_levels(t, face_of(target))[level];
-  if (!lv->texels || x < 0 || y < 0 || z < 0 || x + w > lv->width || y + h > lv->height ||
-      z + d > lv->depth) {
+  /* A level that keeps its border texels takes offsets from -border. */
+  bx = lv->bordered ? lv->border : 0;
+  by = lv->bordered && target != GL_TEXTURE_1D ? lv->border : 0;
+  if (!lv->texels || x < -bx || y < -by || z < 0 || x + w > lv->width + bx ||
+      y + h > lv->height + by || z + d > lv->depth) {
     sgl_error(GL_INVALID_VALUE);
     return;
   }
@@ -683,9 +722,14 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
     }
     for (k = 0; k < d; k++)
       for (j = 0; j < h; j++)
-        for (i = 0; i < w; i++)
-          lv->texels[((size_t)(z + k) * lv->height + y + j) * lv->width + x + i] =
-              texel(lv->base, rgba + (((size_t)k * h + j) * w + i) * 4);
+        for (i = 0; i < w; i++) {
+          int tx = x + i, ty = y + j;
+          uint32_t v = texel(lv->base, rgba + (((size_t)k * h + j) * w + i) * 4);
+          if (lv->bordered)
+            lv->bordered[(size_t)(ty + by) * (lv->width + 2 * bx) + tx + bx] = v;
+          if (tx >= 0 && ty >= 0 && tx < lv->width && ty < lv->height)
+            lv->texels[((size_t)(z + k) * lv->height + ty) * lv->width + tx] = v;
+        }
     free(rgba);
   }
   changed_level(t, face_of(target), level);
@@ -694,7 +738,7 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
 /* glTexSubImage2D: changes a rectangle of a level of the 2D texture. */
 void APIENTRY sgl_TexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei w, GLsizei h,
                                 GLenum format, GLenum type, const void *pixels) {
-  if (target != GL_TEXTURE_2D && !is_face(target)) {
+  if (target != GL_TEXTURE_2D && target != GL_TEXTURE_RECTANGLE_ARB && !is_face(target)) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
@@ -969,6 +1013,10 @@ void APIENTRY sgl_TexParameterfv(GLenum target, GLenum pname, const GLfloat *par
         sgl_error(GL_INVALID_ENUM);
         return;
       }
+      if (t->target == GL_TEXTURE_RECTANGLE_ARB && v != GL_NEAREST && v != GL_LINEAR) {
+        sgl_error(GL_INVALID_ENUM);
+        return;
+      }
       t->min_filter = v;
       break;
     case GL_TEXTURE_MAG_FILTER:
@@ -981,10 +1029,12 @@ void APIENTRY sgl_TexParameterfv(GLenum target, GLenum pname, const GLfloat *par
     case GL_TEXTURE_WRAP_S:
     case GL_TEXTURE_WRAP_T:
     case GL_TEXTURE_WRAP_R:
-      /* GL_CLAMP is done as GL_CLAMP_TO_EDGE: the border texels are not
-       * kept. */
       if (v != GL_REPEAT && v != GL_CLAMP && v != GL_CLAMP_TO_EDGE && v != GL_CLAMP_TO_BORDER &&
           v != GL_MIRRORED_REPEAT) {
+        sgl_error(GL_INVALID_ENUM);
+        return;
+      }
+      if (t->target == GL_TEXTURE_RECTANGLE_ARB && (v == GL_REPEAT || v == GL_MIRRORED_REPEAT)) {
         sgl_error(GL_INVALID_ENUM);
         return;
       }
@@ -1012,6 +1062,13 @@ void APIENTRY sgl_TexParameterfv(GLenum target, GLenum pname, const GLfloat *par
     case GL_TEXTURE_BORDER_COLOR: memcpy(t->border_color, params, sizeof t->border_color); break;
     case GL_TEXTURE_PRIORITY: t->priority = sgl_clamp01(params[0]); break;
     case GL_TEXTURE_LOD_BIAS: t->lod_bias = params[0]; break;
+    case GL_TEXTURE_MAX_ANISOTROPY_EXT:
+      if (!(params[0] >= 1.0f)) {
+        sgl_error(GL_INVALID_VALUE);
+        return;
+      }
+      t->max_anisotropy = params[0] > (GLfloat)SGL_MAX_ANISOTROPY ? (GLfloat)SGL_MAX_ANISOTROPY : params[0];
+      break;
     case GL_GENERATE_MIPMAP:
       t->generate_mipmap = params[0] != 0.0f ? GL_TRUE : GL_FALSE;
       break;
@@ -1063,6 +1120,7 @@ void APIENTRY sgl_GetTexParameterfv(GLenum target, GLenum pname, GLfloat *params
     case GL_TEXTURE_PRIORITY: params[0] = t->priority; break;
     case GL_TEXTURE_RESIDENT: params[0] = 1.0f; break;
     case GL_TEXTURE_LOD_BIAS: params[0] = t->lod_bias; break;
+    case GL_TEXTURE_MAX_ANISOTROPY_EXT: params[0] = t->max_anisotropy; break;
     case GL_GENERATE_MIPMAP: params[0] = t->generate_mipmap ? 1.0f : 0.0f; break;
     case GL_TEXTURE_COMPARE_MODE: params[0] = (GLfloat)t->compare_mode; break;
     case GL_TEXTURE_COMPARE_FUNC: params[0] = (GLfloat)t->compare_func; break;
@@ -1093,7 +1151,7 @@ void APIENTRY sgl_GetTexLevelParameteriv(GLenum target, GLint level, GLenum pnam
   sgl_context *c = sgl_ctx;
   const sgl_level *lv;
   sgl_texture *t;
-  if (target == GL_PROXY_TEXTURE_2D || target == GL_PROXY_TEXTURE_1D) {
+  if (target == GL_PROXY_TEXTURE_2D || target == GL_PROXY_TEXTURE_1D || target == GL_PROXY_TEXTURE_RECTANGLE_ARB) {
     /* Every proxy image of a valid size fits. */
     params[0] = pname == GL_TEXTURE_WIDTH || pname == GL_TEXTURE_HEIGHT ? SGL_MAX_TEXTURE_SIZE
                 : pname == GL_TEXTURE_DEPTH ? 1 : 0;
@@ -1121,7 +1179,9 @@ void APIENTRY sgl_GetTexLevelParameteriv(GLenum target, GLint level, GLenum pnam
   lv = &sgl_face_levels(t, face_of(target))[level];
   switch (pname) {
     case GL_TEXTURE_WIDTH: params[0] = lv->texels ? lv->width + 2 * lv->border : 0; break;
-    case GL_TEXTURE_HEIGHT: params[0] = lv->texels ? lv->height + 2 * lv->border : 0; break;
+    case GL_TEXTURE_HEIGHT:
+      params[0] = !lv->texels ? 0 : lv->height + (t->target == GL_TEXTURE_1D ? 0 : 2 * lv->border);
+      break;
     case GL_TEXTURE_DEPTH:
       params[0] = !lv->texels ? 0 : lv->depth + (t->target == GL_TEXTURE_3D ? 2 * lv->border : 0);
       break;
@@ -1361,13 +1421,14 @@ void APIENTRY sgl_BindTexture(GLenum target, GLuint name) {
   sgl_shared *s = c->shared;
   sgl_texture *t;
   if (target != GL_TEXTURE_1D && target != GL_TEXTURE_2D && target != GL_TEXTURE_3D &&
-      target != GL_TEXTURE_CUBE_MAP) {
+      target != GL_TEXTURE_CUBE_MAP && target != GL_TEXTURE_RECTANGLE_ARB) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
   if (name == 0) {
     t = target == GL_TEXTURE_2D ? &c->default_2d
         : target == GL_TEXTURE_3D ? &c->default_3d
+        : target == GL_TEXTURE_RECTANGLE_ARB ? &c->default_rect
         : target == GL_TEXTURE_CUBE_MAP ? &c->default_cube : &c->default_1d;
   } else {
     t = find_texture(s, name);
@@ -1391,6 +1452,8 @@ void APIENTRY sgl_BindTexture(GLenum target, GLuint name) {
     c->tex_3d[c->a.active_texture] = t;
   else if (target == GL_TEXTURE_CUBE_MAP)
     c->tex_cube[c->a.active_texture] = t;
+  else if (target == GL_TEXTURE_RECTANGLE_ARB)
+    c->tex_rect[c->a.active_texture] = t;
   else
     c->tex_1d[c->a.active_texture] = t;
 }
@@ -1414,6 +1477,7 @@ void APIENTRY sgl_DeleteTextures(GLsizei n, const GLuint *textures) {
       if (c->tex_1d[u] == t) c->tex_1d[u] = &c->default_1d;
       if (c->tex_3d[u] == t) c->tex_3d[u] = &c->default_3d;
       if (c->tex_cube[u] == t) c->tex_cube[u] = &c->default_cube;
+      if (c->tex_rect[u] == t) c->tex_rect[u] = &c->default_rect;
     }
     if (t->id && c->be && c->be->texture_deleted) c->be->texture_deleted(c->be_user, t->id);
     free_levels(t);

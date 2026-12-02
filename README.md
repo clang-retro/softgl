@@ -11,7 +11,8 @@ their own OpenGL. A driver can give it a back end that uses graphics
 hardware. This repository has back ends for the Amiga, for 3dfx Glide
 and other 3D cards on 32-bit DOS, and for the Atari ST and Falcon. It
 also gives the `pgl` calls of OS/2, for OpenGL in Presentation Manager
-windows.
+windows, the GLX calls, for OpenGL in X11 windows, and the AGL calls,
+for OpenGL on 68k Macs.
 
 ## Quick start
 
