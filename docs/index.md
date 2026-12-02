@@ -6,6 +6,7 @@
   that uses graphics hardware.
 - [3dfx Glide and the DOS drivers](glide.md): the back ends for 32-bit
   DOS (Voodoo to Voodoo3, PowerVR, S3 ViRGE, Matrox, ATI Rage and
-  Rage 128, SiS 530, Permedia 2, S3 Savage4 and NVIDIA TNT).
+  Rage 128, SiS 530, Permedia 2, S3 Savage4, NVIDIA RIVA 128, TNT and
+  GeForce).
 - [Amiga](amiga.md)
 - [Atari ST and Falcon](atari.md)

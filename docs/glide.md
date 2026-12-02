@@ -8,8 +8,10 @@ the Voodoo Graphics, the Voodoo2, the Banshee and the Voodoo3, and
 other built-in drivers give them on a PowerVR PCX2 card,
 on an S3 ViRGE card, on a Matrox card, on an ATI Rage card, on an ATI
 Rage 128 card, on the graphics of a SiS 530 or SiS 620 chipset and on
-a 3Dlabs Permedia 2 card (not tested) and on an S3 Savage4 card (not
-tested). The
+a 3Dlabs Permedia 2 card, on an S3 Savage4 card, on an NVIDIA RIVA
+128, TNT or TNT2 card and on an NVIDIA GeForce 256 or GeForce2 card.
+The drivers for the Permedia 2, the Savage4 and the NVIDIA cards are
+not tested. The
 code is in
 `backends/glide/`.
 
@@ -656,8 +658,9 @@ TNT2 family (NV5: the TNT2, the TNT2 Ultra, the TNT2 M64, the Vanta
 and the Aladdin TNT2). The register facts come from the open source
 NVIDIA drivers: the XFree86 4.3 `riva` driver, the Mesa `nouveau`
 classic driver and the Linux `nouveau` driver. 86Box does not emulate
-the cards. **The driver is not tested.** The RIVA 128 (NV3) has another
-3D engine, and the driver does not find it.
+the cards. **The driver is not tested.** The RIVA 128 (NV3) and the
+GeForce (NV1x) have other 3D engines. They have their own drivers (see
+below).
 
 The driver does these steps:
 
@@ -695,11 +698,130 @@ in software:
 - One texture unit.
 - The texture formats are RGB 565 and ARGB 4444.
 
+## The GeForce driver for DOS
+
+`backends/glide/glide_nv10.c` has the same Glide 2 functions for the
+Celsius 3D engine of the NVIDIA GeForce 256 (NV10, PCI ID 10DEh:0100h
+to 0103h), the GeForce2 MX (NV11, 0110h to 0113h) and the GeForce2 GTS
+family (NV15, 0150h to 0153h). The register facts come from the open
+source NVIDIA drivers: the XFree86 4.3 `riva` driver (the fixed state
+of the NV10), the Mesa `nouveau` classic driver (`nv10_*.c`, the
+Celsius methods and the register combiners) and envytools. 86Box does
+not emulate the cards. **The driver is not tested.** The GeForce2 Go
+and later cards (NV17 and up) need other methods, and the driver does
+not find them.
+
+The driver does these steps:
+
+1. `grGlideInit` finds the card, enables its memory space and maps the
+   registers (region 0, 16 MB). The Celsius class is 56h on the NV10
+   and 96h on the NV11 and the NV15.
+2. `grSstWinOpen` sets a VBE mode of 16-bit color (5:6:5) with the
+   linear frame buffer. Video memory holds two color buffers, a 16-bit
+   Z buffer, the textures of TMU 0 and the textures of TMU 1. The top
+   1 MB is for the instance memory. The driver loads the fixed state of
+   the XFree86 driver for the NV10, then adds the Celsius object and a
+   DMA object of video memory. It binds the Celsius object to
+   subchannel 7 and sets it as the Mesa driver does.
+3. The matrices of the Celsius object are the identity. The vertices
+   are in screen coordinates: the driver sends (x w, y w, z w, w), and
+   the card divides by w.
+4. For each triangle, the driver writes the changed state methods,
+   then the three vertices between two VERTEX_BEGIN_END methods. A
+   vertex has the color, the texture coordinates of the two units, the
+   fog coordinate and the position. Lines and points are two
+   triangles.
+5. `grBufferClear` draws a quad over the clip window with the Z compare
+   "always". The color mask of the card keeps the color when the color
+   writes are off.
+6. `grBufferSwap` shows the back buffer with the VBE display start
+   (page flip), and points the Celsius object to the other buffer.
+
+The register combiners do the Glide combines. Combiner 0 makes the
+texture of TMU 0, of TMU 1 or the product of the two textures. Combiner
+1 does `GL_MODULATE`, `GL_DECAL` or `GL_REPLACE` with the vertex color.
+The final combiner adds the fog. The textures are swizzled, and the
+mipmap levels follow each other in video memory.
+
+The card does Gouraud shading, two texture units, mipmaps (the nearest
+level), the bilinear filter, the clamp of the texture, the Z buffer,
+the fog, the dither, the color mask, the blend, the alpha test and the
+scissor box. The driver sets no limits, but:
+
+- The mipmap filter is "nearest level": there is no blend between
+  levels.
+- The texture formats are RGB 565 and ARGB 4444.
+
+These parts are not certain, and need a test on a real card:
+
+- The fixed state of the XFree86 driver with the Celsius object, in
+  the PIO mode of the FIFO.
+- The meaning of the coefficients of the linear fog.
+- The NOP methods before a change of the render target (the Mesa
+  driver uses them on the NV11).
+
+## The RIVA 128 driver for DOS
+
+`backends/glide/glide_nv3.c` has the same Glide 2 functions for the
+3D engine of the NVIDIA RIVA 128 and RIVA 128ZX (NV3, PCI ID
+12D2h:0018h and 0019h). The register facts come from the XFree86 4.3
+`riva` driver, the Linux `rivafb` driver and envytools (the NV3 3D
+objects and the PGRAPH model of `hwtest`). 86Box does not emulate the
+cards. **The driver is not tested.**
+
+The driver does these steps:
+
+1. `grGlideInit` finds the card, enables its memory space and maps the
+   registers (region 0, 16 MB) and the instance memory (12 MB into
+   region 1).
+2. `grSstWinOpen` sets a VBE mode of 15-bit color (5:5:5), the only
+   16-bit format of the 3D engine. Video memory holds two color
+   buffers, a 16-bit Z buffer, a white texel and then the textures. The
+   surfaces must be in the first 4 MB. The driver loads the fixed state
+   of the XFree86 driver for the NV3: the PFIFO, the PGRAPH, the
+   objects and the DMA object of video memory. It binds the objects to
+   the subchannels, and sets the surface objects and the clip object.
+3. For each triangle, the driver writes the changed state methods of
+   the D3D object, then three TLVERTEX entries. A TLVERTEX has the fog
+   factor and the vertex indices, the color, X, Y, Z, 1/W, U and V. The
+   indices of the third vertex draw the triangle. Lines and points are
+   two triangles.
+4. `grBufferClear` draws a quad over the clip window with the Z compare
+   "always".
+5. `grBufferSwap` shows the back buffer with the VBE display start
+   (page flip), and gives the other buffer to the color surface object.
+
+A lock of a color buffer changes the pixels from RGB 555 to RGB 565,
+and back in `grLfbUnlock`. An untextured triangle uses the white texel.
+
+The card does Gouraud shading, the texture (`GL_MODULATE` and
+`GL_REPLACE`), the bilinear filter, the clamp of the texture, the Z
+buffer, the fog, the color mask, the blend (source alpha, 1 - source
+alpha), the alpha test and the clip window. The driver sets these
+limits, and softgl does these steps in software:
+
+- Only square textures (`SGL_GLIDE_LIMIT_SQUARE`).
+- Only the blend (source alpha, 1 - source alpha)
+  (`SGL_GLIDE_LIMIT_BLEND`).
+- One alpha source (`SGL_GLIDE_LIMIT_ONE_ALPHA`).
+- No `GL_DECAL` of an RGBA texture (`SGL_GLIDE_LIMIT_DECAL`).
+- **No mipmaps.** The card uses the largest level of a texture.
+- One texture unit.
+
+These parts are not certain, and need a test on a real card:
+
+- The texel order of the textures. No document gives it. The driver
+  writes the swizzled order of the later NVIDIA cards.
+- The source color mode that makes the alpha 1 when there is no
+  blend.
+- The range of Z (the driver sends Z from 0 to 1).
+
 ## How to select a driver for DOS
 
 A DOS program calls `sgl_glide_dos(&api, name)`. The name is
 `"voodoo"`, `"powervr"`, `"virge"`, `"matrox"`, `"ati"`, `"rage128"`,
-`"sis"`, `"permedia2"`, `"savage"`, `"tnt"` or `NULL`. With `NULL`, the function
+`"sis"`, `"permedia2"`, `"savage"`, `"tnt"`, `"geforce"`, `"riva128"` or
+`NULL`. With `NULL`, the function
 selects the first card that it finds. `glidecube.exe` and
 `glidetest.exe` take the name as an argument:
 
@@ -713,6 +835,14 @@ glidecube 0 matrox
   Glide table and examines the calls: the vertices, the copies of the
   buffers, the textures, the two units, the fog table and the other
   state. The output is `PASS softgl glide`.
+- `tests/nv10.c` and `tests/nv3.c` run in `make check`. No emulator has
+  the GeForce or the RIVA 128. Thus these tests compile the drivers on
+  the host with a fake card (`tests/fake/nv.h`). The fake gives the
+  DOS functions (PCI, DPMI and VBE) and records each write of the
+  driver. The tests examine the objects, the methods of a triangle, the
+  combiners, the texture state, the texel order, the clip, the swap and
+  the LFB copies. The output is `nv10: ok` and `nv3: ok`. The tests
+  do not show that the card draws correctly.
 - `tools/test-glide-wine.sh OUT` builds `glidecube.exe` and a fake
   `glide2x.dll` (`tests/wine/fake_glide2x.c`) for Windows 95, and runs
   the example in Wine for 30 frames. It examines the number of opened
@@ -723,7 +853,8 @@ glidecube 0 matrox
   texture, a blend and the alpha test through the back end, and reads the pixels of
   the card back through the linear frame buffer. The output is
   `PASS softgl glide on the voodoo card` (or `powervr`, `virge`,
-  `matrox`, `ati`, `rage128`, `sis`, `permedia2`, `savage` or `tnt`).
+  `matrox`, `ati`, `rage128`, `sis`, `permedia2`, `savage`, `tnt`,
+  `geforce` or `riva128`).
   `tools/test-glide-dosbox.sh build-dos32/tests/dos/glidetest.exe` runs
   it in DOSBox-X, which emulates a Voodoo Graphics card
   (`[voodoo] voodoo_card=software`). CI runs it.
