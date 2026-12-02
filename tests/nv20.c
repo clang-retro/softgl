@@ -1,6 +1,6 @@
-/* nv20.c - the tests of the GeForce3 Glide driver for DOS (backends/
- * glide/glide_nv20.c) on a fake card (tests/fake/nv.h). No emulator has
- * a GeForce3, thus these tests examine the writes of the driver: the
+/* nv20.c - the tests of the GeForce3 and GeForce4 Ti Glide driver for
+ * DOS (backends/glide/glide_nv20.c) on a fake card (tests/fake/nv.h). No
+ * emulator has these cards, thus these tests examine the writes of the driver: the
  * objects and the PGRAPH context in instance memory, the methods of a
  * triangle, the textures and the LFB.
  *
@@ -113,6 +113,34 @@ static void test_open(void) {
   api.GlideShutdown();
   check("text mode", fake.mode == 3);
   check("unmapped", fake.maps == 0);
+}
+
+/* Tests the differences of the GeForce4 Ti (NV25): the class, the
+ * context, the PGRAPH values of the chip and the hierarchical Z
+ * buffer. */
+static void test_nv25(void) {
+  sgl_glide_api api;
+  uint32_t value = 0, frame = (640u * 2u * 480u + 0xFFFu) & ~0xFFFu, hierz = (640u * 480u + 0xFFFu) & ~0xFFFu;
+  check("open nv25", open_card(&api, 0x0253));
+  check("kelvin nv25", ramin_at(RAMIN_KELVIN) == 0x597);
+  check("context valid nv25", ramin_at(RAMIN_GRCTX + 0x28) == 1 && ramin_at(RAMIN_GRCTX) == 0);
+  check("context value nv25", ramin_at(RAMIN_GRCTX + 0x5E0) == 0x4B7FFFFFu);
+  check("context repeat nv25", ramin_at(RAMIN_GRCTX + 0x2374) == 0x10700FF9u);
+  check("pgraph nv25", fake_reg(U_PGRAPH + 0x890) == 0x00A8CFFFu && fake_reg(U_PGRAPH + 0x880) == 0);
+  check_method("hierz pitch", 0, M_HIERZ_PITCH, 640);
+  check_method("hierz offset", 0, M_HIERZ_OFFSET, 3 * frame);
+  check_method("dma hierz", 0, M_DMA_HIERZ, H_DMA_VRAM);
+  check_method("rcomp nv25", 0, M_TEX_RCOMP, 0xDB6);
+  check("no 1e68", !fake_method(0, SUB_3D, M_SUB_1E68, &value));
+  check("textures after hierz", api.TexMinAddress(0) == 3 * frame + hierz);
+  api.GlideShutdown();
+  check("open nv28", open_card(&api, 0x0281));
+  check("kelvin nv28", ramin_at(RAMIN_KELVIN) == 0x597);
+  api.GlideShutdown();
+  check("open nv20", open_card(&api, 0x0200));
+  check("no hierz on nv20", !fake_method(0, SUB_3D, M_HIERZ_OFFSET, &value));
+  check("pgraph nv20", fake_reg(U_PGRAPH + 0x880) == 0x0008C7DFu);
+  api.GlideShutdown();
 }
 
 /* Tests the method stream of a triangle with the vertex color: the
@@ -344,6 +372,7 @@ static void test_lfb(void) {
 int main(void) {
   test_detect();
   test_open();
+  test_nv25();
   test_triangle();
   test_texture();
   test_fog_blend();

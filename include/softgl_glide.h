@@ -254,8 +254,8 @@ int sgl_glide_tnt(sgl_glide_api *api);
  * success. The code is in backends/glide/glide_nv10.c. */
 int sgl_glide_nv10(sgl_glide_api *api);
 
-/* Fills api with the built-in driver for an NVIDIA GeForce3, GeForce3
- * Ti 200 or GeForce3 Ti 500 card, for 32-bit DOS (not tested). The
+/* Fills api with the built-in driver for an NVIDIA GeForce3 or
+ * GeForce4 Ti card (NV20, NV25 and NV28), for 32-bit DOS (not tested). The
  * driver uses the Kelvin 3D object, two TMUs and mipmaps. The driver
  * writes to the FIFO of channel 0 and uses the VBE BIOS. Gives 1 on
  * success. The code is in backends/glide/glide_nv20.c. */

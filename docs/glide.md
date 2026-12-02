@@ -9,8 +9,8 @@ other built-in drivers give them on a PowerVR PCX2 card,
 on an S3 ViRGE card, on a Matrox card, on an ATI Rage card, on an ATI
 Rage 128 card, on the graphics of a SiS 530 or SiS 620 chipset and on
 a 3Dlabs Permedia 2 card, on an S3 Savage4 card, on an NVIDIA RIVA
-128, TNT or TNT2 card and on an NVIDIA GeForce 256, GeForce2 or
-GeForce3 card.
+128, TNT or TNT2 card and on an NVIDIA GeForce 256, GeForce2,
+GeForce3 or GeForce4 Ti card.
 The drivers for the Permedia 2, the Savage4 and the NVIDIA cards are
 not tested. The
 code is in
@@ -739,7 +739,8 @@ of the NV10), the Mesa `nouveau` classic driver (`nv10_*.c`, the
 Celsius methods and the register combiners) and envytools. 86Box does
 not emulate the cards. **The driver is not tested.** The GeForce2 Go
 and the GeForce4 MX (NV17 and up) need other methods, and the driver
-does not find them. The GeForce3 has its own driver (see below).
+does not find them. The GeForce3 and the GeForce4 Ti have their own
+driver (see below).
 
 The driver does these steps:
 
@@ -790,18 +791,28 @@ These parts are not certain, and need a test on a real card:
 - The NOP methods before a change of the render target (the Mesa
   driver uses them on the NV11).
 
-## The GeForce3 driver for DOS
+## The GeForce3 and GeForce4 Ti driver for DOS
 
 `backends/glide/glide_nv20.c` has the same Glide 2 functions for the
-Kelvin 3D engine of the NVIDIA GeForce3 (NV20, PCI ID 10DEh:0200h to
-0203h: the GeForce3, the GeForce3 Ti 200, the GeForce3 Ti 500 and the
-Quadro DCC). The register facts come from the open source NVIDIA
+Kelvin 3D engine of these NVIDIA cards:
+
+- The GeForce3 family (NV20, PCI ID 10DEh:0200h to 0203h): the
+  GeForce3, the GeForce3 Ti 200, the GeForce3 Ti 500 and the Quadro
+  DCC.
+- The GeForce4 Ti family (NV25, 0250h, 0251h, 0253h, 0258h, 0259h and
+  025Bh): the GeForce4 Ti 4200, 4400 and 4600, and the Quadro4 700, 750
+  and 900 XGL.
+- The GeForce4 Ti family with AGP 8X (NV28, 0280h, 0281h, 0282h, 0286h,
+  0288h, 0289h and 028Ch): the GeForce4 Ti 4800, 4800 SE and 4200 8X,
+  the GeForce4 Ti 4200 Go, the Quadro4 780 and 980 XGL and the Quadro4
+  700 GoGL.
+
+ The register facts come from the open source NVIDIA
 drivers: the Linux `rivafb` driver and the XFree86 `nv` driver (the
 PFIFO), the Linux `nouveau` driver (the PGRAPH and its context) and the
 Mesa `nouveau` classic driver (`nv20_*.c`, the Kelvin methods). 86Box
-does not emulate the cards. **The driver is not tested.** The GeForce4
-Ti (NV25, NV28) has another Kelvin class and another context, and the
-driver does not find it.
+does not emulate the cards. **The driver is not tested.** The Xbox
+graphics (NV2A) is not a PCI card, and the driver does not find it.
 
 The driver is the GeForce driver with these differences:
 
@@ -811,13 +822,17 @@ The driver is the GeForce driver with these differences:
    table. It sets the PGRAPH as the `nouveau` driver does, with the
    automatic context switch. Then it marks the context as not loaded:
    the first method of channel 0 loads the context.
-2. The driver adds a Kelvin object (class 97h) and a DMA object of
-   video memory, binds the Kelvin object to subchannel 7, and sets it
-   as the Mesa driver does.
-3. The vertices are in screen coordinates: the projection matrix is the
+2. The driver adds a Kelvin object (class 97h on the NV20, 597h on the
+   NV25 and the NV28) and a DMA object of video memory, binds the
+   Kelvin object to subchannel 7, and sets it as the Mesa driver does.
+3. The NV25 and the NV28 have another PGRAPH context and other PGRAPH
+   values. They also need a hierarchical Z buffer. It is after the Z
+   buffer: the width aligned to 128 pixels, times the height aligned
+   to 2 rows, one byte for each.
+4. The vertices are in screen coordinates: the projection matrix is the
    identity, and the viewport translation is 0. The driver sends (x w,
    y w, z w, w) and the texture coordinates (s, t, 0, 1).
-4. The texture state of a unit has its own wrap method, and the texture
+5. The texture state of a unit has its own wrap method, and the texture
    shader of the card must enable each unit that has a texture.
 
 The card does the same steps as the GeForce. The driver sets no limits.
@@ -829,6 +844,8 @@ These parts are not certain, and need a test on a real card:
 - The PGRAPH context of the `nouveau` driver, and its load by the
   automatic context switch in the PIO mode of the FIFO.
 - The interrupts of the PGRAPH. The driver does not handle them.
+- The size and the use of the hierarchical Z buffer of the NV25 and
+  the NV28.
 - The meaning of the coefficients of the linear fog.
 - The position of the pixel centers.
 
@@ -893,8 +910,9 @@ These parts are not certain, and need a test on a real card:
 A DOS program calls `sgl_glide_dos(&api, name)`. The name is
 `"voodoo"`, `"powervr"`, `"virge"`, `"matrox"`, `"ati"`, `"rage128"`,
 `"sis"`, `"permedia2"`, `"savage"`, `"tnt"`, `"geforce3"`, `"geforce"`,
-`"riva128"` or `NULL`. With `NULL`, the function
-selects the first card that it finds. `glidecube.exe` and
+`"riva128"` or `NULL`. The name `"geforce3"` also selects a GeForce4
+Ti card. With `NULL`, the function selects the first card that it
+finds. `glidecube.exe` and
 `glidetest.exe` take the name as an argument:
 
 ```sh
@@ -908,7 +926,8 @@ glidecube 0 matrox
   buffers, the textures, the two units, the fog table and the other
   state. The output is `PASS softgl glide`.
 - `tests/nv20.c`, `tests/nv10.c` and `tests/nv3.c` run in `make check`.
-  No emulator has the GeForce3, the GeForce or the RIVA 128. Thus these tests compile the drivers on
+  No emulator has the GeForce3, the GeForce4 Ti, the GeForce or the
+  RIVA 128. Thus these tests compile the drivers on
   the host with a fake card (`tests/fake/nv.h`). The fake gives the
   DOS functions (PCI, DPMI and VBE) and records each write of the
   driver. The tests examine the objects, the methods of a triangle, the
