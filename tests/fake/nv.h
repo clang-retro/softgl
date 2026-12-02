@@ -56,6 +56,7 @@ static struct {
   size_t count, capacity;
   uint32_t ms;
   int maps, mode;
+  int regs_bar, vram_bar; /* the PCI regions of the registers and of video memory */
 } fake;
 
 /* Records the write of value at addr, then writes it. */
@@ -99,6 +100,8 @@ static inline void fake_reset(uint16_t device, uint32_t memory) {
   fake.count = 0;
   fake.maps = 0;
   fake.mode = 0;
+  fake.regs_bar = 0;
+  fake.vram_bar = 1;
 }
 
 /* Gives the value of the last write of method mthd to subchannel sub
@@ -201,10 +204,11 @@ uint32_t sgl_pci_read32(const sgl_pci_device *d, int reg) {
 /* Writes a 32-bit PCI configuration register: the fake does nothing. */
 void sgl_pci_write32(const sgl_pci_device *d, int reg, uint32_t value) { (void)d, (void)reg, (void)value; }
 
-/* Gives region 0 or region 1 of the fake card. */
+/* Gives the registers (region 0, or fake.regs_bar) or video memory
+ * (region 1, or fake.vram_bar) of the fake card. */
 uint32_t sgl_pci_bar(const sgl_pci_device *d, int bar) {
   (void)d;
-  return bar == 0 ? (uint32_t)FAKE_BAR0 : bar == 1 ? (uint32_t)FAKE_BAR1 : 0u;
+  return bar == fake.regs_bar ? (uint32_t)FAKE_BAR0 : bar == fake.vram_bar ? (uint32_t)FAKE_BAR1 : 0u;
 }
 
 /* Gives the system memory of a physical address of the fake card. */

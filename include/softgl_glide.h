@@ -222,6 +222,15 @@ int sgl_glide_ati(sgl_glide_api *api);
  * backends/glide/glide_r128.c. */
 int sgl_glide_r128(sgl_glide_api *api);
 
+/* Fills api with the built-in driver for an ATI Radeon card of the R100
+ * family (Radeon, Radeon 7000 and 7500, Mobility M6 and M7, IGP 320 and
+ * 340) or of the R200 family (Radeon 8500, 9000, 9100 and 9200,
+ * Mobility M9, IGP 9100), for 32-bit DOS (not tested). The driver
+ * writes the registers of the 3D engine directly (no microcode) and
+ * uses the VBE BIOS. Gives 1 on success. The code is in
+ * backends/glide/glide_radeon.c. */
+int sgl_glide_radeon(sgl_glide_api *api);
+
 /* Fills api with the built-in driver for the graphics of a SiS 530 or
  * SiS 620 chipset (SiS 6306), for 32-bit DOS. The driver uses the 3D
  * engine and the VBE BIOS, and sets the limits of api. Gives 1 on
@@ -277,8 +286,9 @@ int sgl_glide_pvr(sgl_glide_api *api);
 
 /* Fills api with the built-in driver of the first 3D card that is in
  * the computer (32-bit DOS). With name ("voodoo", "powervr", "virge",
- * "matrox", "ati", "rage128", "sis", "permedia2", "savage", "tnt", "geforce3", "geforce" or "riva128"),
- * only that driver is tried. Gives the name of the driver, or NULL when there is
+ * "matrox", "ati", "rage128", "radeon", "sis", "permedia2", "savage",
+ * "tnt", "geforce3", "geforce" or "riva128"), only that driver is
+ * tried. Gives the name of the driver, or NULL when there is
  * no card. The code is in backends/glide/glide_dos.c. */
 const char *sgl_glide_dos(sgl_glide_api *api, const char *name);
 

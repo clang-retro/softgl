@@ -545,6 +545,79 @@ limits stay:
 
 ![glidecube on the Xpert 128 card of 86Box](images/glidecube-rage128-dos.png)
 
+## The Radeon driver for DOS
+
+`backends/glide/glide_radeon.c` has the same Glide 2 functions for the
+3D engine of an ATI Radeon card of the R100 or the R200 family:
+
+- R100: the Radeon (R100), the Radeon 7000 and VE (RV100), the Radeon
+  7500 (RV200), the Mobility M6 and M7, and the IGP 320 and 340.
+- R200: the Radeon 8500 and 9100 (R200), the Radeon 9000 (RV250), the
+  Radeon 9200 (RV280), the Mobility M9, and the IGP 9100.
+
+The register facts come from the open Radeon drivers: the `radeon` and
+`r200` drivers of Mesa and the X.Org `ati` driver. 86Box does not
+emulate the cards. **The driver is not tested on a real card.**
+
+The driver writes the registers with the processor (MMIO). It does not
+use the command processor (the CP), thus it needs no microcode file.
+The X.Org driver uses the same path for its Render acceleration. Each
+register write uses an entry of the FIFO of the engine (64 entries).
+Before the writes, the driver reads the free entries in `RBBM_STATUS`.
+
+The driver does these steps:
+
+1. `grGlideInit` finds the first PCI function with the vendor ID 1002h
+   and the device ID of an R100 or R200 chip. The driver maps the
+   registers (BAR 2, 64 KB).
+2. `grSstWinOpen` sets a VBE mode of 16-bit color (5:6:5) with the
+   linear frame buffer. Video memory holds three color buffers (two
+   when the memory is small), the 16-bit Z buffer, and then the
+   textures with their mipmaps. The engine addresses video memory from
+   the start in `MC_FB_LOCATION`. The driver adds this start to each
+   offset that it gives to the engine.
+3. For each triangle, the driver writes the changed 3D state
+   registers. Then it writes `SE_VF_CNTL` (a list of one triangle) and
+   the three vertices to `SE_PORT_DATA0`: X, Y, Z, 1/W, the color, the
+   specular color with the fog factor in its alpha, and S and T. The
+   engine calculates the edges, the gradients and the perspective
+   division. Lines and points are two triangles.
+4. `grBufferClear` fills the clip window with the rectangle fill of the
+   2D engine: the back buffer, then the Z buffer. `WAIT_UNTIL` makes
+   the 2D engine wait for the 3D engine, and the 3D engine wait for the
+   fill.
+5. `grBufferSwap` waits until the engine is idle and its caches are in
+   memory. Then it shows the new buffer through VBE function 4F07h, as
+   the other drivers do.
+
+The R100 and the R200 have the same buffer, blend, Z and fog
+registers. These parts are different:
+
+- The R100 vertex format is in `SE_VTX_FMT` and `SE_COORD_FMT`. The
+  R200 vertex format is in `SE_VTX_FMT_0`, `SE_VTX_FMT_1`,
+  `SE_VTE_CNTL` and `SE_VAP_CNTL`.
+- The texture registers and the combiner registers are at other
+  addresses. The R100 combiner calculates A x B + C or a blend. The
+  R200 combiner calculates A x B + C or a linear interpolation.
+- The R100, the RV200 and the R200 family send the vertices around
+  the TCL engine. The RV100 and the IGPs have no TCL engine and need
+  `TCL_BYPASS`, as in the X.Org driver.
+
+The card does Gouraud shading, the texture (`GL_REPLACE`,
+`GL_MODULATE` and `GL_DECAL`), the alpha of the texture, of the vertex
+or the product of the two, mipmaps (the nearest level), the bilinear
+filter, the clamp of the texture, the Z buffer, the alpha test, the
+blend with fog, the color mask and the scissor box. The driver sets no
+limits. These limits stay:
+
+- One texture unit.
+- The texture formats are RGB 565 and ARGB 4444. Each row of a texture
+  level is a multiple of 32 bytes, as the engine reads it.
+- These parts are not certain, and need a test on a real card: the
+  texture cache after a texture download (the driver writes the
+  texture registers again), and the TCL setting of the R100 and the
+  RV200.
+
 ## The SiS driver for DOS
 
 `backends/glide/glide_sis.c` has the same Glide 2 functions for the 3D
@@ -928,10 +1001,10 @@ These parts are not certain, and need a test on a real card:
 
 A DOS program calls `sgl_glide_dos(&api, name)`. The name is
 `"voodoo"`, `"powervr"`, `"virge"`, `"matrox"`, `"ati"`, `"rage128"`,
-`"sis"`, `"permedia2"`, `"savage"`, `"tnt"`, `"geforce3"`, `"geforce"`,
-`"riva128"` or `NULL`. The name `"geforce3"` also selects a GeForce4
-Ti card. With `NULL`, the function selects the first card that it
-finds. `glidecube.exe` and
+`"radeon"`, `"sis"`, `"permedia2"`, `"savage"`, `"tnt"`, `"geforce3"`,
+`"geforce"`, `"riva128"` or `NULL`. The name `"geforce3"` also selects
+a GeForce4 Ti card. With `NULL`, the function selects the first card
+that it finds. `glidecube.exe` and
 `glidetest.exe` take the name as an argument:
 
 ```sh
@@ -953,6 +1026,11 @@ glidecube 0 matrox
   combiners, the texture state, the texel order, the clip, the swap and
   the LFB copies. The output is `nv20: ok`, `nv10: ok` and `nv3: ok`. The tests
   do not show that the card draws correctly.
+- `tests/radeon.c` runs in `make check`. It compiles the Radeon driver
+  on the host with the same fake card, for an R100 and an R200 chip.
+  It examines the state of `grSstWinOpen`, the vertices of a triangle,
+  the combiners, the texture registers and the layout of the levels,
+  the fills, the fog and the swap. The output is `radeon: ok`.
 - `tests/vsa100.c` runs in `make check`. It compiles the Voodoo driver
   on the host with the same fake card and a VSA-100 ID. It examines the
   registers that `grSstWinOpen` writes. The output is `vsa100: ok`.
@@ -966,8 +1044,8 @@ glidecube 0 matrox
   texture, a blend and the alpha test through the back end, and reads the pixels of
   the card back through the linear frame buffer. The output is
   `PASS softgl glide on the voodoo card` (or `powervr`, `virge`,
-  `matrox`, `ati`, `rage128`, `sis`, `permedia2`, `savage`, `tnt`,
-  `geforce3`, `geforce` or `riva128`).
+  `matrox`, `ati`, `rage128`, `radeon`, `sis`, `permedia2`, `savage`,
+  `tnt`, `geforce3`, `geforce` or `riva128`).
   `tools/test-glide-dosbox.sh build-dos32/tests/dos/glidetest.exe` runs
   it in DOSBox-X, which emulates a Voodoo Graphics card
   (`[voodoo] voodoo_card=software`). CI runs it.
