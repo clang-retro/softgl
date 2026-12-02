@@ -226,6 +226,9 @@ static GLfloat element(const uint8_t *row, int i, GLenum type, int swap) {
   }
 }
 
+/* Clamps a float to [-1, 1]. */
+static GLfloat clamp11(GLfloat x) { return x < -1.0f ? -1.0f : (x > 1.0f ? 1.0f : x); }
+
 /* Gives a value 0 to 1 as a byte 0 to 255. */
 static uint8_t to_byte(GLfloat v) { return (uint8_t)(sgl_clamp01(v) * 255.0f + 0.5f); }
 
@@ -333,6 +336,130 @@ static void map_rgba(const sgl_context *c, GLfloat v[4]) {
   }
 }
 
+/* Unpacks an image of w x h pixels in format and type into out, 4
+ * floats (R, G, B, A) for each pixel, rows bottom first as in the
+ * image. The pixel transfer does not apply. The values of GL_FLOAT are
+ * not clamped. Color index images become colors through the index maps.
+ * Gives 0 for an invalid format or type. */
+int sgl_unpack_rgbaf(const sgl_pixelstore *ps, int w, int h, GLenum format, GLenum type,
+                     const void *pixels, GLfloat *out) {
+  int comps = sgl_format_components(format), size = type_size(type), x, y;
+  const uint8_t *base = (const uint8_t *)pixels;
+  const packed_type *pk = packed_of(type);
+  size_t rb;
+  if (format == GL_COLOR_INDEX) {
+    int32_t *idx = (int32_t *)malloc((size_t)w * h * sizeof(int32_t) + 1);
+    size_t i, n = (size_t)w * h;
+    if (!idx || !sgl_ctx || !unpack_indices(ps, w, h, type, pixels, idx)) {
+      free(idx);
+      return 0;
+    }
+    for (i = 0; i < n; i++) {
+      int32_t k = shift_index(sgl_ctx, idx[i], 0, 0);
+      out[i * 4] = map_entry(sgl_ctx, MAP_I_TO_R, k);
+      out[i * 4 + 1] = map_entry(sgl_ctx, MAP_I_TO_G, k);
+      out[i * 4 + 2] = map_entry(sgl_ctx, MAP_I_TO_B, k);
+      out[i * 4 + 3] = map_entry(sgl_ctx, MAP_I_TO_A, k);
+    }
+    free(idx);
+    return 1;
+  }
+  if (pk) {
+    if (!packed_format_ok(pk, format)) return 0;
+    comps = 1;
+    size = pk->bytes;
+  }
+  if (comps == 0 || size <= 0 || format == GL_STENCIL_INDEX || format == GL_DEPTH_COMPONENT) return 0;
+  rb = row_bytes(ps, w, comps, size);
+  base += (size_t)ps->skip_rows * rb + (size_t)ps->skip_pixels * comps * size;
+  for (y = 0; y < h; y++) {
+    const uint8_t *row = base + (size_t)y * rb;
+    for (x = 0; x < w; x++) {
+      GLfloat *v = out + ((size_t)y * w + x) * 4;
+      int i0 = x * comps, swap = ps->swap_bytes;
+      v[0] = v[1] = v[2] = 0.0f;
+      v[3] = 1.0f;
+      if (pk) {
+        packed_unpack(pk, packed_read(pk, row, x, swap), v);
+      } else {
+        switch (format) {
+          case GL_ABGR_EXT:
+            v[3] = element(row, i0, type, swap);
+            v[2] = element(row, i0 + 1, type, swap);
+            v[1] = element(row, i0 + 2, type, swap);
+            v[0] = element(row, i0 + 3, type, swap);
+            break;
+          case GL_RGBA:
+          case GL_BGRA_EXT:
+            v[3] = element(row, i0 + 3, type, swap);
+            /* fall through */
+          case GL_RGB:
+          case GL_BGR_EXT:
+            v[0] = element(row, i0, type, swap);
+            v[1] = element(row, i0 + 1, type, swap);
+            v[2] = element(row, i0 + 2, type, swap);
+            break;
+          case GL_LUMINANCE_ALPHA:
+            v[0] = v[1] = v[2] = element(row, i0, type, swap);
+            v[3] = element(row, i0 + 1, type, swap);
+            break;
+          case GL_ALPHA: v[3] = element(row, i0, type, swap); break;
+          case GL_RED: v[0] = element(row, i0, type, swap); break;
+          case GL_GREEN: v[1] = element(row, i0, type, swap); break;
+          case GL_BLUE: v[2] = element(row, i0, type, swap); break;
+          default: v[0] = v[1] = v[2] = element(row, i0, type, swap); break;
+        }
+      }
+      if (format == GL_BGRA_EXT || format == GL_BGR_EXT) {
+        GLfloat t = v[0];
+        v[0] = v[2];
+        v[2] = t;
+      }
+    }
+  }
+  return 1;
+}
+
+/* Applies the first stage of the pixel transfer to n colors: the scale
+ * and bias, and the color maps with GL_MAP_COLOR. */
+void sgl_transfer_rgba(sgl_context *c, GLfloat *v, size_t n) {
+  const sgl_attrib *a = &c->a;
+  size_t i;
+  if (!transfer_on(c) && !a->map_color) return;
+  for (i = 0; i < n; i++, v += 4) {
+    v[0] = v[0] * a->red_scale + a->red_bias;
+    v[1] = v[1] * a->green_scale + a->green_bias;
+    v[2] = v[2] * a->blue_scale + a->blue_bias;
+    v[3] = v[3] * a->alpha_scale + a->alpha_bias;
+    if (a->map_color) map_rgba(c, v);
+  }
+}
+
+/* Changes n RGBA floats to RGBA bytes, with clamping. */
+void sgl_rgbaf_to_bytes(const GLfloat *v, size_t n, uint8_t *out) {
+  size_t i;
+  for (i = 0; i < n * 4; i++) out[i] = to_byte(v[i]);
+}
+
+/* Unpacks an image through the full pixel transfer, with the stages of
+ * the imaging subset, into RGBA bytes. The size of the image does not
+ * change. Gives 0 for an invalid format or type. */
+static int unpack_imaging(sgl_context *c, const sgl_pixelstore *ps, int w, int h, GLenum format,
+                          GLenum type, const void *pixels, uint8_t *out) {
+  size_t n = (size_t)w * h;
+  GLfloat *f = (GLfloat *)malloc(n * 16 + 16);
+  int ok;
+  if (!f) return 0;
+  ok = sgl_unpack_rgbaf(ps, w, h, format, type, pixels, f);
+  if (ok) {
+    if (format != GL_COLOR_INDEX) sgl_transfer_rgba(c, f, n);
+    sgl_imaging_keep_size(c, f, w, h);
+    sgl_rgbaf_to_bytes(f, n, out);
+  }
+  free(f);
+  return ok;
+}
+
 /* Unpacks an image of w x h pixels in format and type into out, 4 bytes
  * (R, G, B, A) for each pixel, rows bottom first as in the image. The
  * pixel transfer scale and bias apply. Gives 0 for an invalid format or
@@ -343,6 +470,7 @@ int sgl_unpack_rgba8(const sgl_pixelstore *ps, int w, int h, GLenum format, GLen
   const uint8_t *base = (const uint8_t *)pixels;
   size_t rb;
   int transfer = sgl_ctx && (transfer_on(sgl_ctx) || sgl_ctx->a.map_color) && format != GL_COLOR_INDEX;
+  if (sgl_ctx && sgl_imaging_on(sgl_ctx)) return unpack_imaging(sgl_ctx, ps, w, h, format, type, pixels, out);
   if (format == GL_COLOR_INDEX) {
     /* Color indices become colors through the pixel maps. */
     int32_t *idx = (int32_t *)malloc((size_t)w * h * sizeof(int32_t) + 1);
@@ -553,8 +681,8 @@ void sgl_unpack_index(const sgl_pixelstore *ps, int w, int h, GLenum type, const
 
 /* Packs w x h pixels of 0xAARRGGBB (rows bottom first) into dst in
  * format and type with the pack store of the context. */
-static void pack_rgba(sgl_context *c, int w, int h, const uint32_t *src, GLenum format,
-                      GLenum type, void *dst) {
+static void pack_any(sgl_context *c, int w, int h, const uint32_t *src, const GLfloat *fsrc,
+                     GLenum format, GLenum type, void *dst) {
   const sgl_pixelstore *ps = &c->c.pack;
   int comps = sgl_format_components(format), size = type_size(type), x, y, k;
   const packed_type *pk = packed_of(type);
@@ -577,13 +705,21 @@ static void pack_rgba(sgl_context *c, int w, int h, const uint32_t *src, GLenum 
   for (y = 0; y < h; y++) {
     uint8_t *row = base + (size_t)y * rb;
     for (x = 0; x < w; x++) {
-      uint32_t p = src[(size_t)y * w + x];
       GLfloat v[4], out[4];
       int n = 0;
-      v[0] = ((p >> 16) & 0xFF) / 255.0f;
-      v[1] = ((p >> 8) & 0xFF) / 255.0f;
-      v[2] = (p & 0xFF) / 255.0f;
-      v[3] = (p >> 24) / 255.0f;
+      if (fsrc) {
+        const GLfloat *f = fsrc + ((size_t)y * w + x) * 4;
+        v[0] = f[0];
+        v[1] = f[1];
+        v[2] = f[2];
+        v[3] = f[3];
+      } else {
+        uint32_t p = src[(size_t)y * w + x];
+        v[0] = ((p >> 16) & 0xFF) / 255.0f;
+        v[1] = ((p >> 8) & 0xFF) / 255.0f;
+        v[2] = (p & 0xFF) / 255.0f;
+        v[3] = (p >> 24) / 255.0f;
+      }
       switch (format) {
         case GL_RGBA: out[0] = v[0]; out[1] = v[1]; out[2] = v[2]; out[3] = v[3]; n = 4; break;
         case GL_BGRA_EXT: out[0] = v[2]; out[1] = v[1]; out[2] = v[0]; out[3] = v[3]; n = 4; break;
@@ -606,24 +742,24 @@ static void pack_rgba(sgl_context *c, int w, int h, const uint32_t *src, GLenum 
         uint8_t *e = row + ((size_t)x * comps + k) * size;
         switch (type) {
           case GL_UNSIGNED_BYTE: *e = to_byte(out[k]); break;
-          case GL_BYTE: *e = (uint8_t)(int8_t)(out[k] * 127.0f); break;
+          case GL_BYTE: *e = (uint8_t)(int8_t)(clamp11(out[k]) * 127.0f); break;
           case GL_UNSIGNED_SHORT: {
-            uint16_t s = (uint16_t)(out[k] * 65535.0f + 0.5f);
+            uint16_t s = (uint16_t)(sgl_clamp01(out[k]) * 65535.0f + 0.5f);
             memcpy(e, &s, 2);
             break;
           }
           case GL_SHORT: {
-            int16_t s = (int16_t)(out[k] * 32767.0f);
+            int16_t s = (int16_t)(clamp11(out[k]) * 32767.0f);
             memcpy(e, &s, 2);
             break;
           }
           case GL_UNSIGNED_INT: {
-            uint32_t u = (uint32_t)(out[k] * 4294967295.0);
+            uint32_t u = (uint32_t)(sgl_clamp01(out[k]) * 4294967295.0);
             memcpy(e, &u, 4);
             break;
           }
           case GL_INT: {
-            int32_t i = (int32_t)(out[k] * 2147483647.0);
+            int32_t i = (int32_t)(clamp11(out[k]) * 2147483647.0);
             memcpy(e, &i, 4);
             break;
           }
@@ -636,10 +772,25 @@ static void pack_rgba(sgl_context *c, int w, int h, const uint32_t *src, GLenum 
   }
 }
 
+/* Packs w x h pixels of 0xAARRGGBB (rows bottom first) into dst in
+ * format and type with the pack store of the context. */
+static void pack_rgba(sgl_context *c, int w, int h, const uint32_t *src, GLenum format,
+                      GLenum type, void *dst) {
+  pack_any(c, w, h, src, NULL, format, type, dst);
+}
+
 /* Packs a texture image of w x h texels into dst (glGetTexImage). */
 void sgl_pack_texels(sgl_context *c, int w, int h, const uint32_t *texels, GLenum format,
                      GLenum type, void *dst) {
   pack_rgba(c, w, h, texels, format, type, dst);
+}
+
+/* Packs w x h pixels of RGBA floats (rows bottom first) into dst in
+ * format and type with the pack store of the context. The values of
+ * GL_FLOAT are not clamped. */
+void sgl_pack_rgbaf(sgl_context *c, int w, int h, const GLfloat *src, GLenum format, GLenum type,
+                    void *dst) {
+  pack_any(c, w, h, NULL, src, format, type, dst);
 }
 
 /* Gives the current context, or NULL (with GL_INVALID_OPERATION) between
@@ -724,7 +875,20 @@ void APIENTRY sgl_PixelTransferf(GLenum pname, GLfloat v) {
     case GL_MAP_STENCIL: a->map_stencil = v != 0.0f; break;
     case GL_INDEX_SHIFT: a->index_shift = (GLint)v; break;
     case GL_INDEX_OFFSET: a->index_offset = (GLint)v; break;
-    default: sgl_error(GL_INVALID_ENUM); break;
+    default:
+      /* The imaging subset: the scale and bias after the convolution and
+       * after the color matrix. */
+      if (pname >= GL_POST_CONVOLUTION_RED_SCALE && pname <= GL_POST_CONVOLUTION_ALPHA_SCALE)
+        a->post_conv_scale[pname - GL_POST_CONVOLUTION_RED_SCALE] = v;
+      else if (pname >= GL_POST_CONVOLUTION_RED_BIAS && pname <= GL_POST_CONVOLUTION_ALPHA_BIAS)
+        a->post_conv_bias[pname - GL_POST_CONVOLUTION_RED_BIAS] = v;
+      else if (pname >= GL_POST_COLOR_MATRIX_RED_SCALE && pname <= GL_POST_COLOR_MATRIX_ALPHA_SCALE)
+        a->post_cm_scale[pname - GL_POST_COLOR_MATRIX_RED_SCALE] = v;
+      else if (pname >= GL_POST_COLOR_MATRIX_RED_BIAS && pname <= GL_POST_COLOR_MATRIX_ALPHA_BIAS)
+        a->post_cm_bias[pname - GL_POST_COLOR_MATRIX_RED_BIAS] = v;
+      else
+        sgl_error(GL_INVALID_ENUM);
+      break;
   }
 }
 
@@ -1049,6 +1213,23 @@ int sgl_unpack_depth(sgl_context *c, const sgl_pixelstore *ps, int w, int h, GLe
   return 1;
 }
 
+/* Applies the stages of the imaging subset to w x h RGBA floats *f and
+ * draws the result at the raster position. The convolution can change
+ * the size and the buffer (*f). A histogram or minmax sink draws
+ * nothing. */
+static void draw_floats(sgl_context *c, GLfloat **f, int w, int h) {
+  uint8_t *px;
+  if (!sgl_imaging_apply(c, f, &w, &h, 2) || w <= 0 || h <= 0) return;
+  px = (uint8_t *)malloc((size_t)w * h * 4);
+  if (!px) {
+    sgl_error(GL_OUT_OF_MEMORY);
+    return;
+  }
+  sgl_rgbaf_to_bytes(*f, (size_t)w * h, px);
+  draw_rect(c, RECT_RGBA, w, h, px, NULL);
+  free(px);
+}
+
 /* glDrawPixels: draws an image at the raster position. */
 void APIENTRY sgl_DrawPixels(GLsizei w, GLsizei h, GLenum format, GLenum type, const void *pixels) {
   sgl_context *c = outside();
@@ -1109,6 +1290,21 @@ void APIENTRY sgl_DrawPixels(GLsizei w, GLsizei h, GLenum format, GLenum type, c
     }
     if (sgl_unpack_depth(c, &c->c.unpack, w, h, type, pixels, (uint32_t *)v, SGL_Z_MAX)) draw_rect(c, RECT_DEPTH, w, h, NULL, v);
     free(v);
+  } else if (sgl_imaging_on(c)) {
+    /* The imaging subset: the convolution can change the size, and a
+     * histogram or minmax sink takes the pixels. */
+    GLfloat *f = (GLfloat *)malloc(n * 16 + 16);
+    if (!f) {
+      sgl_error(GL_OUT_OF_MEMORY);
+      return;
+    }
+    if (!sgl_unpack_rgbaf(&c->c.unpack, w, h, format, type, pixels, f)) {
+      sgl_error(GL_INVALID_ENUM);
+    } else {
+      if (format != GL_COLOR_INDEX) sgl_transfer_rgba(c, f, n);
+      draw_floats(c, &f, w, h);
+    }
+    free(f);
   } else {
     uint8_t *px = (uint8_t *)malloc(n * 4);
     if (!px) {
@@ -1231,7 +1427,30 @@ void APIENTRY sgl_ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum form
       return;
     }
     read_rect(c, x, y, w, h, tmp);
-    pack_rgba(c, w, h, tmp, format, type, pixels);
+    if (transfer_on(c) || c->a.map_color || sgl_imaging_on(c)) {
+      /* The pixel transfer applies to glReadPixels too. */
+      GLfloat *f = (GLfloat *)malloc(n * 16 + 16);
+      if (!f) {
+        free(tmp);
+        sgl_error(GL_OUT_OF_MEMORY);
+        return;
+      }
+      for (i = 0; i < n; i++) {
+        f[i * 4] = ((tmp[i] >> 16) & 0xFF) / 255.0f;
+        f[i * 4 + 1] = ((tmp[i] >> 8) & 0xFF) / 255.0f;
+        f[i * 4 + 2] = (tmp[i] & 0xFF) / 255.0f;
+        f[i * 4 + 3] = (tmp[i] >> 24) / 255.0f;
+      }
+      sgl_transfer_rgba(c, f, n);
+      {
+        int ow = w, oh = h;
+        if (sgl_imaging_apply(c, &f, &ow, &oh, 2) && ow > 0 && oh > 0)
+          sgl_pack_rgbaf(c, ow, oh, f, format, type, pixels);
+      }
+      free(f);
+    } else {
+      pack_rgba(c, w, h, tmp, format, type, pixels);
+    }
     free(tmp);
   }
 }
@@ -1295,6 +1514,22 @@ void APIENTRY sgl_CopyPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum type
       px[i * 4 + 1] = (uint8_t)(tmp[i] >> 8);
       px[i * 4 + 2] = (uint8_t)tmp[i];
       px[i * 4 + 3] = (uint8_t)(tmp[i] >> 24);
+    }
+    if (sgl_imaging_on(c)) {
+      GLfloat *f = (GLfloat *)malloc(n * 16 + 16);
+      if (!f) {
+        free(px);
+        free(v);
+        sgl_error(GL_OUT_OF_MEMORY);
+        return;
+      }
+      for (i = 0; i < n * 4; i++) f[i] = px[i] / 255.0f;
+      sgl_transfer_rgba(c, f, n);
+      draw_floats(c, &f, w, h);
+      free(f);
+      free(px);
+      free(v);
+      return;
     }
     if (transfer_on(c) || c->a.map_color) {
       for (i = 0; i < n; i++) {

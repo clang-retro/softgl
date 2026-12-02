@@ -336,12 +336,16 @@ static sgl_pixelstore image_store(const sgl_pixelstore *ps, int three, int h, in
  * for each image). Gives 0 for an invalid format or type. */
 static int unpack_images(const sgl_pixelstore *ps, int three, int W, int H, int d, GLenum format,
                          GLenum type, const void *pixels, uint8_t *rgba) {
-  int z;
-  for (z = 0; z < d; z++) {
+  int z, ok = 1;
+  /* The convolution of the imaging subset: 1D for a 1D image, none for
+   * a 3D image. */
+  sgl_pixel_dims = three ? 3 : (H == 1 ? 1 : 2);
+  for (z = 0; z < d && ok; z++) {
     sgl_pixelstore p = image_store(ps, three, H, z);
-    if (!sgl_unpack_rgba8(&p, W, H, format, type, pixels, rgba + (size_t)z * W * H * 4)) return 0;
+    if (!sgl_unpack_rgba8(&p, W, H, format, type, pixels, rgba + (size_t)z * W * H * 4)) ok = 0;
   }
-  return 1;
+  sgl_pixel_dims = 2;
+  return ok;
 }
 
 /* Unpacks d images of W x H color indices to bytes idx. */
@@ -726,6 +730,10 @@ static uint8_t *read_color(sgl_context *c, int x, int y, int w, int h) {
       o[2] = (uint8_t)v;
       o[3] = (uint8_t)(v >> 24);
     }
+  /* The pixel transfer applies, as for glDrawPixels. */
+  sgl_pixel_dims = h == 1 ? 1 : 2;
+  sgl_imaging_bytes(c, p, w, h);
+  sgl_pixel_dims = 2;
   return p;
 }
 
@@ -1504,6 +1512,10 @@ void APIENTRY sgl_ColorTableEXT(GLenum target, GLenum internal, GLsizei width, G
   sgl_context *c = sgl_ctx;
   sgl_texture *t;
   int i;
+  if (sgl_imaging_target(target)) {
+    sgl_imaging_color_table(target, internal, width, format, type, table);
+    return;
+  }
   if (width < 1 || width > 256 || (width & (width - 1))) {
     sgl_error(GL_INVALID_VALUE);
     return;
@@ -1534,6 +1546,10 @@ void APIENTRY sgl_ColorTableEXT(GLenum target, GLenum internal, GLsizei width, G
 void APIENTRY sgl_ColorSubTableEXT(GLenum target, GLsizei start, GLsizei count, GLenum format,
                                    GLenum type, const void *data) {
   sgl_texture *t;
+  if (sgl_imaging_target(target)) {
+    sgl_imaging_color_sub_table(target, start, count, format, type, data);
+    return;
+  }
   if (target == GL_SHARED_TEXTURE_PALETTE_EXT) {
     set_shared_palette(sgl_ctx, start, count, format, type, data);
     return;
@@ -1550,6 +1566,10 @@ void APIENTRY sgl_ColorSubTableEXT(GLenum target, GLsizei start, GLsizei count, 
 void APIENTRY sgl_GetColorTableEXT(GLenum target, GLenum format, GLenum type, void *data) {
   sgl_context *c = sgl_ctx;
   sgl_texture *t;
+  if (sgl_imaging_target(target)) {
+    sgl_imaging_get_color_table(target, format, type, data);
+    return;
+  }
   if (target == GL_SHARED_TEXTURE_PALETTE_EXT) {
     sgl_pack_texels(c, c->shared_palette_size, 1, c->shared_palette, format, type, data);
     return;
@@ -1567,6 +1587,13 @@ void APIENTRY sgl_GetColorTableParameterivEXT(GLenum target, GLenum pname, GLint
   sgl_context *c = sgl_ctx;
   int size;
   GLenum fmt = GL_RGBA;
+  if (sgl_imaging_target(target)) {
+    GLfloat f[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    int k, n = pname == GL_COLOR_TABLE_SCALE || pname == GL_COLOR_TABLE_BIAS ? 4 : 1;
+    sgl_imaging_get_color_table_parameter(target, pname, f);
+    for (k = 0; k < n; k++) params[k] = (GLint)f[k];
+    return;
+  }
   if (target == GL_PROXY_TEXTURE_2D || target == GL_PROXY_TEXTURE_1D) {
     size = c->proxy_palette_size;
   } else if (target == GL_SHARED_TEXTURE_PALETTE_EXT) {
@@ -1595,6 +1622,10 @@ void APIENTRY sgl_GetColorTableParameterivEXT(GLenum target, GLenum pname, GLint
 /* glGetColorTableParameterfvEXT: as glGetColorTableParameterivEXT. */
 void APIENTRY sgl_GetColorTableParameterfvEXT(GLenum target, GLenum pname, GLfloat *params) {
   GLint i = 0;
+  if (sgl_imaging_target(target)) {
+    sgl_imaging_get_color_table_parameter(target, pname, params);
+    return;
+  }
   sgl_GetColorTableParameterivEXT(target, pname, &i);
   params[0] = (GLfloat)i;
 }

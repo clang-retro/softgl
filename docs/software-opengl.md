@@ -28,8 +28,8 @@ To remove the generic implementation, compile with
 
 ## What the renderer does
 
-The renderer gives all of OpenGL 1.5 (without the optional imaging
-subset of OpenGL 1.2). It stops at OpenGL 1.5: there is no GLSL. It exports the OpenGL 1.1 functions,
+The renderer gives all of OpenGL 1.5, with the imaging subset of
+OpenGL 1.2. It stops at OpenGL 1.5: there is no GLSL. It exports the OpenGL 1.1 functions,
 as `opengl32.dll` of Windows NT 4.0 exports them:
 
 - `glGetString(GL_VERSION)` gives `1.5.0`.
@@ -95,6 +95,8 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
   - `GL_EXT_shared_texture_palette`
   - `GL_SGIS_multitexture` (`glSelectTextureSGIS` and
     `glMTexCoord2fSGIS`)
+  - `GL_ARB_imaging`, `GL_SGI_color_table`, `GL_SGI_color_matrix`,
+    `GL_EXT_convolution` and `GL_EXT_histogram` (see below)
   - `GL_SGIS_texture_border_clamp`, `GL_IBM_texture_mirrored_repeat`,
     `GL_NV_texgen_reflection` and `GL_EXT_clip_volume_hint`
 - `wglGetProcAddress` also gives the functions of these extensions by
@@ -176,6 +178,28 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
   and the tokens of points, lines, polygons, bitmaps and pixel
   rectangles.
 - Color index mode (see below).
+
+### The imaging subset
+
+The imaging subset of OpenGL 1.2 (`GL_ARB_imaging`) adds stages to the
+pixel transfer: three color tables, the 1D, 2D and separable
+convolution filters, the color matrix (`glMatrixMode(GL_COLOR)`), the
+histogram and the minmax. Refer to `src/imaging.c`.
+
+- The stages operate on floats. `glDrawPixels`, `glCopyPixels`,
+  `glReadPixels`, the texture image functions and `glCopyTexImage` use
+  them. `glReadPixels` and `glCopyTexImage` also use the scale, the
+  bias and the color maps of the pixel transfer.
+- A filter is not larger than 7 x 7. A table and a histogram have not
+  more than 256 entries.
+- The 1D filter applies to the 1D texture images only. The 2D filters
+  do not apply to 3D texture images.
+- For a texture image, the convolution keeps the size of the image:
+  `GL_REDUCE` operates as `GL_REPLICATE_BORDER`.
+- `glColorTable` also sets the palette of a texture
+  (`GL_EXT_paletted_texture`) when the target is a texture target.
+- The state is made at the first use: a program that does not use the
+  imaging subset does not use its memory (approximately 20 KB).
 
 ### Shared palette and SGIS multitexture
 

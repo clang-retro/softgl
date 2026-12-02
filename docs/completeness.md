@@ -38,7 +38,7 @@ The status words are:
 | 1.2 | 3D textures, BGRA, packed pixels | Done | `tests/gl12.c` |
 | 1.2 | Separate specular color, rescale normal | Done | |
 | 1.2 | Edge clamp, LOD control, `glDrawRangeElements` | Done | |
-| 1.2 | Imaging subset (`GL_ARB_imaging`) | Missing | Color tables, convolution, color matrix, histogram and minmax. The blend functions of the subset are done. |
+| 1.2 | Imaging subset (`GL_ARB_imaging`) | Partial | `tests/imaging.c`. All the stages and functions are done. For a texture image, the convolution keeps the size of the image: `GL_REDUCE` operates as `GL_REPLICATE_BORDER`. |
 | 1.3 | Multitexture, cube maps, compressed textures | Done | `tests/gl13.c`. 2 texture units by default. |
 | 1.3 | `GL_COMBINE`, `GL_ADD`, `GL_DOT3`, border clamp | Done | |
 | 1.3 | Multisample | State only | `GL_SAMPLE_BUFFERS` is 0. |
@@ -104,12 +104,12 @@ These extensions are in the extension string.
 | `GL_EXT_secondary_color`, `GL_EXT_fog_coord` | Done | |
 | `GL_ARB_vertex_buffer_object`, `GL_ARB_occlusion_query` | Done | |
 | `GL_EXT_clip_volume_hint` | State only | A hint. |
+| `GL_ARB_imaging`, `GL_SGI_color_table`, `GL_SGI_color_matrix`, `GL_EXT_convolution`, `GL_EXT_histogram` | Partial | Refer to the imaging subset above. |
 
 These extensions of the period are not in softgl:
 
 | Extension | Notes |
 | --- | --- |
-| `GL_ARB_imaging` | Refer to the imaging subset above. |
 | `GL_EXT_stencil_two_side`, `GL_ATI_separate_stencil` | Two-sided stencil for shadow volumes. |
 | `GL_EXT_texture_filter_anisotropic` | softgl has no anisotropic filter. |
 | `GL_ARB_texture_non_power_of_two`, `GL_NV_texture_rectangle` | The rasterizer needs sizes that are powers of two. |

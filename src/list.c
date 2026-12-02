@@ -727,3 +727,69 @@ void APIENTRY save_ColorSubTableEXT(GLenum target, GLsizei start, GLsizei count,
   }
   if (sgl_list_executes()) sgl_ColorSubTableEXT(target, start, count, format, type, data);
 }
+
+/* Plays a recorded glConvolutionFilter1D or glConvolutionFilter2D. */
+static void play_ConvolutionFilter(const sgl_cell *a) {
+  WITH_STORE((const sgl_pixelstore *)a[8].p,
+             a[1].u == GL_CONVOLUTION_1D
+                 ? sgl_ConvolutionFilter1D(a[1].u, a[2].u, a[3].i, a[5].u, a[6].u, a[7].p)
+                 : sgl_ConvolutionFilter2D(a[1].u, a[2].u, a[3].i, a[4].i, a[5].u, a[6].u, a[7].p));
+}
+
+/* Records a convolution filter, with a copy of its image. */
+static void save_filter(GLenum target, GLenum internal, GLsizei w, GLsizei h, GLenum format,
+                        GLenum type, const void *image) {
+  sgl_node *n = sgl_list_add_hand(play_ConvolutionFilter, 8, NULL);
+  if (n) {
+    sgl_cell *a = n->args;
+    a[1].u = target;
+    a[2].u = internal;
+    a[3].i = w;
+    a[4].i = h;
+    a[5].u = format;
+    a[6].u = type;
+    a[7].p = image && w > 0 && h > 0 ? sgl_list_copy(image, sgl_image_bytes(&sgl_ctx->c.unpack, w, h, format, type))
+                                     : NULL;
+    a[8].p = save_store();
+  }
+}
+
+/* Records glConvolutionFilter1D. */
+void APIENTRY save_ConvolutionFilter1D(GLenum target, GLenum internal, GLsizei width, GLenum format,
+                                       GLenum type, const void *image) {
+  save_filter(target, internal, width, 1, format, type, image);
+  if (sgl_list_executes()) sgl_ConvolutionFilter1D(target, internal, width, format, type, image);
+}
+
+/* Records glConvolutionFilter2D. */
+void APIENTRY save_ConvolutionFilter2D(GLenum target, GLenum internal, GLsizei width, GLsizei height,
+                                       GLenum format, GLenum type, const void *image) {
+  save_filter(target, internal, width, height, format, type, image);
+  if (sgl_list_executes()) sgl_ConvolutionFilter2D(target, internal, width, height, format, type, image);
+}
+
+/* Plays a recorded glSeparableFilter2D. */
+static void play_SeparableFilter2D(const sgl_cell *a) {
+  WITH_STORE((const sgl_pixelstore *)a[9].p,
+             sgl_SeparableFilter2D(a[1].u, a[2].u, a[3].i, a[4].i, a[5].u, a[6].u, a[7].p, a[8].p));
+}
+
+/* Records glSeparableFilter2D, with copies of the row and the column. */
+void APIENTRY save_SeparableFilter2D(GLenum target, GLenum internal, GLsizei width, GLsizei height,
+                                     GLenum format, GLenum type, const void *row, const void *column) {
+  sgl_node *n = sgl_list_add_hand(play_SeparableFilter2D, 9, NULL);
+  if (n) {
+    sgl_cell *a = n->args;
+    a[1].u = target;
+    a[2].u = internal;
+    a[3].i = width;
+    a[4].i = height;
+    a[5].u = format;
+    a[6].u = type;
+    a[7].p = row && width > 0 ? sgl_list_copy(row, sgl_image_bytes(&sgl_ctx->c.unpack, width, 1, format, type)) : NULL;
+    a[8].p = column && height > 0 ? sgl_list_copy(column, sgl_image_bytes(&sgl_ctx->c.unpack, height, 1, format, type))
+                                  : NULL;
+    a[9].p = save_store();
+  }
+  if (sgl_list_executes()) sgl_SeparableFilter2D(target, internal, width, height, format, type, row, column);
+}

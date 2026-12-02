@@ -188,6 +188,41 @@ EXTENSIONS += [
     ("void", "MultiTexCoord2fvSGIS", "GLenum target, const GLfloat *v"),
 ]
 
+# The imaging subset of OpenGL 1.2 (GL_ARB_imaging). glColorTable,
+# glColorSubTable, glGetColorTable and glGetColorTableParameter are the
+# functions of GL_EXT_paletted_texture under their core names (see
+# ALIASES): one function serves the palettes and the imaging tables.
+IMAGING = [
+    ("void", "ColorTableParameterfv", "GLenum target, GLenum pname, const GLfloat *params"),
+    ("void", "ColorTableParameteriv", "GLenum target, GLenum pname, const GLint *params"),
+    ("void", "CopyColorTable", "GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width"),
+    ("void", "CopyColorSubTable", "GLenum target, GLsizei start, GLint x, GLint y, GLsizei width"),
+    ("void", "ConvolutionFilter1D", "GLenum target, GLenum internalformat, GLsizei width, GLenum format, GLenum type, const void *image"),
+    ("void", "ConvolutionFilter2D", "GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *image"),
+    ("void", "ConvolutionParameterf", "GLenum target, GLenum pname, GLfloat params"),
+    ("void", "ConvolutionParameterfv", "GLenum target, GLenum pname, const GLfloat *params"),
+    ("void", "ConvolutionParameteri", "GLenum target, GLenum pname, GLint params"),
+    ("void", "ConvolutionParameteriv", "GLenum target, GLenum pname, const GLint *params"),
+    ("void", "CopyConvolutionFilter1D", "GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width"),
+    ("void", "CopyConvolutionFilter2D", "GLenum target, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height"),
+    ("void", "GetConvolutionFilter", "GLenum target, GLenum format, GLenum type, void *image"),
+    ("void", "GetConvolutionParameterfv", "GLenum target, GLenum pname, GLfloat *params"),
+    ("void", "GetConvolutionParameteriv", "GLenum target, GLenum pname, GLint *params"),
+    ("void", "GetSeparableFilter", "GLenum target, GLenum format, GLenum type, void *row, void *column, void *span"),
+    ("void", "SeparableFilter2D", "GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *row, const void *column"),
+    ("void", "GetHistogram", "GLenum target, GLboolean reset, GLenum format, GLenum type, void *values"),
+    ("void", "GetHistogramParameterfv", "GLenum target, GLenum pname, GLfloat *params"),
+    ("void", "GetHistogramParameteriv", "GLenum target, GLenum pname, GLint *params"),
+    ("void", "GetMinmax", "GLenum target, GLboolean reset, GLenum format, GLenum type, void *values"),
+    ("void", "GetMinmaxParameterfv", "GLenum target, GLenum pname, GLfloat *params"),
+    ("void", "GetMinmaxParameteriv", "GLenum target, GLenum pname, GLint *params"),
+    ("void", "Histogram", "GLenum target, GLsizei width, GLenum internalformat, GLboolean sink"),
+    ("void", "Minmax", "GLenum target, GLenum internalformat, GLboolean sink"),
+    ("void", "ResetHistogram", "GLenum target"),
+    ("void", "ResetMinmax", "GLenum target"),
+]
+EXTENSIONS += IMAGING
+
 # Other names of the functions: the names of the ARB and EXT extensions
 # that became part of OpenGL. Each is exported and given by
 # wglGetProcAddress, and calls the entry of the core name.
@@ -218,6 +253,25 @@ ALIASES = dict(
                                 "AreTexturesResident", "PrioritizeTextures", "CopyTexImage1D",
                                 "CopyTexImage2D", "CopyTexSubImage1D", "CopyTexSubImage2D",
                                 "TexSubImage1D", "TexSubImage2D")]
+    # The imaging subset: the core names of the palette functions, and
+    # the names of GL_SGI_color_table, GL_EXT_convolution and
+    # GL_EXT_histogram.
+    + [("ColorTable", "ColorTableEXT"), ("ColorSubTable", "ColorSubTableEXT"),
+       ("GetColorTable", "GetColorTableEXT"), ("GetColorTableParameteriv", "GetColorTableParameterivEXT"),
+       ("GetColorTableParameterfv", "GetColorTableParameterfvEXT"),
+       ("ColorTableSGI", "ColorTableEXT"), ("GetColorTableSGI", "GetColorTableEXT"),
+       ("GetColorTableParameterivSGI", "GetColorTableParameterivEXT"),
+       ("GetColorTableParameterfvSGI", "GetColorTableParameterfvEXT"),
+       ("ColorTableParameterfvSGI", "ColorTableParameterfv"),
+       ("ColorTableParameterivSGI", "ColorTableParameteriv"), ("CopyColorTableSGI", "CopyColorTable")]
+    + [(n + "EXT", n) for n in ("ConvolutionFilter1D", "ConvolutionFilter2D", "ConvolutionParameterf",
+                                "ConvolutionParameterfv", "ConvolutionParameteri", "ConvolutionParameteriv",
+                                "CopyConvolutionFilter1D", "CopyConvolutionFilter2D", "GetConvolutionFilter",
+                                "GetConvolutionParameterfv", "GetConvolutionParameteriv", "GetSeparableFilter",
+                                "SeparableFilter2D", "GetHistogram", "GetHistogramParameterfv",
+                                "GetHistogramParameteriv", "GetMinmax", "GetMinmaxParameterfv",
+                                "GetMinmaxParameteriv", "Histogram", "Minmax", "ResetHistogram",
+                                "ResetMinmax", "CopyColorSubTable")]
     # The names of the 3Dfx MiniGL for GL_SGIS_multitexture.
     + [("MTexCoord2fSGIS", "MultiTexCoord2fSGIS"), ("MTexCoord2fvSGIS", "MultiTexCoord2fvSGIS")])
 
@@ -244,7 +298,8 @@ THROUGH = set("""
 DrawArrays DrawElements DrawRangeElements ArrayElement ArrayElementEXT DrawArraysEXT
 Map1d Map2d PixelMapuiv PixelMapusv MultiDrawArrays MultiDrawElements
 PolygonOffsetEXT SelectTextureSGIS SelectTextureCoordSetSGIS SelectTextureTransformSGIS
-MultiTexCoord2fSGIS MultiTexCoord2fvSGIS
+MultiTexCoord2fSGIS MultiTexCoord2fvSGIS ColorTableParameteriv ConvolutionParameterf
+ConvolutionParameteri ConvolutionParameteriv
 """.split())
 
 # Canonical functions whose save function is hand-written (save_NAME in
@@ -254,7 +309,7 @@ HAND_SAVE = set("""
 TexImage1D TexImage2D TexImage3D TexSubImage1D TexSubImage2D TexSubImage3D DrawPixels Bitmap
 CompressedTexImage2D CompressedTexSubImage2D
 PolygonStipple CallLists Map1f Map2f PixelMapfv ColorTableEXT
-ColorSubTableEXT
+ColorSubTableEXT ConvolutionFilter1D ConvolutionFilter2D SeparableFilter2D
 """.split())
 
 # The number of elements of each pointer parameter of a canonical
@@ -274,6 +329,8 @@ POINTER_COUNTS = {
     ("LoadTransposeMatrixf", "m"): "16",
     ("MultTransposeMatrixf", "m"): "16",
     ("ClipPlane", "equation"): "4",
+    ("ColorTableParameterfv", "params"): "4",
+    ("ConvolutionParameterfv", "params"): "sgl_convolution_pname_count(pname)",
     ("PrioritizeTextures", "textures"): "n",
     ("PrioritizeTextures", "priorities"): "n",
 }
