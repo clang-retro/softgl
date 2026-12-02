@@ -1,8 +1,9 @@
 /* glide_sst1.c - the Glide 2 functions of the Glide back end, on the
- * registers of a 3dfx Voodoo Graphics (SST-1), Voodoo2, Voodoo Banshee
- * or Voodoo3 card, for 32-bit DOS. With these functions a DOS program needs no Glide
- * library: sgl_glide_sst1 fills an sgl_glide_api, and the Glide back end
- * (glide.c) uses it as it uses glide2x.dll on Windows.
+ * registers of a 3dfx Voodoo Graphics (SST-1), Voodoo2, Voodoo Banshee,
+ * Voodoo3, Voodoo4 or Voodoo5 card, for 32-bit DOS. With these
+ * functions a DOS program needs no Glide library: sgl_glide_sst1 fills
+ * an sgl_glide_api, and the Glide back end (glide.c) uses it as it uses
+ * glide2x.dll on Windows.
  *
  * The functions do only what glide.c needs: one board, one TMU, 16-bit
  * color with a 16-bit depth buffer, two color buffers, the texture
@@ -17,14 +18,19 @@
  *   base + 0x400000   the linear frame buffer (2048 bytes for each row)
  *   base + 0x800000   texture memory (writes only)
  *
- * The Banshee and the Voodoo3 have a VGA and one memory for the screen,
- * the 3D buffers and the textures. The driver sets a VBE mode, and the
+ * The Banshee, the Voodoo3 and the VSA-100 (the chip of the Voodoo4 and
+ * the Voodoo5) have a VGA and one memory for the screen, the 3D buffers
+ * and the textures. The driver sets a VBE mode, and the
  * 3D engine draws into the buffers that colBufferAddr and auxBufferAddr
  * give. The layout of BAR 0 of these cards:
  *
  *   base + 0x000000   the I/O registers (miscInit0 at 0x10)
  *   base + 0x200000   the 3D registers, as on the SST-1
  *   base + 0x600000   texture download (an offset from texBaseAddr)
+ *
+ * The VSA-100 has more 3D registers (renderMode and the SLI and
+ * anti-aliasing registers). Their facts come from the "h5" headers of
+ * the Glide 3 source of 3dfx.
  *
  * Part of clang-retro softgl, a software implementation of OpenGL.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -84,8 +90,20 @@ enum {
   R_COLBUFFERADDR = 0x1EC,
   R_COLBUFFERSTRIDE = 0x1F0,
   R_AUXBUFFERADDR = 0x1F4,
-  R_AUXBUFFERSTRIDE = 0x1F8
+  R_AUXBUFFERSTRIDE = 0x1F8,
+  /* The VSA-100 only (the Napalm registers of the Glide 3 source). */
+  R_RENDERMODE = 0x1E0,
+  R_STENCILMODE = 0x1E4,
+  R_SLICTRL = 0x20C,
+  R_AACTRL = 0x210
 };
+
+/* The bits of renderMode of the VSA-100: 16-bit color (0 in bits 0 and
+ * 1), the Y origin from bits 3 to 14 (bit 2), and the write masks of
+ * red, green, blue and alpha (bits 17 to 20). */
+#define RM_YORIGIN_SELECT 0x00000004u
+#define RM_YORIGIN_SHIFT 3
+#define RM_RGBA_WRITE 0x001E0000u
 
 /* The Banshee and the Voodoo3: the 3D registers and the texture download
  * in BAR 0, and the I/O register miscInit0 (bits 18 to 29: the Y origin
@@ -133,7 +151,8 @@ static struct {
   volatile uint8_t *regs;  /* the 3D registers */
   uint32_t phys;
   int type;                /* GR_SSTTYPE_VOODOO or GR_SSTTYPE_VOODOO2 */
-  int h3;                  /* a Banshee or a Voodoo3 */
+  int h3;                  /* a Banshee, a Voodoo3 or a VSA-100 */
+  int vsa;                 /* a VSA-100 (a Voodoo4 or a Voodoo5) */
   /* The Banshee and the Voodoo3: the frame buffer, the buffers (byte
    * offsets in video memory) and the first byte of the textures. */
   volatile uint8_t *lfb;
@@ -184,15 +203,20 @@ static void idle(void) {
 }
 
 /* The PCI IDs of the cards: the Voodoo Graphics, the Voodoo2, the
- * Banshee and the Voodoo3. */
-static const sgl_pci_id sst_ids[] = {{0x121A, 0x0001}, {0x121A, 0x0002}, {0x121A, 0x0003}, {0x121A, 0x0005}, {0, 0}};
+ * Banshee, the Voodoo3 and the VSA-100 (the Voodoo4 and the Voodoo5). */
+static const sgl_pci_id sst_ids[] = {{0x121A, 0x0001}, {0x121A, 0x0002}, {0x121A, 0x0003},
+                                     {0x121A, 0x0005}, {0x121A, 0x0009}, {0, 0}};
 
 /* grGlideInit: finds the first Voodoo card and maps its memory. */
 static void SGL_GLIDE_CALL gr_glide_init(void) {
   if (sst.base) return;
   memset(&sst, 0, sizeof sst);
   if (!sgl_pci_find(sst_ids, 0, &sst.pci)) return;
-  sst.h3 = sst.pci.device == 0x0003 || sst.pci.device == 0x0005;
+  /* The VSA-100 has the registers of the Voodoo3. On a Voodoo5, the
+   * driver uses only the first VSA-100: the BIOS sets the two chips
+   * without SLI for the VGA, and the first chip shows the screen. */
+  sst.vsa = sst.pci.device == 0x0009;
+  sst.h3 = sst.pci.device == 0x0003 || sst.pci.device == 0x0005 || sst.vsa;
   sst.type = sst.pci.device == 0x0001 ? GR_SSTTYPE_VOODOO : GR_SSTTYPE_VOODOO2;
   sst.phys = sgl_pci_bar(&sst.pci, 0);
   if (!sst.phys) return;
@@ -323,6 +347,15 @@ static int h3_open(int resolution, int origin) {
   *(volatile uint32_t *)(sst.base + H3_MISCINIT0) =
       (sst.misc0 & ~H3_YORIGIN_MASK) | ((uint32_t)(h - 1) << H3_YORIGIN_SHIFT);
   idle();
+  if (sst.vsa) {
+    /* The VSA-100 has more state: 16-bit color, the Y origin and the
+     * write masks in renderMode, no stencil test, no SLI and no
+     * anti-aliasing. Without the write masks, the chip writes no color. */
+    wr(R_RENDERMODE, RM_RGBA_WRITE | RM_YORIGIN_SELECT | ((uint32_t)(h - 1) << RM_YORIGIN_SHIFT));
+    wr(R_STENCILMODE, 0);
+    wr(R_SLICTRL, 0);
+    wr(R_AACTRL, 0);
+  }
   wr(R_COLBUFFERSTRIDE, sst.pitch);
   wr(R_AUXBUFFERSTRIDE, sst.pitch);
   wr(R_AUXBUFFERADDR, sst.aux);

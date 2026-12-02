@@ -1,5 +1,6 @@
 /* nv.h - a fake NVIDIA card for the host tests of the DOS Glide
- * drivers glide_nv3.c and glide_nv10.c. The fake gives the DOS
+ * drivers glide_nv3.c and glide_nv10.c. The test of the VSA-100
+ * (tests/vsa100.c) also uses it for glide_sst1.c. The fake gives the DOS
  * functions of softgl_dos.h (PCI, DPMI mappings and VBE) and keeps the
  * registers and video memory in system memory. The driver writes with
  * SGL_NV_STORE; the fake records each write, so that a test can examine
@@ -191,6 +192,15 @@ uint16_t sgl_pci_read16(const sgl_pci_device *d, int reg) {
 /* Writes a PCI configuration register: the fake does nothing. */
 void sgl_pci_write16(const sgl_pci_device *d, int reg, uint16_t value) { (void)d, (void)reg, (void)value; }
 
+/* Gives a 32-bit PCI configuration register: 0. */
+uint32_t sgl_pci_read32(const sgl_pci_device *d, int reg) {
+  (void)d, (void)reg;
+  return 0;
+}
+
+/* Writes a 32-bit PCI configuration register: the fake does nothing. */
+void sgl_pci_write32(const sgl_pci_device *d, int reg, uint32_t value) { (void)d, (void)reg, (void)value; }
+
 /* Gives region 0 or region 1 of the fake card. */
 uint32_t sgl_pci_bar(const sgl_pci_device *d, int bar) {
   (void)d;
@@ -212,8 +222,9 @@ void sgl_unmap_physical(volatile void *p) {
   fake.maps--;
 }
 
-/* Gives a VBE mode of 640 x 480 or 800 x 600 with an LFB: 15-bit color
- * for the modes 110h and 113h, 16-bit color for 111h and 114h. */
+/* Gives a VBE mode of 640 x 480 or 800 x 600 with an LFB at region 1:
+ * 15-bit color for the modes 110h and 113h, 16-bit color for 111h and
+ * 114h. */
 int sgl_vbe_mode_info(int mode, sgl_vbe_mode *out) {
   memset(out, 0, sizeof *out);
   out->attributes = 0x81;
@@ -224,6 +235,7 @@ int sgl_vbe_mode_info(int mode, sgl_vbe_mode *out) {
   }
   out->bits = (uint8_t)(mode == 0x110 || mode == 0x113 ? 15 : 16);
   out->stride = (uint16_t)(out->width * 2);
+  out->lfb = (uint32_t)FAKE_BAR1;
   return 1;
 }
 
