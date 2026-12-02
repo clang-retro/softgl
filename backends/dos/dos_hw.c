@@ -4,7 +4,7 @@
  * PCI uses configuration mechanism 1: the address goes to port 0CF8h
  * and the data is at port 0CFCh. Each PCI system from 1994 has it.
  * Physical memory uses DPMI functions 0800h and 0801h, which DOS/32A
- * has.
+ * has. The XMS blocks use <xms.h> of the C library, when it has one.
  *
  * Part of clang-retro softgl, a software implementation of OpenGL.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -127,6 +127,49 @@ void sgl_unmap_physical(volatile void *p) {
   m.address = (unsigned long)(uintptr_t)p;
   m.size = 0;
   __dpmi_free_physical_address_mapping(&m);
+}
+
+#if defined(__has_include)
+#if __has_include(<xms.h>)
+#include <xms.h>
+#define SGL_HAVE_XMS 1
+#endif
+#endif
+
+/* Allocates and locks a block of XMS memory of at least size bytes, on
+ * a 4 KB boundary (see softgl_dos.h). Without <xms.h> in the C library,
+ * gives 0. */
+int sgl_phys_alloc(uint32_t size, sgl_phys_block *out) {
+#ifdef SGL_HAVE_XMS
+  xms_handle_t h;
+  unsigned long phys, kb = ((unsigned long)size + 4096ul + 1023ul) / 1024ul;
+  memset(out, 0, sizeof *out);
+  if (xms_alloc(kb, &h) != 0) return 0;
+  if (xms_lock(h, &phys) != 0) {
+    xms_free(h);
+    return 0;
+  }
+  out->handle = h;
+  out->phys = (uint32_t)((phys + 0xFFFul) & ~0xFFFul);
+  out->size = (uint32_t)(kb * 1024ul - (out->phys - phys));
+  out->used = 1;
+  return 1;
+#else
+  (void)size;
+  memset(out, 0, sizeof *out);
+  return 0;
+#endif
+}
+
+/* Unlocks and frees a block of sgl_phys_alloc. */
+void sgl_phys_free(sgl_phys_block *block) {
+#ifdef SGL_HAVE_XMS
+  if (block->used) {
+    xms_unlock(block->handle);
+    xms_free(block->handle);
+  }
+#endif
+  memset(block, 0, sizeof *block);
 }
 
 /* Gives the time in milliseconds of the monotonic clock. */

@@ -1,7 +1,7 @@
 /* nv.h - a fake NVIDIA card for the host tests of the DOS Glide
  * drivers glide_nv3.c and glide_nv10.c. The test of the VSA-100
  * (tests/vsa100.c) also uses it for glide_sst1.c. The fake gives the DOS
- * functions of softgl_dos.h (PCI, DPMI mappings and VBE) and keeps the
+ * functions of softgl_dos.h (PCI, DPMI mappings, XMS blocks and VBE) and keeps the
  * registers and video memory in system memory. The driver writes with
  * SGL_NV_STORE; the fake records each write, so that a test can examine
  * the methods that went to the FIFO.
@@ -40,6 +40,11 @@
 /* The offset of the FIFO of channel 0 in region 0. */
 #define FAKE_FIFO 0x800000ul
 
+/* The physical address and the size of the fake system memory that
+ * sgl_phys_alloc gives (region 2 of the log). */
+#define FAKE_RAM 0x10000000ul
+#define FAKE_RAM_SIZE 0x1000000ul
+
 /* A recorded write: the byte offset in its region (0: registers, 1:
  * video memory) and the value. */
 typedef struct {
@@ -52,6 +57,9 @@ static struct {
   uint16_t device;     /* the PCI device ID */
   uint32_t memory;     /* the video memory that VBE gives */
   uint8_t *regs, *vram; /* region 0 and region 1 */
+  uint8_t *ram;         /* the fake system memory (region 2) */
+  uint32_t ram_used;    /* the bytes of ram that sgl_phys_alloc gave */
+  int phys_blocks;      /* the blocks that are not free */
   fake_write *log;
   size_t count, capacity;
   uint32_t ms;
@@ -73,6 +81,8 @@ static inline void fake_store(volatile void *addr, uint32_t value) {
     w->region = 0, w->offset = (uint32_t)(p - fake.regs);
   } else if (p >= fake.vram && p < fake.vram + FAKE_VRAM_SIZE) {
     w->region = 1, w->offset = (uint32_t)(p - fake.vram);
+  } else if (fake.ram && p >= fake.ram && p < fake.ram + FAKE_RAM_SIZE) {
+    w->region = 2, w->offset = (uint32_t)(p - fake.ram);
   } else {
     abort();
   }
@@ -90,9 +100,13 @@ static inline void fake_reset(uint16_t device, uint32_t memory) {
   uint16_t free_bytes = 0x200;
   if (!fake.regs) fake.regs = (uint8_t *)malloc(FAKE_REGS_SIZE);
   if (!fake.vram) fake.vram = (uint8_t *)malloc(FAKE_VRAM_SIZE);
-  if (!fake.regs || !fake.vram) abort();
+  if (!fake.ram) fake.ram = (uint8_t *)malloc(FAKE_RAM_SIZE);
+  if (!fake.regs || !fake.vram || !fake.ram) abort();
   memset(fake.regs, 0, FAKE_REGS_SIZE);
   memset(fake.vram, 0, FAKE_VRAM_SIZE);
+  memset(fake.ram, 0, FAKE_RAM_SIZE);
+  fake.ram_used = 0;
+  fake.phys_blocks = 0;
   /* FifoFree of subchannel 0: an empty FIFO of 512 bytes. */
   memcpy(fake.regs + FAKE_FIFO + 0x10, &free_bytes, 2);
   fake.device = device;
@@ -216,6 +230,7 @@ volatile void *sgl_map_physical(uint32_t phys, uint32_t size) {
   fake.maps++;
   if (phys >= FAKE_BAR0 && phys - FAKE_BAR0 + size <= FAKE_REGS_SIZE) return fake.regs + (phys - FAKE_BAR0);
   if (phys >= FAKE_BAR1 && phys - FAKE_BAR1 + size <= FAKE_VRAM_SIZE) return fake.vram + (phys - FAKE_BAR1);
+  if (phys >= FAKE_RAM && phys - FAKE_RAM + size <= FAKE_RAM_SIZE) return fake.ram + (phys - FAKE_RAM);
   fake.maps--;
   return NULL;
 }
@@ -224,6 +239,26 @@ volatile void *sgl_map_physical(uint32_t phys, uint32_t size) {
 void sgl_unmap_physical(volatile void *p) {
   (void)p;
   fake.maps--;
+}
+
+/* Gives a block of the fake system memory, on a 4 KB boundary. Gives 0
+ * when the fake memory is full. */
+int sgl_phys_alloc(uint32_t size, sgl_phys_block *out) {
+  uint32_t bytes = (size + 0xFFFu) & ~0xFFFu;
+  memset(out, 0, sizeof *out);
+  if (bytes > FAKE_RAM_SIZE - fake.ram_used) return 0;
+  out->phys = (uint32_t)FAKE_RAM + fake.ram_used;
+  out->size = bytes;
+  out->used = 1;
+  fake.ram_used += bytes;
+  fake.phys_blocks++;
+  return 1;
+}
+
+/* Frees a block of sgl_phys_alloc: the fake only counts the blocks. */
+void sgl_phys_free(sgl_phys_block *block) {
+  if (block->used) fake.phys_blocks--;
+  memset(block, 0, sizeof *block);
 }
 
 /* Gives a VBE mode of 640 x 480 or 800 x 600 with an LFB at region 1:

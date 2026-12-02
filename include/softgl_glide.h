@@ -250,6 +250,14 @@ int sgl_glide_pm2(sgl_glide_api *api);
  * Gives 1 on success. The code is in backends/glide/glide_savage.c. */
 int sgl_glide_savage(sgl_glide_api *api);
 
+/* Fills api with the built-in driver for the graphics of an Intel i810
+ * or i815 chipset, for 32-bit DOS (not tested). The driver gets its
+ * buffers from the XMS driver (sgl_phys_alloc), adds them to the
+ * graphics translation table, and writes to the LP ring. It uses the
+ * VBE BIOS. Gives 1 on success. The code is in
+ * backends/glide/glide_i810.c. */
+int sgl_glide_i810(sgl_glide_api *api);
+
 /* Fills api with the built-in driver for an NVIDIA RIVA TNT, TNT2 or
  * Vanta card, for 32-bit DOS (not tested). The driver writes to the
  * FIFO of channel 0 and uses the VBE BIOS. The driver sets the limits
@@ -288,7 +296,7 @@ int sgl_glide_pvr(sgl_glide_api *api);
 /* Fills api with the built-in driver of the first 3D card that is in
  * the computer (32-bit DOS). With name ("voodoo", "powervr", "virge",
  * "matrox", "ati", "rage128", "radeon", "sis", "permedia2", "savage",
- * "tnt", "geforce3", "geforce" or "riva128"), only that driver is
+ * "i810", "tnt", "geforce3", "geforce" or "riva128"), only that driver is
  * tried. Gives the name of the driver, or NULL when there is
  * no card. The code is in backends/glide/glide_dos.c. */
 const char *sgl_glide_dos(sgl_glide_api *api, const char *name);
