@@ -273,6 +273,58 @@ int main(int argc, char **argv) {
   } else {
     printf("no single buffer: the driver has no RenderBuffer\n");
   }
+  /* 8: a double-buffered window of 200 x 150 at (100, 50), as the floater
+   * of a screen saver. The logic operation draws the quad in software;
+   * sgl_present copies it to the card before the swap. */
+  {
+    static uint32_t small[200 * 150];
+    sgl_glide w = {0};
+    int bx = 100, by = HEIGHT - 50 - 150;
+    ctx = sgl_create_context(NULL);
+    if (!ctx || !sgl_set_buffer(ctx, 200, 150, small, 200) || !sgl_make_current(ctx)) {
+      printf("FAIL not sufficient memory\n");
+      return 1;
+    }
+    w.api = &api;
+    w.width = WIDTH;
+    w.height = HEIGHT;
+    w.flags = SGL_GLIDE_NO_VSYNC;
+    w.x = 100;
+    w.y = 50;
+    w.border = 0x404040;
+    if (!sgl_glide_attach(&w, ctx)) {
+      printf("FAIL the card does not open a window\n");
+      failures++;
+    } else {
+      glViewport(0, 0, 200, 150);
+      glMatrixMode(GL_PROJECTION);
+      glLoadIdentity();
+      glOrtho(0, 200, 0, 150, -1, 1);
+      glMatrixMode(GL_MODELVIEW);
+      glLoadIdentity();
+      glClearColor(0, 0, 1, 1);
+      glClear(GL_COLOR_BUFFER_BIT);
+      glEnable(GL_COLOR_LOGIC_OP);
+      glLogicOp(GL_COPY);
+      glColor3f(1, 0, 0);
+      quad(10, 10, 60, 60, 0);
+      glDisable(GL_COLOR_LOGIC_OP);
+      sgl_present(ctx);
+      expect("window border", 20, 20, 64, 64, 64, 8);
+      expect("window clear", bx + 180, by + 120, 0, 0, 255, 8);
+      expect("window software quad", bx + 30, by + 30, 255, 0, 0, 8);
+      /* The next frame has no clear and nothing on the card: the
+       * software quad must still go to the card. */
+      glEnable(GL_COLOR_LOGIC_OP);
+      glColor3f(0, 1, 0);
+      quad(100, 10, 150, 60, 0);
+      glDisable(GL_COLOR_LOGIC_OP);
+      sgl_present(ctx);
+      expect("window software only", bx + 120, by + 30, 0, 255, 0, 8);
+    }
+    sgl_make_current(NULL);
+    sgl_destroy_context(ctx);
+  }
   printf("%d triangles on the card\n", triangles);
   if (triangles < 10) {
     printf("FAIL the card drew too few triangles\n");

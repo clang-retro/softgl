@@ -504,6 +504,16 @@ static void test_window(void) {
   triangle();
   /* x is 320 - 100 = 220 at most; the bottom is 240 - 30 - 80 = 130. */
   check("window moved", gr.tri[0].x == 245.0f && gr.tri[0].y == 150.0f);
+  /* A frame that softgl draws all in software, with no clear: it reads
+   * the new back buffer first, and the present copies it to the card. */
+  glEnable(GL_STENCIL_TEST);
+  triangle();
+  sgl_present(c);
+  gr.locks_read = gr.locks_write = 0;
+  triangle();
+  glDisable(GL_STENCIL_TEST);
+  sgl_present(c);
+  check("software frame after a swap", gr.locks_read == 1 && gr.locks_write >= 1);
   sgl_destroy_context(c);
   check("close of a window", gr.closes == 1);
 }

@@ -857,7 +857,7 @@ static void gr_present(void *user, sgl_context *c, const uint32_t *pixels, int w
                        long rowpixels) {
   sgl_glide *g = (sgl_glide *)user;
   gr_state *s = (gr_state *)g->state;
-  (void)c, (void)pixels, (void)width, (void)height, (void)rowpixels;
+  (void)pixels, (void)width, (void)height, (void)rowpixels;
   to_hardware(s);
   s->frame++;
   if (s->single) {
@@ -870,6 +870,7 @@ static void gr_present(void *user, sgl_context *c, const uint32_t *pixels, int w
       border(s, g);
       s->hw_newer[0] = 1;
       s->soft_newer[0] = 0;
+      c->be_pending |= SGL_BE_HARDWARE;
     }
     return;
   }
@@ -881,9 +882,10 @@ static void gr_present(void *user, sgl_context *c, const uint32_t *pixels, int w
     border(s, g);
   }
   /* The new back buffer is the card's: softgl must read it before it
-   * draws. */
+   * draws, also when no primitive or clear goes to the card first. */
   s->hw_newer[0] = 1;
   s->soft_newer[0] = 0;
+  c->be_pending |= SGL_BE_HARDWARE;
 }
 
 /* The detach entry: closes the screen and frees the state. */
@@ -989,13 +991,12 @@ int sgl_glide_attach(sgl_glide *g, sgl_context *ctx) {
   }
   /* softgl culls; the card draws both faces. */
   gr->CullMode(GR_CULL_DISABLE);
-  if (s->single) {
-    /* The card draws on the screen. The screen gets the border color
-     * out of the window; the first copy to the card puts the picture of
-     * softgl in the window. */
-    gr->RenderBuffer(GR_BUFFER_FRONTBUFFER);
-    if (s->window) border(s, g);
-  }
+  /* A single-buffered context draws on the screen (the front buffer). */
+  if (s->single) gr->RenderBuffer(GR_BUFFER_FRONTBUFFER);
+  /* The buffer that the card draws gets the border color out of the
+   * window; the first copy to the card puts the picture of softgl in the
+   * window. */
+  if (s->window) border(s, g);
   s->soft_newer[0] = s->soft_newer[1] = 1;
   g->state = s;
   if (!sgl_set_backend(ctx, &gr_backend, g)) {
