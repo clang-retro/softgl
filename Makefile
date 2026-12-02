@@ -21,6 +21,9 @@
 #                   and library (X11_CFLAGS and X11_LIBS)
 #   make x11-check  builds and runs the GLX test. It needs an X server
 #                   (DISPLAY), for example Xvfb
+#   make mac        builds build/libsoftgl-mac.a (the AGL calls for 68k
+#                   Macs), its example and its test, with the 68k Mac
+#                   compiler and the mac-sdk sysroot (MAC_SDK)
 #
 # Set CC, CFLAGS and AR for a cross compiler, for example:
 #   make CC="clang --target=m68k-apple-macos" AR=llvm-ar
@@ -104,6 +107,38 @@ $(OUT)/tests/x11/%: tests/x11/%.c $(OUT)/libsoftgl-x11.a $(OUT)/libsoftgl.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -std=gnu99 -Wall -Iinclude $(X11_CFLAGS) -c $< -o $@.o
 	$(if $(NURBS_SRCS),$(CXX),$(CC)) $(CFLAGS) $@.o $(OUT)/libsoftgl-x11.a $(OUT)/libsoftgl.a $(X11_LIBS) -lm -o $@
+
+# The AGL calls for 68k Macs. Build them with
+# CC="clang --target=m68k-apple-macos -mcmodel=large" and the classic
+# Mac OS sysroot of mac-sdk in MAC_SDK. tools/macapp.py of the sysroot
+# links the applications with the clang in MAC_CLANG.
+MAC_SDK ?= macos-classic
+MAC_CLANG ?= clang
+MAC_CFLAGS := -isystem $(MAC_SDK)/lib/include -idirafter $(MAC_SDK)/include
+MAC_SRCS := backends/mac/agl.c
+MAC_OBJS := $(patsubst %.c,$(OUT)/%.o,$(MAC_SRCS))
+
+mac: $(OUT)/libsoftgl-mac.a $(OUT)/examples/mac/maccube.bin $(OUT)/tests/mac/agltest.bin
+
+$(OUT)/libsoftgl-mac.a: $(MAC_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+$(OUT)/backends/mac/%.o: backends/mac/%.c include/softgl.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGL_CFLAGS) $(MAC_CFLAGS) -std=gnu99 -c $< -o $@
+
+$(OUT)/examples/mac/%.bin: examples/mac/%.c $(OUT)/libsoftgl-mac.a $(OUT)/libsoftgl.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -std=gnu99 -Wall -Iinclude $(MAC_CFLAGS) -c $< -o $@.o
+	CLANG=$(MAC_CLANG) $(PYTHON) $(MAC_SDK)/tools/macapp.py --cpu 68k --large --name $* -o $@ $@.o \
+	  $(OUT)/libsoftgl-mac.a $(OUT)/libsoftgl.a
+
+$(OUT)/tests/mac/%.bin: tests/mac/%.c $(OUT)/libsoftgl-mac.a $(OUT)/libsoftgl.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -std=gnu99 -Wall -Iinclude $(MAC_CFLAGS) -c $< -o $@.o
+	CLANG=$(MAC_CLANG) $(PYTHON) $(MAC_SDK)/tools/macapp.py --cpu 68k --large --name $* -o $@ $@.o \
+	  $(OUT)/libsoftgl-mac.a $(OUT)/libsoftgl.a
 
 # The Atari back end. Build it with the Atari TOS compiler.
 ATARI_SRCS := backends/atari/atari.c backends/common/c2p.c
@@ -201,4 +236,4 @@ dispatch:
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all amiga atari glide glide-dos os2 x11 x11-check tests check dispatch clean
+.PHONY: all amiga atari glide glide-dos os2 x11 x11-check mac tests check dispatch clean

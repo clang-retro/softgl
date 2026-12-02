@@ -17,3 +17,5 @@
 - [OS/2](os2.md): the `pgl` calls, for OpenGL in Presentation Manager
   windows.
 - [GLX](glx.md): the GLX calls, for OpenGL in X11 windows.
+- [Classic Mac OS](mac.md): the AGL calls, for OpenGL in windows on
+  68k Macs.

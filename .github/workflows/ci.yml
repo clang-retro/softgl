@@ -99,6 +99,12 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # The classic Mac OS sysroot of mac-sdk, for the AGL calls. It comes
+      # first: the next step sets $CLANG_RETRO to the compiler.
+      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+        with:
+          sysroots: macos-classic
+          path: ${{ runner.temp }}/mac
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
       # Also the Amiga back ends and the examples, which link the renderer.
@@ -112,6 +118,23 @@ jobs:
           make -j"$(nproc)" OUT=build-atari AR="$CLANG_RETRO/bin/llvm-ar" \
             CC="$CLANG_RETRO/bin/clang --config=atari.cfg" \
             CXX="$CLANG_RETRO/bin/clang++ --config=atari.cfg" CFLAGS="-O2 -Werror" all atari
+      # The AGL calls for 68k Macs, the example and the test. The test
+      # runs in tools/sim68k.py of mac-sdk, as a 68000 (black and white
+      # copy) and as a 68020 (32-bit PixMap copy).
+      - name: Build for 68k Mac OS and run the AGL test
+        run: |
+          mac="$RUNNER_TEMP/mac/macos-classic"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q unicorn
+          make -j"$(nproc)" OUT=build-mac AR="$CLANG_RETRO/bin/llvm-ar" NURBS=0 \
+            CC="$CLANG_RETRO/bin/clang --target=m68k-apple-macos -mcmodel=large -isystem $mac/lib/include" \
+            MAC_SDK="$mac" MAC_CLANG="$CLANG_RETRO/bin/clang" CFLAGS="-O2 -Werror" all mac
+          for cpu in 68000 68020; do
+            "$RUNNER_TEMP/venv/bin/python" "$mac/tools/sim68k.py" --cpu $cpu --os --files --exit-anywhere \
+              build-mac/tests/mac/agltest.bin > sim.txt || { cat sim.txt; exit 1; }
+            cat sim.txt | tail -3
+            grep -q "^all ok" sim.txt && ! grep -q "^screen: CopyBits" sim.txt || { cat sim.txt; exit 1; }
+          done
 
   # The pgl calls of 32-bit OS/2 (backends/os2) and the PM example. The
   # nightly has no OS/2 sysroot, so the job builds it with os2-sdk's

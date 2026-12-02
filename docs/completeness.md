@@ -66,7 +66,7 @@ The status words are:
 | WGL | Windows ports of clang-retro MFC | Done | `port/src/opengl_soft.cpp` of MFC uses softgl. |
 | PGL | OS/2 Presentation Manager | Done | [os2.md](os2.md) |
 | AGL | Classic Mac OS, PowerPC | Done | The mac-sdk links to Apple OpenGL. softgl is not used. |
-| AGL | Classic Mac OS, 68k | Missing | MFC gives WGL on 68k. There is no AGL for 68k programs. |
+| AGL | Classic Mac OS, 68k | Done | AGL 2.0 with `CopyBits`. Refer to [mac.md](mac.md). |
 | GLX | X11 systems | Done | GLX 1.3 on Xlib, with `XPutImage`. Refer to [glx.md](glx.md). |
 | Amiga | AmigaOS | Partial | The `sgl_amiga` calls only. There is no StormMesa or MiniGL interface. |
 | Atari | TOS and MiNT | Partial | The `sgl_atari` calls only. |
