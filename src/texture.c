@@ -458,8 +458,10 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
   int max = three ? SGL_MAX_3D_TEXTURE_SIZE : SGL_MAX_TEXTURE_SIZE;
   int W = w, H = h, D = d, x, y, z;
   size_t n;
-  if (level < 0 || level >= SGL_MAX_TEXTURE_LEVELS || border < 0 || border > 1 || wl < 0 ||
-      hl < 0 || dl < 0 || w > max + 2 || h > max + 2 || d > max + 2) {
+  /* GL_ARB_texture_non_power_of_two: a size is not always a power of
+   * two (then its log is -1). */
+  if (level < 0 || level >= SGL_MAX_TEXTURE_LEVELS || border < 0 || border > 1 || w - 2 * border < 1 ||
+      h - 2 * tb < 1 || d - 2 * db < 1 || w > max + 2 || h > max + 2 || d > max + 2) {
     sgl_error(GL_INVALID_VALUE);
     return 0;
   }

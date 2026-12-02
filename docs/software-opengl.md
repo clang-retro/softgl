@@ -108,6 +108,11 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
     or only the back state of `GL_EXT_stencil_two_side` when
     `glActiveStencilFaceEXT(GL_BACK)` selects it.
   - `GL_EXT_texture_filter_anisotropic`
+  - `GL_ARB_texture_non_power_of_two`: the width, the height and the
+    depth of a texture image can be any size from 1 to the maximum.
+    All the wrap modes and the mipmaps operate with these sizes.
+    `GL_REPEAT` and `GL_MIRRORED_REPEAT` are slower with these sizes.
+    The hardware back ends do not use these textures.
   - `GL_SGIS_texture_border_clamp`, `GL_IBM_texture_mirrored_repeat`,
     `GL_NV_texgen_reflection` and `GL_EXT_clip_volume_hint`
 - `wglGetProcAddress` also gives the functions of these extensions by
@@ -280,8 +285,8 @@ that uses one unit is not slower with 2 units in the build.
 
 ### 3D textures
 
-A 3D texture is a stack of 2D images. The size of each side must be a
-power of two, and not more than `SGL_MAX_3D_TEXTURE_SIZE` (default 64).
+A 3D texture is a stack of 2D images. The size of each side must not
+be more than `SGL_MAX_3D_TEXTURE_SIZE` (default 64).
 A 64 x 64 x 64 texture uses 1 MB. Set a smaller value for a small
 machine:
 
@@ -587,7 +592,6 @@ In clang-retro MFC:
 
 - Dithering has no effect. The buffer has 8 bits for each component.
 - Smooth points, lines and polygons are drawn without antialiasing.
-- The width and the height of a texture must be powers of two.
 - There is no multisample buffer. Thus multisample antialiasing has
   no effect.
 - There is no compressed format for 1D and 3D textures.

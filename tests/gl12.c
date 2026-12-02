@@ -277,8 +277,12 @@ static void test_3d(void) {
   quad_r(0, 1);
   expect("3D sub image", 40, 32, 0xFFFF00, 0);
   expect("3D other image", 20, 32, 0x00FF00, 0);
+  /* GL_ARB_texture_non_power_of_two permits a width of 3. A width of 0
+   * is not permitted. */
   glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA, 3, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, img);
-  check("width 3 is GL_INVALID_VALUE", glGetError() == GL_INVALID_VALUE);
+  check("width 3 is permitted", glGetError() == GL_NO_ERROR);
+  glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA, 0, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, img);
+  check("width 0 is GL_INVALID_VALUE", glGetError() == GL_INVALID_VALUE);
   glDisable(GL_TEXTURE_3D);
   glDisable(GL_TEXTURE_2D);
   glDeleteTextures(1, &t);

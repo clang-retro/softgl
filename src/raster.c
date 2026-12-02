@@ -20,8 +20,20 @@
 
 /* The wrap modes of the rasterizer. WRAP_CLAMP is GL_CLAMP: the
  * coordinate is clamped to [0, 1], and the linear filter mixes the
- * texels of the edge with the border. */
-enum { WRAP_REPEAT, WRAP_EDGE, WRAP_BORDER, WRAP_MIRROR, WRAP_CLAMP };
+ * texels of the edge with the border. WRAP_REPEAT_N and WRAP_MIRROR_N
+ * are GL_REPEAT and GL_MIRRORED_REPEAT for a size that is not a power
+ * of two (GL_ARB_texture_non_power_of_two). */
+enum { WRAP_REPEAT, WRAP_EDGE, WRAP_BORDER, WRAP_MIRROR, WRAP_CLAMP, WRAP_REPEAT_N, WRAP_MIRROR_N };
+
+/* Changes a wrap mode for an axis of size n: GL_REPEAT and
+ * GL_MIRRORED_REPEAT need a division when n is not a power of two. */
+static int wrap_for_size(int mode, int n) {
+  if (n & (n - 1)) {
+    if (mode == WRAP_REPEAT) return WRAP_REPEAT_N;
+    if (mode == WRAP_MIRROR) return WRAP_MIRROR_N;
+  }
+  return mode;
+}
 
 /* Gives the WRAP_ value of a wrap mode of glTexParameter. */
 static int wrap_of(GLenum mode) {
@@ -41,8 +53,9 @@ enum { FETCH_PLAIN, FETCH_3D, FETCH_CUBE, FETCH_DEPTH, FETCH_ANISO };
 typedef struct tunit {
   int kind;                     /* a FETCH_ value */
   const uint32_t *texels;
-  int tw, th, wmask, hmask, wlog;
-  int hlog, dmask;              /* a 3D texture: images of 1 << (wlog + hlog) texels */
+  int tw, th, wmask, hmask, wlog; /* wlog is -1 when tw is not a power of two */
+  int hlog, dmask;              /* a 3D texture: images of tw x th texels */
+  size_t image_size;            /* a 3D texture: tw x th */
   int wrap_s, wrap_t, wrap_r;   /* WRAP_ values */
   uint32_t border;              /* the border color, for WRAP_BORDER */
   /* The level with its border texels ((tw + 2) x rows), or NULL: then
@@ -178,6 +191,10 @@ static void setup_texture(frag *f, int k, int u, const sgl_texture *t, GLfloat r
   }
   x->hlog = lv->hlog;
   x->dmask = lv->depth - 1;
+  x->image_size = (size_t)lv->width * (size_t)lv->height;
+  x->wrap_s = wrap_for_size(x->wrap_s, lv->width);
+  x->wrap_t = wrap_for_size(x->wrap_t, lv->height);
+  x->wrap_r = wrap_for_size(x->wrap_r, lv->depth);
   x->three_d = t->target == GL_TEXTURE_3D;
   x->cube = t->target == GL_TEXTURE_CUBE_MAP;
   if (x->cube) {
@@ -383,8 +400,8 @@ static inline int mul255(int a, int b) {
 }
 
 /* Gives the texel index of x (any integer) by the wrap mode of a size
- * of mask + 1 texels (a power of two), or -1 or mask + 1 for the border
- * before or after the texels. */
+ * of mask + 1 texels, or -1 or mask + 1 for the border before or after
+ * the texels. WRAP_REPEAT and WRAP_MIRROR need a power of two. */
 static inline int wrap_coord(int x, int mask, int mode) {
   switch (mode) {
     case WRAP_REPEAT: return x & mask;
@@ -392,10 +409,22 @@ static inline int wrap_coord(int x, int mask, int mode) {
       int p = x & (2 * mask + 1);
       return p > mask ? 2 * mask + 1 - p : p;
     }
+    case WRAP_REPEAT_N: {
+      int p = x % (mask + 1);
+      return p < 0 ? p + mask + 1 : p;
+    }
+    case WRAP_MIRROR_N: {
+      int p = x % (2 * mask + 2);
+      if (p < 0) p += 2 * mask + 2;
+      return p > mask ? 2 * mask + 1 - p : p;
+    }
     case WRAP_BORDER: case WRAP_CLAMP: return x < 0 ? -1 : (x > mask ? mask + 1 : x);
     default: return x < 0 ? 0 : (x > mask ? mask : x);
   }
 }
+
+/* Gives the index of the first texel of row y of a level of unit f. */
+#define ROW(f, y) ((f)->wlog >= 0 ? (size_t)(y) << (f)->wlog : (size_t)(y) * (size_t)(f)->tw)
 
 /* Gives the texel at x, y (texel indices from wrap_coord) of the image
  * img of a unit. */
@@ -405,7 +434,7 @@ static inline uint32_t texel_at(const tunit *f, const uint32_t *img, int x, int 
     if (f->ring) return f->ring[(y + f->ring_dy) * f->ring_w + x + 1];
     return f->border;
   }
-  return img[(y << f->wlog) + x];
+  return img[ROW(f, y) + x];
 }
 
 /* Clamps s (texel units, 16.16) to [0, size] for GL_CLAMP. */
@@ -420,7 +449,7 @@ static inline uint32_t fetch_at(const tunit *f, const uint32_t *img, int32_t s, 
   if (!f->linear) {
     int x = s >> 16, y = t >> 16;
     if (f->wrap_s == WRAP_REPEAT && f->wrap_t == WRAP_REPEAT)
-      return img[((y & f->hmask) << f->wlog) + (x & f->wmask)];
+      return img[ROW(f, y & f->hmask) + (x & f->wmask)];
     /* The nearest filter with GL_CLAMP gives the texel of the edge. */
     return texel_at(f, img, wrap_coord(x, f->wmask, f->wrap_s == WRAP_CLAMP ? WRAP_EDGE : f->wrap_s),
                     wrap_coord(y, f->hmask, f->wrap_t == WRAP_CLAMP ? WRAP_EDGE : f->wrap_t));
@@ -456,7 +485,7 @@ static inline uint32_t fetch_at(const tunit *f, const uint32_t *img, int32_t s, 
 
 /* Gives the image z of a 3D texture, or NULL for the border. */
 static inline const uint32_t *image_of(const tunit *f, int z) {
-  return (unsigned)z > (unsigned)f->dmask ? NULL : f->texels + ((size_t)z << (f->wlog + f->hlog));
+  return (unsigned)z > (unsigned)f->dmask ? NULL : f->texels + (size_t)z * f->image_size;
 }
 
 /* Gives a texel of a 3D texture at s, t, r (texel units, 16.16). The
@@ -523,7 +552,7 @@ static uint32_t fetch_cube(const tunit *f, int32_t s, int32_t t, int32_t r) {
  * unit. */
 static inline uint32_t depth_at(const tunit *f, int x, int y) {
   if ((unsigned)x > (unsigned)f->wmask || (unsigned)y > (unsigned)f->hmask) return f->border_depth;
-  return f->texels[(y << f->wlog) + x];
+  return f->texels[ROW(f, y) + x];
 }
 
 /* Gives the value (0 to 255) of the depth texel d of a unit: the

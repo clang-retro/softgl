@@ -27,7 +27,7 @@ static const char kExtensions[] =
     "GL_ARB_texture_env_crossbar GL_ARB_texture_compression GL_EXT_texture_compression_s3tc GL_ARB_multisample "
     "GL_EXT_blend_color GL_EXT_blend_minmax GL_EXT_blend_subtract GL_EXT_blend_func_separate "
     "GL_NV_blend_square GL_EXT_stencil_wrap GL_EXT_texture_lod_bias GL_SGIS_generate_mipmap "
-    "GL_EXT_texture_filter_anisotropic "
+    "GL_EXT_texture_filter_anisotropic GL_ARB_texture_non_power_of_two "
     "GL_ARB_depth_texture GL_ARB_shadow GL_ARB_window_pos GL_EXT_multi_draw_arrays "
     "GL_ARB_point_parameters GL_EXT_point_parameters GL_EXT_secondary_color GL_EXT_fog_coord "
     "GL_ARB_vertex_buffer_object GL_ARB_occlusion_query GL_EXT_shadow_funcs "
