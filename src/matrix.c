@@ -155,14 +155,29 @@ static void mult(const sgl_matrix *m) {
 void APIENTRY sgl_MatrixMode(GLenum mode) {
   sgl_context *c = outside();
   if (!c) return;
-  switch (mode) {
-    case GL_MODELVIEW: c->stack = &c->modelview; break;
-    case GL_PROJECTION: c->stack = &c->projection; break;
-    case GL_TEXTURE: c->stack = &c->texture[c->a.active_texture]; break;
-    case GL_COLOR: c->stack = &c->color_matrix; break; /* the imaging subset */
-    default: sgl_error(GL_INVALID_ENUM); return;
+  sgl_stack *s = sgl_mode_stack(c, mode);
+  if (!s) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
   }
+  c->stack = s;
   c->a.matrix_mode = mode;
+}
+
+/* Gives the stack of matrix mode mode, or NULL when mode is not a
+ * matrix mode. */
+sgl_stack *sgl_mode_stack(sgl_context *c, GLenum mode) {
+  switch (mode) {
+    case GL_MODELVIEW: return &c->modelview;
+    case GL_PROJECTION: return &c->projection;
+    case GL_TEXTURE: return &c->texture[c->a.active_texture];
+    case GL_COLOR: return &c->color_matrix; /* the imaging subset */
+    default:
+      /* GL_ARB_vertex_program: the matrices of the programs. */
+      if (mode >= GL_MATRIX0_ARB && mode < GL_MATRIX0_ARB + SGL_MAX_PROGRAM_MATRICES)
+        return &c->program_matrix[mode - GL_MATRIX0_ARB];
+      return NULL;
+  }
 }
 
 /* glLoadIdentity: sets the top of the stack to the identity. */

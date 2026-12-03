@@ -1659,7 +1659,7 @@ void sgl_raster_point(sgl_context *c, const sgl_vertex *a, int side, GLfloat off
   frag f;
   tri t;
   int size, x0, y0, x, y, k, rgba[4];
-  GLfloat sz = c->a.point_size;
+  GLfloat sz = c->vp && c->a.enabled[SGL_VERTEX_PROGRAM_POINT_SIZE] ? a->psize : c->a.point_size;
   GLfloat tc[SGL_MAX_TEXTURE_UNITS][4];
   uint32_t z = (uint32_t)fix(sgl_clamp01(a->win[2]) * (GLfloat)SGL_Z_MAX);
   int sprite = c->a.enabled[SGL_POINT_SPRITE], replace = 0;

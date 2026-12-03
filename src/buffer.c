@@ -40,6 +40,7 @@ static int client_arrays(sgl_client *cl, sgl_array **out) {
   out[n++] = &cl->color2;
   out[n++] = &cl->fog;
   for (u = 0; u < SGL_MAX_TEXTURE_UNITS; u++) out[n++] = &cl->tex[u];
+  for (u = 0; u < SGL_MAX_VERTEX_ATTRIBS; u++) out[n++] = &cl->attrib[u];
   return n;
 }
 
@@ -47,8 +48,8 @@ static int client_arrays(sgl_client *cl, sgl_array **out) {
  * vertex array state of cl binds: glPushClientAttrib copies them, and
  * glPopClientAttrib and the end of a context let go of them. */
 void sgl_client_refs(sgl_client *cl, int delta) {
-  sgl_array *arr[7 + SGL_MAX_TEXTURE_UNITS];
-  sgl_buffer *b[2 + 7 + SGL_MAX_TEXTURE_UNITS];
+  sgl_array *arr[7 + SGL_MAX_TEXTURE_UNITS + SGL_MAX_VERTEX_ATTRIBS];
+  sgl_buffer *b[2 + 7 + SGL_MAX_TEXTURE_UNITS + SGL_MAX_VERTEX_ATTRIBS];
   int i, n = client_arrays(cl, arr), m = 0;
   b[m++] = cl->array_buffer;
   b[m++] = cl->element_buffer;
@@ -185,7 +186,7 @@ void APIENTRY sgl_DeleteBuffers(GLsizei n, const GLuint *buffers) {
   }
   for (i = 0; i < n; i++) {
     sgl_buffer *b = buffers[i] ? find_buffer(c->shared, buffers[i]) : NULL, **pp;
-    sgl_array *arr[7 + SGL_MAX_TEXTURE_UNITS];
+    sgl_array *arr[7 + SGL_MAX_TEXTURE_UNITS + SGL_MAX_VERTEX_ATTRIBS];
     int k, m;
     if (!b) continue;
     if (c->c.array_buffer == b) sgl_buffer_set(&c->c.array_buffer, NULL);

@@ -517,6 +517,68 @@ struct sgl_dispatch {
   void (APIENTRY *StencilOpSeparate)(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass);
   void (APIENTRY *StencilMaskSeparate)(GLenum face, GLuint mask);
   void (APIENTRY *StencilFuncSeparateATI)(GLenum frontfunc, GLenum backfunc, GLint ref, GLuint mask);
+  void (APIENTRY *VertexAttrib1sARB)(GLuint index, GLshort x);
+  void (APIENTRY *VertexAttrib1svARB)(GLuint index, const GLshort *v);
+  void (APIENTRY *VertexAttrib1fARB)(GLuint index, GLfloat x);
+  void (APIENTRY *VertexAttrib1fvARB)(GLuint index, const GLfloat *v);
+  void (APIENTRY *VertexAttrib1dARB)(GLuint index, GLdouble x);
+  void (APIENTRY *VertexAttrib1dvARB)(GLuint index, const GLdouble *v);
+  void (APIENTRY *VertexAttrib2sARB)(GLuint index, GLshort x, GLshort y);
+  void (APIENTRY *VertexAttrib2svARB)(GLuint index, const GLshort *v);
+  void (APIENTRY *VertexAttrib2fARB)(GLuint index, GLfloat x, GLfloat y);
+  void (APIENTRY *VertexAttrib2fvARB)(GLuint index, const GLfloat *v);
+  void (APIENTRY *VertexAttrib2dARB)(GLuint index, GLdouble x, GLdouble y);
+  void (APIENTRY *VertexAttrib2dvARB)(GLuint index, const GLdouble *v);
+  void (APIENTRY *VertexAttrib3sARB)(GLuint index, GLshort x, GLshort y, GLshort z);
+  void (APIENTRY *VertexAttrib3svARB)(GLuint index, const GLshort *v);
+  void (APIENTRY *VertexAttrib3fARB)(GLuint index, GLfloat x, GLfloat y, GLfloat z);
+  void (APIENTRY *VertexAttrib3fvARB)(GLuint index, const GLfloat *v);
+  void (APIENTRY *VertexAttrib3dARB)(GLuint index, GLdouble x, GLdouble y, GLdouble z);
+  void (APIENTRY *VertexAttrib3dvARB)(GLuint index, const GLdouble *v);
+  void (APIENTRY *VertexAttrib4sARB)(GLuint index, GLshort x, GLshort y, GLshort z, GLshort w);
+  void (APIENTRY *VertexAttrib4svARB)(GLuint index, const GLshort *v);
+  void (APIENTRY *VertexAttrib4fARB)(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+  void (APIENTRY *VertexAttrib4fvARB)(GLuint index, const GLfloat *v);
+  void (APIENTRY *VertexAttrib4dARB)(GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w);
+  void (APIENTRY *VertexAttrib4dvARB)(GLuint index, const GLdouble *v);
+  void (APIENTRY *VertexAttrib4bvARB)(GLuint index, const GLbyte *v);
+  void (APIENTRY *VertexAttrib4ivARB)(GLuint index, const GLint *v);
+  void (APIENTRY *VertexAttrib4ubvARB)(GLuint index, const GLubyte *v);
+  void (APIENTRY *VertexAttrib4usvARB)(GLuint index, const GLushort *v);
+  void (APIENTRY *VertexAttrib4uivARB)(GLuint index, const GLuint *v);
+  void (APIENTRY *VertexAttrib4NbvARB)(GLuint index, const GLbyte *v);
+  void (APIENTRY *VertexAttrib4NsvARB)(GLuint index, const GLshort *v);
+  void (APIENTRY *VertexAttrib4NivARB)(GLuint index, const GLint *v);
+  void (APIENTRY *VertexAttrib4NubvARB)(GLuint index, const GLubyte *v);
+  void (APIENTRY *VertexAttrib4NusvARB)(GLuint index, const GLushort *v);
+  void (APIENTRY *VertexAttrib4NuivARB)(GLuint index, const GLuint *v);
+  void (APIENTRY *VertexAttrib4NubARB)(GLuint index, GLubyte x, GLubyte y, GLubyte z, GLubyte w);
+  void (APIENTRY *VertexAttribPointerARB)(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer);
+  void (APIENTRY *EnableVertexAttribArrayARB)(GLuint index);
+  void (APIENTRY *DisableVertexAttribArrayARB)(GLuint index);
+  void (APIENTRY *ProgramStringARB)(GLenum target, GLenum format, GLsizei len, const void *string);
+  void (APIENTRY *BindProgramARB)(GLenum target, GLuint program);
+  void (APIENTRY *DeleteProgramsARB)(GLsizei n, const GLuint *programs);
+  void (APIENTRY *GenProgramsARB)(GLsizei n, GLuint *programs);
+  void (APIENTRY *ProgramEnvParameter4dARB)(GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w);
+  void (APIENTRY *ProgramEnvParameter4dvARB)(GLenum target, GLuint index, const GLdouble *params);
+  void (APIENTRY *ProgramEnvParameter4fARB)(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+  void (APIENTRY *ProgramEnvParameter4fvARB)(GLenum target, GLuint index, const GLfloat *params);
+  void (APIENTRY *ProgramLocalParameter4dARB)(GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w);
+  void (APIENTRY *ProgramLocalParameter4dvARB)(GLenum target, GLuint index, const GLdouble *params);
+  void (APIENTRY *ProgramLocalParameter4fARB)(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+  void (APIENTRY *ProgramLocalParameter4fvARB)(GLenum target, GLuint index, const GLfloat *params);
+  void (APIENTRY *GetProgramEnvParameterdvARB)(GLenum target, GLuint index, GLdouble *params);
+  void (APIENTRY *GetProgramEnvParameterfvARB)(GLenum target, GLuint index, GLfloat *params);
+  void (APIENTRY *GetProgramLocalParameterdvARB)(GLenum target, GLuint index, GLdouble *params);
+  void (APIENTRY *GetProgramLocalParameterfvARB)(GLenum target, GLuint index, GLfloat *params);
+  void (APIENTRY *GetProgramivARB)(GLenum target, GLenum pname, GLint *params);
+  void (APIENTRY *GetProgramStringARB)(GLenum target, GLenum pname, void *string);
+  void (APIENTRY *GetVertexAttribdvARB)(GLuint index, GLenum pname, GLdouble *params);
+  void (APIENTRY *GetVertexAttribfvARB)(GLuint index, GLenum pname, GLfloat *params);
+  void (APIENTRY *GetVertexAttribivARB)(GLuint index, GLenum pname, GLint *params);
+  void (APIENTRY *GetVertexAttribPointervARB)(GLuint index, GLenum pname, void **pointer);
+  GLboolean (APIENTRY *IsProgramARB)(GLuint program);
 };
 
 /* The operation codes of the commands in a display list. */
@@ -641,6 +703,10 @@ enum sgl_op {
   SGL_OP_StencilFuncSeparate,
   SGL_OP_StencilOpSeparate,
   SGL_OP_StencilMaskSeparate,
+  SGL_OP_VertexAttrib4fARB,
+  SGL_OP_BindProgramARB,
+  SGL_OP_ProgramEnvParameter4fARB,
+  SGL_OP_ProgramLocalParameter4fARB,
   SGL_OP_COUNT
 };
 
@@ -918,6 +984,27 @@ void APIENTRY sgl_StencilFuncSeparate(GLenum face, GLenum func, GLint ref, GLuin
 void APIENTRY sgl_StencilOpSeparate(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass);
 void APIENTRY sgl_StencilMaskSeparate(GLenum face, GLuint mask);
 void APIENTRY sgl_StencilFuncSeparateATI(GLenum frontfunc, GLenum backfunc, GLint ref, GLuint mask);
+void APIENTRY sgl_VertexAttrib4fARB(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+void APIENTRY sgl_VertexAttribPointerARB(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer);
+void APIENTRY sgl_EnableVertexAttribArrayARB(GLuint index);
+void APIENTRY sgl_DisableVertexAttribArrayARB(GLuint index);
+void APIENTRY sgl_ProgramStringARB(GLenum target, GLenum format, GLsizei len, const void *string);
+void APIENTRY sgl_BindProgramARB(GLenum target, GLuint program);
+void APIENTRY sgl_DeleteProgramsARB(GLsizei n, const GLuint *programs);
+void APIENTRY sgl_GenProgramsARB(GLsizei n, GLuint *programs);
+void APIENTRY sgl_ProgramEnvParameter4fARB(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+void APIENTRY sgl_ProgramLocalParameter4fARB(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+void APIENTRY sgl_GetProgramEnvParameterdvARB(GLenum target, GLuint index, GLdouble *params);
+void APIENTRY sgl_GetProgramEnvParameterfvARB(GLenum target, GLuint index, GLfloat *params);
+void APIENTRY sgl_GetProgramLocalParameterdvARB(GLenum target, GLuint index, GLdouble *params);
+void APIENTRY sgl_GetProgramLocalParameterfvARB(GLenum target, GLuint index, GLfloat *params);
+void APIENTRY sgl_GetProgramivARB(GLenum target, GLenum pname, GLint *params);
+void APIENTRY sgl_GetProgramStringARB(GLenum target, GLenum pname, void *string);
+void APIENTRY sgl_GetVertexAttribdvARB(GLuint index, GLenum pname, GLdouble *params);
+void APIENTRY sgl_GetVertexAttribfvARB(GLuint index, GLenum pname, GLfloat *params);
+void APIENTRY sgl_GetVertexAttribivARB(GLuint index, GLenum pname, GLint *params);
+void APIENTRY sgl_GetVertexAttribPointervARB(GLuint index, GLenum pname, void **pointer);
+GLboolean APIENTRY sgl_IsProgramARB(GLuint program);
 
 /* The hand-written save functions (list.c). */
 void APIENTRY save_TexImage1D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLint border, GLenum format, GLenum type, const void *pixels);
@@ -940,6 +1027,7 @@ void APIENTRY save_CompressedTexSubImage2D(GLenum target, GLint level, GLint xof
 void APIENTRY save_ConvolutionFilter1D(GLenum target, GLenum internalformat, GLsizei width, GLenum format, GLenum type, const void *image);
 void APIENTRY save_ConvolutionFilter2D(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *image);
 void APIENTRY save_SeparableFilter2D(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *row, const void *column);
+void APIENTRY save_ProgramStringARB(GLenum target, GLenum format, GLsizei len, const void *string);
 
 /* Plays the generated command with code op and arguments a back. */
 void sgl_play_generated(int op, const sgl_cell *a);

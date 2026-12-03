@@ -37,7 +37,7 @@ static const char kExtensions[] =
     "GL_SGIS_multitexture GL_SGIS_texture_border_clamp GL_IBM_texture_mirrored_repeat "
     "GL_NV_texgen_reflection GL_EXT_clip_volume_hint GL_ARB_imaging GL_SGI_color_table "
     "GL_SGI_color_matrix GL_EXT_convolution GL_EXT_histogram GL_EXT_stencil_two_side "
-    "GL_ATI_separate_stencil";
+    "GL_ATI_separate_stencil GL_ARB_vertex_program GL_ARB_fragment_program";
 
 /* Records error e, if no error is recorded yet. */
 void sgl_error(GLenum e) {
@@ -120,6 +120,10 @@ int sgl_cap_index(GLenum cap) {
     case GL_SHARED_TEXTURE_PALETTE_EXT: return SGL_SHARED_TEXTURE_PALETTE;
     case GL_STENCIL_TEST_TWO_SIDE_EXT: return SGL_STENCIL_TEST_TWO_SIDE;
     case GL_POINT_SPRITE_ARB: return SGL_POINT_SPRITE;
+    case GL_VERTEX_PROGRAM_ARB: return SGL_VERTEX_PROGRAM;
+    case GL_FRAGMENT_PROGRAM_ARB: return SGL_FRAGMENT_PROGRAM;
+    case GL_VERTEX_PROGRAM_POINT_SIZE_ARB: return SGL_VERTEX_PROGRAM_POINT_SIZE;
+    case GL_VERTEX_PROGRAM_TWO_SIDE_ARB: return SGL_VERTEX_PROGRAM_TWO_SIDE;
     case GL_COLOR_TABLE: return SGL_COLOR_TABLE;
     case GL_POST_CONVOLUTION_COLOR_TABLE: return SGL_POST_CONVOLUTION_COLOR_TABLE;
     case GL_POST_COLOR_MATRIX_COLOR_TABLE: return SGL_POST_COLOR_MATRIX_COLOR_TABLE;
@@ -177,6 +181,7 @@ static void init_attrib(sgl_attrib *a) {
   a->normal[2] = 1.0f;
   a->index = 1.0f;
   a->raster_pos[3] = 1.0f;
+  for (i = 0; i < SGL_MAX_VERTEX_ATTRIBS; i++) a->vattrib[i][3] = 1.0f;
   a->raster_color[0] = a->raster_color[1] = a->raster_color[2] = a->raster_color[3] = 1.0f;
   for (i = 0; i < SGL_MAX_TEXTURE_UNITS; i++) {
     sgl_unit_attrib *u = &a->unit[i];
@@ -328,6 +333,7 @@ static void release_shared(sgl_shared *s) {
   sgl_list_free_all(s);
   sgl_texture_free_all(s);
   sgl_buffer_free_all(s);
+  sgl_program_free_shared(s);
   free(s);
 }
 
@@ -357,6 +363,10 @@ sgl_context *sgl_create_context(sgl_context *share) {
   sgl_stack_init(&c->color_matrix, SGL_COLOR_MATRIX_DEPTH);
   c->color_matrix_identity = 1;
   ok = c->modelview.base && c->projection.base && c->color_matrix.base;
+  for (u = 0; u < SGL_MAX_PROGRAM_MATRICES; u++) {
+    sgl_stack_init(&c->program_matrix[u], SGL_PROGRAM_MATRIX_DEPTH);
+    if (!c->program_matrix[u].base) ok = 0;
+  }
   for (u = 0; u < SGL_MAX_TEXTURE_UNITS; u++) {
     sgl_stack_init(&c->texture[u], SGL_TEXTURE_DEPTH);
     if (!c->texture[u].base) ok = 0;
@@ -398,12 +408,14 @@ void sgl_destroy_context(sgl_context *c) {
   sgl_client_refs(&c->c, -1);
   for (i = 0; i < c->client_depth; i++) sgl_client_refs(&c->client_stack[i], -1);
   sgl_query_free_all(c);
+  sgl_program_free(c);
   release_shared(c->shared);
   sgl_stack_free(&c->modelview);
   sgl_stack_free(&c->projection);
   sgl_stack_free(&c->color_matrix);
   sgl_imaging_free(c);
   for (i = 0; i < SGL_MAX_TEXTURE_UNITS; i++) sgl_stack_free(&c->texture[i]);
+  for (i = 0; i < SGL_MAX_PROGRAM_MATRICES; i++) sgl_stack_free(&c->program_matrix[i]);
   sgl_eval_free(c);
   for (i = 0; i < 10; i++) free(c->pixel_map[i]);
   free(c->verts);
@@ -596,6 +608,7 @@ const GLubyte *APIENTRY sgl_GetString(GLenum name) {
       return (const GLubyte *)kRenderer;
     case GL_VERSION: return (const GLubyte *)kVersion;
     case GL_EXTENSIONS: return (const GLubyte *)kExtensions;
+    case GL_PROGRAM_ERROR_STRING_ARB: return (const GLubyte *)sgl_program_error_string(sgl_ctx);
     default:
       sgl_error(GL_INVALID_ENUM);
       return NULL;
@@ -1191,6 +1204,9 @@ static GLbitfield cap_group(int cap) {
   if (cap >= SGL_CLIP_PLANE0) return GL_TRANSFORM_BIT;
   if (cap >= SGL_MAP1_VERTEX_3 && cap <= SGL_MAP2_INDEX) return GL_EVAL_BIT;
   switch (cap) {
+    case SGL_VERTEX_PROGRAM: case SGL_FRAGMENT_PROGRAM: case SGL_VERTEX_PROGRAM_POINT_SIZE:
+    case SGL_VERTEX_PROGRAM_TWO_SIDE:
+      return 0;
     case SGL_ALPHA_TEST: case SGL_BLEND: case SGL_DITHER: case SGL_COLOR_LOGIC_OP:
     case SGL_INDEX_LOGIC_OP:
       return GL_COLOR_BUFFER_BIT;
@@ -1271,6 +1287,7 @@ void APIENTRY sgl_PopAttrib(void) {
   RESTORE_ARRAY(GL_CURRENT_BIT, color2);
   RESTORE(GL_CURRENT_BIT, fog_coord);
   RESTORE_ARRAY(GL_CURRENT_BIT, tex);
+  RESTORE_ARRAY(GL_CURRENT_BIT, vattrib);
   RESTORE(GL_CURRENT_BIT, index);
   RESTORE_ARRAY(GL_CURRENT_BIT, raster_pos);
   RESTORE_ARRAY(GL_CURRENT_BIT, raster_color);
@@ -1401,11 +1418,7 @@ void APIENTRY sgl_PopAttrib(void) {
     }
     a->active_texture = active;
   }
-  if (m & (GL_TRANSFORM_BIT | GL_TEXTURE_BIT))
-    c->stack = a->matrix_mode == GL_PROJECTION ? &c->projection
-               : a->matrix_mode == GL_TEXTURE  ? &c->texture[a->active_texture]
-               : a->matrix_mode == GL_COLOR    ? &c->color_matrix
-                                               : &c->modelview;
+  if (m & (GL_TRANSFORM_BIT | GL_TEXTURE_BIT)) c->stack = sgl_mode_stack(c, a->matrix_mode);
 }
 
 /* glPushClientAttrib: saves the arrays and the pixel store. */
@@ -1837,6 +1850,21 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_EDGE_FLAG: v[0] = a->edge; *kind = Q_BOOL; return 1;
     case GL_CURRENT_INDEX: v[0] = a->index; *kind = Q_FLOAT; return 1;
     case GL_AUX_BUFFERS: v[0] = 0; return 1;
+    case GL_CURRENT_MATRIX_ARB:
+    case GL_TRANSPOSE_CURRENT_MATRIX_ARB:
+      for (i = 0; i < 16; i++)
+        v[i] = pname == GL_CURRENT_MATRIX_ARB ? c->stack->top->m[i] : c->stack->top->m[(i % 4) * 4 + i / 4];
+      *kind = Q_FLOAT;
+      return 16;
+    case GL_CURRENT_MATRIX_STACK_DEPTH_ARB: v[0] = c->stack->depth + 1; return 1;
+    case GL_PROGRAM_ERROR_POSITION_ARB: case GL_MAX_VERTEX_ATTRIBS_ARB: case GL_MAX_PROGRAM_MATRICES_ARB:
+    case GL_MAX_PROGRAM_MATRIX_STACK_DEPTH_ARB: case GL_MAX_TEXTURE_COORDS_ARB:
+    case GL_MAX_TEXTURE_IMAGE_UNITS_ARB: case GL_VERTEX_PROGRAM_BINDING_NV: {
+      GLfloat f[4];
+      n = sgl_program_get(c, pname, f);
+      for (i = 0; i < n; i++) v[i] = f[i];
+      return n;
+    }
     default: {
       int cap = sgl_cap_index(pname);
       sgl_array *arr = client_array(pname);

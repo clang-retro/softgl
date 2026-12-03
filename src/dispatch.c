@@ -1077,6 +1077,170 @@ static void APIENTRY cv_WindowPos3d(GLdouble x, GLdouble y, GLdouble z) {
 static void APIENTRY cv_WindowPos3dv(const GLdouble *v) {
   SGL_DISPATCH->WindowPos3f((GLfloat)v[0], (GLfloat)v[1], (GLfloat)v[2]);
 }
+/* Converts the arguments of glVertexAttrib1sARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib1sARB(GLuint index, GLshort x) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)x, 0.0f, 0.0f, 1.0f);
+}
+/* Converts the arguments of glVertexAttrib1svARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib1svARB(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0], 0.0f, 0.0f, 1.0f);
+}
+/* Converts the arguments of glVertexAttrib1fARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib1fARB(GLuint index, GLfloat x) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, x, 0.0f, 0.0f, 1.0f);
+}
+/* Converts the arguments of glVertexAttrib1fvARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib1fvARB(GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, v[0], 0.0f, 0.0f, 1.0f);
+}
+/* Converts the arguments of glVertexAttrib1dARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib1dARB(GLuint index, GLdouble x) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)x, 0.0f, 0.0f, 1.0f);
+}
+/* Converts the arguments of glVertexAttrib1dvARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib1dvARB(GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0], 0.0f, 0.0f, 1.0f);
+}
+/* Converts the arguments of glVertexAttrib2sARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib2sARB(GLuint index, GLshort x, GLshort y) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)x, (GLfloat)y, 0.0f, 1.0f);
+}
+/* Converts the arguments of glVertexAttrib2svARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib2svARB(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0], (GLfloat)v[1], 0.0f, 1.0f);
+}
+/* Converts the arguments of glVertexAttrib2fARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib2fARB(GLuint index, GLfloat x, GLfloat y) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, x, y, 0.0f, 1.0f);
+}
+/* Converts the arguments of glVertexAttrib2fvARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib2fvARB(GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, v[0], v[1], 0.0f, 1.0f);
+}
+/* Converts the arguments of glVertexAttrib2dARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib2dARB(GLuint index, GLdouble x, GLdouble y) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)x, (GLfloat)y, 0.0f, 1.0f);
+}
+/* Converts the arguments of glVertexAttrib2dvARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib2dvARB(GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0], (GLfloat)v[1], 0.0f, 1.0f);
+}
+/* Converts the arguments of glVertexAttrib3sARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib3sARB(GLuint index, GLshort x, GLshort y, GLshort z) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)x, (GLfloat)y, (GLfloat)z, 1.0f);
+}
+/* Converts the arguments of glVertexAttrib3svARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib3svARB(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0], (GLfloat)v[1], (GLfloat)v[2], 1.0f);
+}
+/* Converts the arguments of glVertexAttrib3fARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib3fARB(GLuint index, GLfloat x, GLfloat y, GLfloat z) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, x, y, z, 1.0f);
+}
+/* Converts the arguments of glVertexAttrib3fvARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib3fvARB(GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, v[0], v[1], v[2], 1.0f);
+}
+/* Converts the arguments of glVertexAttrib3dARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib3dARB(GLuint index, GLdouble x, GLdouble y, GLdouble z) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)x, (GLfloat)y, (GLfloat)z, 1.0f);
+}
+/* Converts the arguments of glVertexAttrib3dvARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib3dvARB(GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0], (GLfloat)v[1], (GLfloat)v[2], 1.0f);
+}
+/* Converts the arguments of glVertexAttrib4sARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4sARB(GLuint index, GLshort x, GLshort y, GLshort z, GLshort w) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)x, (GLfloat)y, (GLfloat)z, (GLfloat)w);
+}
+/* Converts the arguments of glVertexAttrib4svARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4svARB(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0], (GLfloat)v[1], (GLfloat)v[2], (GLfloat)v[3]);
+}
+/* Converts the arguments of glVertexAttrib4fvARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4fvARB(GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, v[0], v[1], v[2], v[3]);
+}
+/* Converts the arguments of glVertexAttrib4dARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4dARB(GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)x, (GLfloat)y, (GLfloat)z, (GLfloat)w);
+}
+/* Converts the arguments of glVertexAttrib4dvARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4dvARB(GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0], (GLfloat)v[1], (GLfloat)v[2], (GLfloat)v[3]);
+}
+/* Converts the arguments of glVertexAttrib4bvARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4bvARB(GLuint index, const GLbyte *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0], (GLfloat)v[1], (GLfloat)v[2], (GLfloat)v[3]);
+}
+/* Converts the arguments of glVertexAttrib4ivARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4ivARB(GLuint index, const GLint *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0], (GLfloat)v[1], (GLfloat)v[2], (GLfloat)v[3]);
+}
+/* Converts the arguments of glVertexAttrib4ubvARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4ubvARB(GLuint index, const GLubyte *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0], (GLfloat)v[1], (GLfloat)v[2], (GLfloat)v[3]);
+}
+/* Converts the arguments of glVertexAttrib4usvARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4usvARB(GLuint index, const GLushort *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0], (GLfloat)v[1], (GLfloat)v[2], (GLfloat)v[3]);
+}
+/* Converts the arguments of glVertexAttrib4uivARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4uivARB(GLuint index, const GLuint *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0], (GLfloat)v[1], (GLfloat)v[2], (GLfloat)v[3]);
+}
+/* Converts the arguments of glVertexAttrib4NbvARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4NbvARB(GLuint index, const GLbyte *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0] / 127.0f, (GLfloat)v[1] / 127.0f, (GLfloat)v[2] / 127.0f, (GLfloat)v[3] / 127.0f);
+}
+/* Converts the arguments of glVertexAttrib4NsvARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4NsvARB(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0] / 32767.0f, (GLfloat)v[1] / 32767.0f, (GLfloat)v[2] / 32767.0f, (GLfloat)v[3] / 32767.0f);
+}
+/* Converts the arguments of glVertexAttrib4NivARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4NivARB(GLuint index, const GLint *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0] / 2147483647.0f, (GLfloat)v[1] / 2147483647.0f, (GLfloat)v[2] / 2147483647.0f, (GLfloat)v[3] / 2147483647.0f);
+}
+/* Converts the arguments of glVertexAttrib4NubvARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4NubvARB(GLuint index, const GLubyte *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0] / 255.0f, (GLfloat)v[1] / 255.0f, (GLfloat)v[2] / 255.0f, (GLfloat)v[3] / 255.0f);
+}
+/* Converts the arguments of glVertexAttrib4NusvARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4NusvARB(GLuint index, const GLushort *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0] / 65535.0f, (GLfloat)v[1] / 65535.0f, (GLfloat)v[2] / 65535.0f, (GLfloat)v[3] / 65535.0f);
+}
+/* Converts the arguments of glVertexAttrib4NuivARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4NuivARB(GLuint index, const GLuint *v) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)v[0] / 4294967295.0f, (GLfloat)v[1] / 4294967295.0f, (GLfloat)v[2] / 4294967295.0f, (GLfloat)v[3] / 4294967295.0f);
+}
+/* Converts the arguments of glVertexAttrib4NubARB for the canonical function. */
+static void APIENTRY cv_VertexAttrib4NubARB(GLuint index, GLubyte x, GLubyte y, GLubyte z, GLubyte w) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, (GLfloat)x / 255.0f, (GLfloat)y / 255.0f, (GLfloat)z / 255.0f, (GLfloat)w / 255.0f);
+}
+/* Converts the arguments of glProgramEnvParameter4dARB for the canonical function. */
+static void APIENTRY cv_ProgramEnvParameter4dARB(GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w) {
+  SGL_DISPATCH->ProgramEnvParameter4fARB(target, index, (GLfloat)x, (GLfloat)y, (GLfloat)z, (GLfloat)w);
+}
+/* Converts the arguments of glProgramEnvParameter4dvARB for the canonical function. */
+static void APIENTRY cv_ProgramEnvParameter4dvARB(GLenum target, GLuint index, const GLdouble *params) {
+  SGL_DISPATCH->ProgramEnvParameter4fARB(target, index, (GLfloat)params[0], (GLfloat)params[1], (GLfloat)params[2], (GLfloat)params[3]);
+}
+/* Converts the arguments of glProgramEnvParameter4fvARB for the canonical function. */
+static void APIENTRY cv_ProgramEnvParameter4fvARB(GLenum target, GLuint index, const GLfloat *params) {
+  SGL_DISPATCH->ProgramEnvParameter4fARB(target, index, (GLfloat)params[0], (GLfloat)params[1], (GLfloat)params[2], (GLfloat)params[3]);
+}
+/* Converts the arguments of glProgramLocalParameter4dARB for the canonical function. */
+static void APIENTRY cv_ProgramLocalParameter4dARB(GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w) {
+  SGL_DISPATCH->ProgramLocalParameter4fARB(target, index, (GLfloat)x, (GLfloat)y, (GLfloat)z, (GLfloat)w);
+}
+/* Converts the arguments of glProgramLocalParameter4dvARB for the canonical function. */
+static void APIENTRY cv_ProgramLocalParameter4dvARB(GLenum target, GLuint index, const GLdouble *params) {
+  SGL_DISPATCH->ProgramLocalParameter4fARB(target, index, (GLfloat)params[0], (GLfloat)params[1], (GLfloat)params[2], (GLfloat)params[3]);
+}
+/* Converts the arguments of glProgramLocalParameter4fvARB for the canonical function. */
+static void APIENTRY cv_ProgramLocalParameter4fvARB(GLenum target, GLuint index, const GLfloat *params) {
+  SGL_DISPATCH->ProgramLocalParameter4fARB(target, index, (GLfloat)params[0], (GLfloat)params[1], (GLfloat)params[2], (GLfloat)params[3]);
+}
 
 /* The functions of the table when no context is current: each does
  * nothing and gives zero. */
@@ -3918,6 +4082,371 @@ static void APIENTRY nop_StencilFuncSeparateATI(GLenum frontfunc, GLenum backfun
   (void)ref;
   (void)mask;
 }
+/* Does nothing: no context is current (glVertexAttrib1sARB). */
+static void APIENTRY nop_VertexAttrib1sARB(GLuint index, GLshort x) {
+  (void)index;
+  (void)x;
+}
+/* Does nothing: no context is current (glVertexAttrib1svARB). */
+static void APIENTRY nop_VertexAttrib1svARB(GLuint index, const GLshort *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib1fARB). */
+static void APIENTRY nop_VertexAttrib1fARB(GLuint index, GLfloat x) {
+  (void)index;
+  (void)x;
+}
+/* Does nothing: no context is current (glVertexAttrib1fvARB). */
+static void APIENTRY nop_VertexAttrib1fvARB(GLuint index, const GLfloat *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib1dARB). */
+static void APIENTRY nop_VertexAttrib1dARB(GLuint index, GLdouble x) {
+  (void)index;
+  (void)x;
+}
+/* Does nothing: no context is current (glVertexAttrib1dvARB). */
+static void APIENTRY nop_VertexAttrib1dvARB(GLuint index, const GLdouble *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib2sARB). */
+static void APIENTRY nop_VertexAttrib2sARB(GLuint index, GLshort x, GLshort y) {
+  (void)index;
+  (void)x;
+  (void)y;
+}
+/* Does nothing: no context is current (glVertexAttrib2svARB). */
+static void APIENTRY nop_VertexAttrib2svARB(GLuint index, const GLshort *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib2fARB). */
+static void APIENTRY nop_VertexAttrib2fARB(GLuint index, GLfloat x, GLfloat y) {
+  (void)index;
+  (void)x;
+  (void)y;
+}
+/* Does nothing: no context is current (glVertexAttrib2fvARB). */
+static void APIENTRY nop_VertexAttrib2fvARB(GLuint index, const GLfloat *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib2dARB). */
+static void APIENTRY nop_VertexAttrib2dARB(GLuint index, GLdouble x, GLdouble y) {
+  (void)index;
+  (void)x;
+  (void)y;
+}
+/* Does nothing: no context is current (glVertexAttrib2dvARB). */
+static void APIENTRY nop_VertexAttrib2dvARB(GLuint index, const GLdouble *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib3sARB). */
+static void APIENTRY nop_VertexAttrib3sARB(GLuint index, GLshort x, GLshort y, GLshort z) {
+  (void)index;
+  (void)x;
+  (void)y;
+  (void)z;
+}
+/* Does nothing: no context is current (glVertexAttrib3svARB). */
+static void APIENTRY nop_VertexAttrib3svARB(GLuint index, const GLshort *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib3fARB). */
+static void APIENTRY nop_VertexAttrib3fARB(GLuint index, GLfloat x, GLfloat y, GLfloat z) {
+  (void)index;
+  (void)x;
+  (void)y;
+  (void)z;
+}
+/* Does nothing: no context is current (glVertexAttrib3fvARB). */
+static void APIENTRY nop_VertexAttrib3fvARB(GLuint index, const GLfloat *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib3dARB). */
+static void APIENTRY nop_VertexAttrib3dARB(GLuint index, GLdouble x, GLdouble y, GLdouble z) {
+  (void)index;
+  (void)x;
+  (void)y;
+  (void)z;
+}
+/* Does nothing: no context is current (glVertexAttrib3dvARB). */
+static void APIENTRY nop_VertexAttrib3dvARB(GLuint index, const GLdouble *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib4sARB). */
+static void APIENTRY nop_VertexAttrib4sARB(GLuint index, GLshort x, GLshort y, GLshort z, GLshort w) {
+  (void)index;
+  (void)x;
+  (void)y;
+  (void)z;
+  (void)w;
+}
+/* Does nothing: no context is current (glVertexAttrib4svARB). */
+static void APIENTRY nop_VertexAttrib4svARB(GLuint index, const GLshort *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib4fARB). */
+static void APIENTRY nop_VertexAttrib4fARB(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
+  (void)index;
+  (void)x;
+  (void)y;
+  (void)z;
+  (void)w;
+}
+/* Does nothing: no context is current (glVertexAttrib4fvARB). */
+static void APIENTRY nop_VertexAttrib4fvARB(GLuint index, const GLfloat *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib4dARB). */
+static void APIENTRY nop_VertexAttrib4dARB(GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w) {
+  (void)index;
+  (void)x;
+  (void)y;
+  (void)z;
+  (void)w;
+}
+/* Does nothing: no context is current (glVertexAttrib4dvARB). */
+static void APIENTRY nop_VertexAttrib4dvARB(GLuint index, const GLdouble *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib4bvARB). */
+static void APIENTRY nop_VertexAttrib4bvARB(GLuint index, const GLbyte *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib4ivARB). */
+static void APIENTRY nop_VertexAttrib4ivARB(GLuint index, const GLint *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib4ubvARB). */
+static void APIENTRY nop_VertexAttrib4ubvARB(GLuint index, const GLubyte *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib4usvARB). */
+static void APIENTRY nop_VertexAttrib4usvARB(GLuint index, const GLushort *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib4uivARB). */
+static void APIENTRY nop_VertexAttrib4uivARB(GLuint index, const GLuint *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib4NbvARB). */
+static void APIENTRY nop_VertexAttrib4NbvARB(GLuint index, const GLbyte *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib4NsvARB). */
+static void APIENTRY nop_VertexAttrib4NsvARB(GLuint index, const GLshort *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib4NivARB). */
+static void APIENTRY nop_VertexAttrib4NivARB(GLuint index, const GLint *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib4NubvARB). */
+static void APIENTRY nop_VertexAttrib4NubvARB(GLuint index, const GLubyte *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib4NusvARB). */
+static void APIENTRY nop_VertexAttrib4NusvARB(GLuint index, const GLushort *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib4NuivARB). */
+static void APIENTRY nop_VertexAttrib4NuivARB(GLuint index, const GLuint *v) {
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttrib4NubARB). */
+static void APIENTRY nop_VertexAttrib4NubARB(GLuint index, GLubyte x, GLubyte y, GLubyte z, GLubyte w) {
+  (void)index;
+  (void)x;
+  (void)y;
+  (void)z;
+  (void)w;
+}
+/* Does nothing: no context is current (glVertexAttribPointerARB). */
+static void APIENTRY nop_VertexAttribPointerARB(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer) {
+  (void)index;
+  (void)size;
+  (void)type;
+  (void)normalized;
+  (void)stride;
+  (void)pointer;
+}
+/* Does nothing: no context is current (glEnableVertexAttribArrayARB). */
+static void APIENTRY nop_EnableVertexAttribArrayARB(GLuint index) {
+  (void)index;
+}
+/* Does nothing: no context is current (glDisableVertexAttribArrayARB). */
+static void APIENTRY nop_DisableVertexAttribArrayARB(GLuint index) {
+  (void)index;
+}
+/* Does nothing: no context is current (glProgramStringARB). */
+static void APIENTRY nop_ProgramStringARB(GLenum target, GLenum format, GLsizei len, const void *string) {
+  (void)target;
+  (void)format;
+  (void)len;
+  (void)string;
+}
+/* Does nothing: no context is current (glBindProgramARB). */
+static void APIENTRY nop_BindProgramARB(GLenum target, GLuint program) {
+  (void)target;
+  (void)program;
+}
+/* Does nothing: no context is current (glDeleteProgramsARB). */
+static void APIENTRY nop_DeleteProgramsARB(GLsizei n, const GLuint *programs) {
+  (void)n;
+  (void)programs;
+}
+/* Does nothing: no context is current (glGenProgramsARB). */
+static void APIENTRY nop_GenProgramsARB(GLsizei n, GLuint *programs) {
+  (void)n;
+  (void)programs;
+}
+/* Does nothing: no context is current (glProgramEnvParameter4dARB). */
+static void APIENTRY nop_ProgramEnvParameter4dARB(GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w) {
+  (void)target;
+  (void)index;
+  (void)x;
+  (void)y;
+  (void)z;
+  (void)w;
+}
+/* Does nothing: no context is current (glProgramEnvParameter4dvARB). */
+static void APIENTRY nop_ProgramEnvParameter4dvARB(GLenum target, GLuint index, const GLdouble *params) {
+  (void)target;
+  (void)index;
+  (void)params;
+}
+/* Does nothing: no context is current (glProgramEnvParameter4fARB). */
+static void APIENTRY nop_ProgramEnvParameter4fARB(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
+  (void)target;
+  (void)index;
+  (void)x;
+  (void)y;
+  (void)z;
+  (void)w;
+}
+/* Does nothing: no context is current (glProgramEnvParameter4fvARB). */
+static void APIENTRY nop_ProgramEnvParameter4fvARB(GLenum target, GLuint index, const GLfloat *params) {
+  (void)target;
+  (void)index;
+  (void)params;
+}
+/* Does nothing: no context is current (glProgramLocalParameter4dARB). */
+static void APIENTRY nop_ProgramLocalParameter4dARB(GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w) {
+  (void)target;
+  (void)index;
+  (void)x;
+  (void)y;
+  (void)z;
+  (void)w;
+}
+/* Does nothing: no context is current (glProgramLocalParameter4dvARB). */
+static void APIENTRY nop_ProgramLocalParameter4dvARB(GLenum target, GLuint index, const GLdouble *params) {
+  (void)target;
+  (void)index;
+  (void)params;
+}
+/* Does nothing: no context is current (glProgramLocalParameter4fARB). */
+static void APIENTRY nop_ProgramLocalParameter4fARB(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
+  (void)target;
+  (void)index;
+  (void)x;
+  (void)y;
+  (void)z;
+  (void)w;
+}
+/* Does nothing: no context is current (glProgramLocalParameter4fvARB). */
+static void APIENTRY nop_ProgramLocalParameter4fvARB(GLenum target, GLuint index, const GLfloat *params) {
+  (void)target;
+  (void)index;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetProgramEnvParameterdvARB). */
+static void APIENTRY nop_GetProgramEnvParameterdvARB(GLenum target, GLuint index, GLdouble *params) {
+  (void)target;
+  (void)index;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetProgramEnvParameterfvARB). */
+static void APIENTRY nop_GetProgramEnvParameterfvARB(GLenum target, GLuint index, GLfloat *params) {
+  (void)target;
+  (void)index;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetProgramLocalParameterdvARB). */
+static void APIENTRY nop_GetProgramLocalParameterdvARB(GLenum target, GLuint index, GLdouble *params) {
+  (void)target;
+  (void)index;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetProgramLocalParameterfvARB). */
+static void APIENTRY nop_GetProgramLocalParameterfvARB(GLenum target, GLuint index, GLfloat *params) {
+  (void)target;
+  (void)index;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetProgramivARB). */
+static void APIENTRY nop_GetProgramivARB(GLenum target, GLenum pname, GLint *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetProgramStringARB). */
+static void APIENTRY nop_GetProgramStringARB(GLenum target, GLenum pname, void *string) {
+  (void)target;
+  (void)pname;
+  (void)string;
+}
+/* Does nothing: no context is current (glGetVertexAttribdvARB). */
+static void APIENTRY nop_GetVertexAttribdvARB(GLuint index, GLenum pname, GLdouble *params) {
+  (void)index;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetVertexAttribfvARB). */
+static void APIENTRY nop_GetVertexAttribfvARB(GLuint index, GLenum pname, GLfloat *params) {
+  (void)index;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetVertexAttribivARB). */
+static void APIENTRY nop_GetVertexAttribivARB(GLuint index, GLenum pname, GLint *params) {
+  (void)index;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetVertexAttribPointervARB). */
+static void APIENTRY nop_GetVertexAttribPointervARB(GLuint index, GLenum pname, void **pointer) {
+  (void)index;
+  (void)pname;
+  (void)pointer;
+}
+/* Does nothing: no context is current (glIsProgramARB). */
+static GLboolean APIENTRY nop_IsProgramARB(GLuint program) {
+  (void)program;
+  return (GLboolean)0;
+}
 
 /* Records glCullFace in the display list that is compiled. */
 static void APIENTRY save_CullFace(GLenum mode) {
@@ -4802,6 +5331,45 @@ static void APIENTRY save_StencilMaskSeparate(GLenum face, GLuint mask) {
   if (a) a[1].u = mask;
   if (sgl_list_executes()) sgl_StencilMaskSeparate(face, mask);
 }
+/* Records glVertexAttrib4fARB in the display list that is compiled. */
+static void APIENTRY save_VertexAttrib4fARB(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
+  sgl_cell *a = sgl_list_add(SGL_OP_VertexAttrib4fARB, 5);
+  if (a) a[0].u = index;
+  if (a) a[1].f = x;
+  if (a) a[2].f = y;
+  if (a) a[3].f = z;
+  if (a) a[4].f = w;
+  if (sgl_list_executes()) sgl_VertexAttrib4fARB(index, x, y, z, w);
+}
+/* Records glBindProgramARB in the display list that is compiled. */
+static void APIENTRY save_BindProgramARB(GLenum target, GLuint program) {
+  sgl_cell *a = sgl_list_add(SGL_OP_BindProgramARB, 2);
+  if (a) a[0].u = target;
+  if (a) a[1].u = program;
+  if (sgl_list_executes()) sgl_BindProgramARB(target, program);
+}
+/* Records glProgramEnvParameter4fARB in the display list that is compiled. */
+static void APIENTRY save_ProgramEnvParameter4fARB(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ProgramEnvParameter4fARB, 6);
+  if (a) a[0].u = target;
+  if (a) a[1].u = index;
+  if (a) a[2].f = x;
+  if (a) a[3].f = y;
+  if (a) a[4].f = z;
+  if (a) a[5].f = w;
+  if (sgl_list_executes()) sgl_ProgramEnvParameter4fARB(target, index, x, y, z, w);
+}
+/* Records glProgramLocalParameter4fARB in the display list that is compiled. */
+static void APIENTRY save_ProgramLocalParameter4fARB(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ProgramLocalParameter4fARB, 6);
+  if (a) a[0].u = target;
+  if (a) a[1].u = index;
+  if (a) a[2].f = x;
+  if (a) a[3].f = y;
+  if (a) a[4].f = z;
+  if (a) a[5].f = w;
+  if (sgl_list_executes()) sgl_ProgramLocalParameter4fARB(target, index, x, y, z, w);
+}
 
 /* The table when no context is current. */
 const struct sgl_dispatch sgl_nop_table = {
@@ -5312,6 +5880,68 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_StencilOpSeparate,
   nop_StencilMaskSeparate,
   nop_StencilFuncSeparateATI,
+  nop_VertexAttrib1sARB,
+  nop_VertexAttrib1svARB,
+  nop_VertexAttrib1fARB,
+  nop_VertexAttrib1fvARB,
+  nop_VertexAttrib1dARB,
+  nop_VertexAttrib1dvARB,
+  nop_VertexAttrib2sARB,
+  nop_VertexAttrib2svARB,
+  nop_VertexAttrib2fARB,
+  nop_VertexAttrib2fvARB,
+  nop_VertexAttrib2dARB,
+  nop_VertexAttrib2dvARB,
+  nop_VertexAttrib3sARB,
+  nop_VertexAttrib3svARB,
+  nop_VertexAttrib3fARB,
+  nop_VertexAttrib3fvARB,
+  nop_VertexAttrib3dARB,
+  nop_VertexAttrib3dvARB,
+  nop_VertexAttrib4sARB,
+  nop_VertexAttrib4svARB,
+  nop_VertexAttrib4fARB,
+  nop_VertexAttrib4fvARB,
+  nop_VertexAttrib4dARB,
+  nop_VertexAttrib4dvARB,
+  nop_VertexAttrib4bvARB,
+  nop_VertexAttrib4ivARB,
+  nop_VertexAttrib4ubvARB,
+  nop_VertexAttrib4usvARB,
+  nop_VertexAttrib4uivARB,
+  nop_VertexAttrib4NbvARB,
+  nop_VertexAttrib4NsvARB,
+  nop_VertexAttrib4NivARB,
+  nop_VertexAttrib4NubvARB,
+  nop_VertexAttrib4NusvARB,
+  nop_VertexAttrib4NuivARB,
+  nop_VertexAttrib4NubARB,
+  nop_VertexAttribPointerARB,
+  nop_EnableVertexAttribArrayARB,
+  nop_DisableVertexAttribArrayARB,
+  nop_ProgramStringARB,
+  nop_BindProgramARB,
+  nop_DeleteProgramsARB,
+  nop_GenProgramsARB,
+  nop_ProgramEnvParameter4dARB,
+  nop_ProgramEnvParameter4dvARB,
+  nop_ProgramEnvParameter4fARB,
+  nop_ProgramEnvParameter4fvARB,
+  nop_ProgramLocalParameter4dARB,
+  nop_ProgramLocalParameter4dvARB,
+  nop_ProgramLocalParameter4fARB,
+  nop_ProgramLocalParameter4fvARB,
+  nop_GetProgramEnvParameterdvARB,
+  nop_GetProgramEnvParameterfvARB,
+  nop_GetProgramLocalParameterdvARB,
+  nop_GetProgramLocalParameterfvARB,
+  nop_GetProgramivARB,
+  nop_GetProgramStringARB,
+  nop_GetVertexAttribdvARB,
+  nop_GetVertexAttribfvARB,
+  nop_GetVertexAttribivARB,
+  nop_GetVertexAttribPointervARB,
+  nop_IsProgramARB,
 };
 
 /* The table for execution. */
@@ -5823,6 +6453,68 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_StencilOpSeparate,
   sgl_StencilMaskSeparate,
   sgl_StencilFuncSeparateATI,
+  cv_VertexAttrib1sARB,
+  cv_VertexAttrib1svARB,
+  cv_VertexAttrib1fARB,
+  cv_VertexAttrib1fvARB,
+  cv_VertexAttrib1dARB,
+  cv_VertexAttrib1dvARB,
+  cv_VertexAttrib2sARB,
+  cv_VertexAttrib2svARB,
+  cv_VertexAttrib2fARB,
+  cv_VertexAttrib2fvARB,
+  cv_VertexAttrib2dARB,
+  cv_VertexAttrib2dvARB,
+  cv_VertexAttrib3sARB,
+  cv_VertexAttrib3svARB,
+  cv_VertexAttrib3fARB,
+  cv_VertexAttrib3fvARB,
+  cv_VertexAttrib3dARB,
+  cv_VertexAttrib3dvARB,
+  cv_VertexAttrib4sARB,
+  cv_VertexAttrib4svARB,
+  sgl_VertexAttrib4fARB,
+  cv_VertexAttrib4fvARB,
+  cv_VertexAttrib4dARB,
+  cv_VertexAttrib4dvARB,
+  cv_VertexAttrib4bvARB,
+  cv_VertexAttrib4ivARB,
+  cv_VertexAttrib4ubvARB,
+  cv_VertexAttrib4usvARB,
+  cv_VertexAttrib4uivARB,
+  cv_VertexAttrib4NbvARB,
+  cv_VertexAttrib4NsvARB,
+  cv_VertexAttrib4NivARB,
+  cv_VertexAttrib4NubvARB,
+  cv_VertexAttrib4NusvARB,
+  cv_VertexAttrib4NuivARB,
+  cv_VertexAttrib4NubARB,
+  sgl_VertexAttribPointerARB,
+  sgl_EnableVertexAttribArrayARB,
+  sgl_DisableVertexAttribArrayARB,
+  sgl_ProgramStringARB,
+  sgl_BindProgramARB,
+  sgl_DeleteProgramsARB,
+  sgl_GenProgramsARB,
+  cv_ProgramEnvParameter4dARB,
+  cv_ProgramEnvParameter4dvARB,
+  sgl_ProgramEnvParameter4fARB,
+  cv_ProgramEnvParameter4fvARB,
+  cv_ProgramLocalParameter4dARB,
+  cv_ProgramLocalParameter4dvARB,
+  sgl_ProgramLocalParameter4fARB,
+  cv_ProgramLocalParameter4fvARB,
+  sgl_GetProgramEnvParameterdvARB,
+  sgl_GetProgramEnvParameterfvARB,
+  sgl_GetProgramLocalParameterdvARB,
+  sgl_GetProgramLocalParameterfvARB,
+  sgl_GetProgramivARB,
+  sgl_GetProgramStringARB,
+  sgl_GetVertexAttribdvARB,
+  sgl_GetVertexAttribfvARB,
+  sgl_GetVertexAttribivARB,
+  sgl_GetVertexAttribPointervARB,
+  sgl_IsProgramARB,
 };
 
 /* The table for the compilation of a display list. */
@@ -6334,6 +7026,68 @@ const struct sgl_dispatch sgl_save_table = {
   save_StencilOpSeparate,
   save_StencilMaskSeparate,
   sgl_StencilFuncSeparateATI,
+  cv_VertexAttrib1sARB,
+  cv_VertexAttrib1svARB,
+  cv_VertexAttrib1fARB,
+  cv_VertexAttrib1fvARB,
+  cv_VertexAttrib1dARB,
+  cv_VertexAttrib1dvARB,
+  cv_VertexAttrib2sARB,
+  cv_VertexAttrib2svARB,
+  cv_VertexAttrib2fARB,
+  cv_VertexAttrib2fvARB,
+  cv_VertexAttrib2dARB,
+  cv_VertexAttrib2dvARB,
+  cv_VertexAttrib3sARB,
+  cv_VertexAttrib3svARB,
+  cv_VertexAttrib3fARB,
+  cv_VertexAttrib3fvARB,
+  cv_VertexAttrib3dARB,
+  cv_VertexAttrib3dvARB,
+  cv_VertexAttrib4sARB,
+  cv_VertexAttrib4svARB,
+  save_VertexAttrib4fARB,
+  cv_VertexAttrib4fvARB,
+  cv_VertexAttrib4dARB,
+  cv_VertexAttrib4dvARB,
+  cv_VertexAttrib4bvARB,
+  cv_VertexAttrib4ivARB,
+  cv_VertexAttrib4ubvARB,
+  cv_VertexAttrib4usvARB,
+  cv_VertexAttrib4uivARB,
+  cv_VertexAttrib4NbvARB,
+  cv_VertexAttrib4NsvARB,
+  cv_VertexAttrib4NivARB,
+  cv_VertexAttrib4NubvARB,
+  cv_VertexAttrib4NusvARB,
+  cv_VertexAttrib4NuivARB,
+  cv_VertexAttrib4NubARB,
+  sgl_VertexAttribPointerARB,
+  sgl_EnableVertexAttribArrayARB,
+  sgl_DisableVertexAttribArrayARB,
+  save_ProgramStringARB,
+  save_BindProgramARB,
+  sgl_DeleteProgramsARB,
+  sgl_GenProgramsARB,
+  cv_ProgramEnvParameter4dARB,
+  cv_ProgramEnvParameter4dvARB,
+  save_ProgramEnvParameter4fARB,
+  cv_ProgramEnvParameter4fvARB,
+  cv_ProgramLocalParameter4dARB,
+  cv_ProgramLocalParameter4dvARB,
+  save_ProgramLocalParameter4fARB,
+  cv_ProgramLocalParameter4fvARB,
+  sgl_GetProgramEnvParameterdvARB,
+  sgl_GetProgramEnvParameterfvARB,
+  sgl_GetProgramLocalParameterdvARB,
+  sgl_GetProgramLocalParameterfvARB,
+  sgl_GetProgramivARB,
+  sgl_GetProgramStringARB,
+  sgl_GetVertexAttribdvARB,
+  sgl_GetVertexAttribfvARB,
+  sgl_GetVertexAttribivARB,
+  sgl_GetVertexAttribPointervARB,
+  sgl_IsProgramARB,
 };
 
 /* Plays the generated command with code op and arguments a back. */
@@ -6692,6 +7446,18 @@ void sgl_play_generated(int op, const sgl_cell *a) {
       break;
     case SGL_OP_StencilMaskSeparate:
       sgl_StencilMaskSeparate((GLenum)a[0].u, (GLuint)a[1].u);
+      break;
+    case SGL_OP_VertexAttrib4fARB:
+      sgl_VertexAttrib4fARB((GLuint)a[0].u, (GLfloat)a[1].f, (GLfloat)a[2].f, (GLfloat)a[3].f, (GLfloat)a[4].f);
+      break;
+    case SGL_OP_BindProgramARB:
+      sgl_BindProgramARB((GLenum)a[0].u, (GLuint)a[1].u);
+      break;
+    case SGL_OP_ProgramEnvParameter4fARB:
+      sgl_ProgramEnvParameter4fARB((GLenum)a[0].u, (GLuint)a[1].u, (GLfloat)a[2].f, (GLfloat)a[3].f, (GLfloat)a[4].f, (GLfloat)a[5].f);
+      break;
+    case SGL_OP_ProgramLocalParameter4fARB:
+      sgl_ProgramLocalParameter4fARB((GLenum)a[0].u, (GLuint)a[1].u, (GLfloat)a[2].f, (GLfloat)a[3].f, (GLfloat)a[4].f, (GLfloat)a[5].f);
       break;
     default:
       (void)a;
@@ -8903,6 +9669,316 @@ void APIENTRY glStencilFuncSeparateATI(GLenum frontfunc, GLenum backfunc, GLint 
 void APIENTRY glStencilFuncSeparateATI(GLenum frontfunc, GLenum backfunc, GLint ref, GLuint mask) {
   SGL_DISPATCH->StencilFuncSeparateATI(frontfunc, backfunc, ref, mask);
 }
+void APIENTRY glVertexAttrib1sARB(GLuint index, GLshort x);
+/* glVertexAttrib1sARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib1sARB(GLuint index, GLshort x) {
+  SGL_DISPATCH->VertexAttrib1sARB(index, x);
+}
+void APIENTRY glVertexAttrib1svARB(GLuint index, const GLshort *v);
+/* glVertexAttrib1svARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib1svARB(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib1svARB(index, v);
+}
+void APIENTRY glVertexAttrib1fARB(GLuint index, GLfloat x);
+/* glVertexAttrib1fARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib1fARB(GLuint index, GLfloat x) {
+  SGL_DISPATCH->VertexAttrib1fARB(index, x);
+}
+void APIENTRY glVertexAttrib1fvARB(GLuint index, const GLfloat *v);
+/* glVertexAttrib1fvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib1fvARB(GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttrib1fvARB(index, v);
+}
+void APIENTRY glVertexAttrib1dARB(GLuint index, GLdouble x);
+/* glVertexAttrib1dARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib1dARB(GLuint index, GLdouble x) {
+  SGL_DISPATCH->VertexAttrib1dARB(index, x);
+}
+void APIENTRY glVertexAttrib1dvARB(GLuint index, const GLdouble *v);
+/* glVertexAttrib1dvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib1dvARB(GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttrib1dvARB(index, v);
+}
+void APIENTRY glVertexAttrib2sARB(GLuint index, GLshort x, GLshort y);
+/* glVertexAttrib2sARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib2sARB(GLuint index, GLshort x, GLshort y) {
+  SGL_DISPATCH->VertexAttrib2sARB(index, x, y);
+}
+void APIENTRY glVertexAttrib2svARB(GLuint index, const GLshort *v);
+/* glVertexAttrib2svARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib2svARB(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib2svARB(index, v);
+}
+void APIENTRY glVertexAttrib2fARB(GLuint index, GLfloat x, GLfloat y);
+/* glVertexAttrib2fARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib2fARB(GLuint index, GLfloat x, GLfloat y) {
+  SGL_DISPATCH->VertexAttrib2fARB(index, x, y);
+}
+void APIENTRY glVertexAttrib2fvARB(GLuint index, const GLfloat *v);
+/* glVertexAttrib2fvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib2fvARB(GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttrib2fvARB(index, v);
+}
+void APIENTRY glVertexAttrib2dARB(GLuint index, GLdouble x, GLdouble y);
+/* glVertexAttrib2dARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib2dARB(GLuint index, GLdouble x, GLdouble y) {
+  SGL_DISPATCH->VertexAttrib2dARB(index, x, y);
+}
+void APIENTRY glVertexAttrib2dvARB(GLuint index, const GLdouble *v);
+/* glVertexAttrib2dvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib2dvARB(GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttrib2dvARB(index, v);
+}
+void APIENTRY glVertexAttrib3sARB(GLuint index, GLshort x, GLshort y, GLshort z);
+/* glVertexAttrib3sARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib3sARB(GLuint index, GLshort x, GLshort y, GLshort z) {
+  SGL_DISPATCH->VertexAttrib3sARB(index, x, y, z);
+}
+void APIENTRY glVertexAttrib3svARB(GLuint index, const GLshort *v);
+/* glVertexAttrib3svARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib3svARB(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib3svARB(index, v);
+}
+void APIENTRY glVertexAttrib3fARB(GLuint index, GLfloat x, GLfloat y, GLfloat z);
+/* glVertexAttrib3fARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib3fARB(GLuint index, GLfloat x, GLfloat y, GLfloat z) {
+  SGL_DISPATCH->VertexAttrib3fARB(index, x, y, z);
+}
+void APIENTRY glVertexAttrib3fvARB(GLuint index, const GLfloat *v);
+/* glVertexAttrib3fvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib3fvARB(GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttrib3fvARB(index, v);
+}
+void APIENTRY glVertexAttrib3dARB(GLuint index, GLdouble x, GLdouble y, GLdouble z);
+/* glVertexAttrib3dARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib3dARB(GLuint index, GLdouble x, GLdouble y, GLdouble z) {
+  SGL_DISPATCH->VertexAttrib3dARB(index, x, y, z);
+}
+void APIENTRY glVertexAttrib3dvARB(GLuint index, const GLdouble *v);
+/* glVertexAttrib3dvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib3dvARB(GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttrib3dvARB(index, v);
+}
+void APIENTRY glVertexAttrib4sARB(GLuint index, GLshort x, GLshort y, GLshort z, GLshort w);
+/* glVertexAttrib4sARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4sARB(GLuint index, GLshort x, GLshort y, GLshort z, GLshort w) {
+  SGL_DISPATCH->VertexAttrib4sARB(index, x, y, z, w);
+}
+void APIENTRY glVertexAttrib4svARB(GLuint index, const GLshort *v);
+/* glVertexAttrib4svARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4svARB(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib4svARB(index, v);
+}
+void APIENTRY glVertexAttrib4fARB(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+/* glVertexAttrib4fARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4fARB(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, x, y, z, w);
+}
+void APIENTRY glVertexAttrib4fvARB(GLuint index, const GLfloat *v);
+/* glVertexAttrib4fvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4fvARB(GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttrib4fvARB(index, v);
+}
+void APIENTRY glVertexAttrib4dARB(GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w);
+/* glVertexAttrib4dARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4dARB(GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w) {
+  SGL_DISPATCH->VertexAttrib4dARB(index, x, y, z, w);
+}
+void APIENTRY glVertexAttrib4dvARB(GLuint index, const GLdouble *v);
+/* glVertexAttrib4dvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4dvARB(GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttrib4dvARB(index, v);
+}
+void APIENTRY glVertexAttrib4bvARB(GLuint index, const GLbyte *v);
+/* glVertexAttrib4bvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4bvARB(GLuint index, const GLbyte *v) {
+  SGL_DISPATCH->VertexAttrib4bvARB(index, v);
+}
+void APIENTRY glVertexAttrib4ivARB(GLuint index, const GLint *v);
+/* glVertexAttrib4ivARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4ivARB(GLuint index, const GLint *v) {
+  SGL_DISPATCH->VertexAttrib4ivARB(index, v);
+}
+void APIENTRY glVertexAttrib4ubvARB(GLuint index, const GLubyte *v);
+/* glVertexAttrib4ubvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4ubvARB(GLuint index, const GLubyte *v) {
+  SGL_DISPATCH->VertexAttrib4ubvARB(index, v);
+}
+void APIENTRY glVertexAttrib4usvARB(GLuint index, const GLushort *v);
+/* glVertexAttrib4usvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4usvARB(GLuint index, const GLushort *v) {
+  SGL_DISPATCH->VertexAttrib4usvARB(index, v);
+}
+void APIENTRY glVertexAttrib4uivARB(GLuint index, const GLuint *v);
+/* glVertexAttrib4uivARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4uivARB(GLuint index, const GLuint *v) {
+  SGL_DISPATCH->VertexAttrib4uivARB(index, v);
+}
+void APIENTRY glVertexAttrib4NbvARB(GLuint index, const GLbyte *v);
+/* glVertexAttrib4NbvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4NbvARB(GLuint index, const GLbyte *v) {
+  SGL_DISPATCH->VertexAttrib4NbvARB(index, v);
+}
+void APIENTRY glVertexAttrib4NsvARB(GLuint index, const GLshort *v);
+/* glVertexAttrib4NsvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4NsvARB(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib4NsvARB(index, v);
+}
+void APIENTRY glVertexAttrib4NivARB(GLuint index, const GLint *v);
+/* glVertexAttrib4NivARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4NivARB(GLuint index, const GLint *v) {
+  SGL_DISPATCH->VertexAttrib4NivARB(index, v);
+}
+void APIENTRY glVertexAttrib4NubvARB(GLuint index, const GLubyte *v);
+/* glVertexAttrib4NubvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4NubvARB(GLuint index, const GLubyte *v) {
+  SGL_DISPATCH->VertexAttrib4NubvARB(index, v);
+}
+void APIENTRY glVertexAttrib4NusvARB(GLuint index, const GLushort *v);
+/* glVertexAttrib4NusvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4NusvARB(GLuint index, const GLushort *v) {
+  SGL_DISPATCH->VertexAttrib4NusvARB(index, v);
+}
+void APIENTRY glVertexAttrib4NuivARB(GLuint index, const GLuint *v);
+/* glVertexAttrib4NuivARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4NuivARB(GLuint index, const GLuint *v) {
+  SGL_DISPATCH->VertexAttrib4NuivARB(index, v);
+}
+void APIENTRY glVertexAttrib4NubARB(GLuint index, GLubyte x, GLubyte y, GLubyte z, GLubyte w);
+/* glVertexAttrib4NubARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttrib4NubARB(GLuint index, GLubyte x, GLubyte y, GLubyte z, GLubyte w) {
+  SGL_DISPATCH->VertexAttrib4NubARB(index, x, y, z, w);
+}
+void APIENTRY glVertexAttribPointerARB(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer);
+/* glVertexAttribPointerARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttribPointerARB(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer) {
+  SGL_DISPATCH->VertexAttribPointerARB(index, size, type, normalized, stride, pointer);
+}
+void APIENTRY glEnableVertexAttribArrayARB(GLuint index);
+/* glEnableVertexAttribArrayARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glEnableVertexAttribArrayARB(GLuint index) {
+  SGL_DISPATCH->EnableVertexAttribArrayARB(index);
+}
+void APIENTRY glDisableVertexAttribArrayARB(GLuint index);
+/* glDisableVertexAttribArrayARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDisableVertexAttribArrayARB(GLuint index) {
+  SGL_DISPATCH->DisableVertexAttribArrayARB(index);
+}
+void APIENTRY glProgramStringARB(GLenum target, GLenum format, GLsizei len, const void *string);
+/* glProgramStringARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glProgramStringARB(GLenum target, GLenum format, GLsizei len, const void *string) {
+  SGL_DISPATCH->ProgramStringARB(target, format, len, string);
+}
+void APIENTRY glBindProgramARB(GLenum target, GLuint program);
+/* glBindProgramARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glBindProgramARB(GLenum target, GLuint program) {
+  SGL_DISPATCH->BindProgramARB(target, program);
+}
+void APIENTRY glDeleteProgramsARB(GLsizei n, const GLuint *programs);
+/* glDeleteProgramsARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDeleteProgramsARB(GLsizei n, const GLuint *programs) {
+  SGL_DISPATCH->DeleteProgramsARB(n, programs);
+}
+void APIENTRY glGenProgramsARB(GLsizei n, GLuint *programs);
+/* glGenProgramsARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGenProgramsARB(GLsizei n, GLuint *programs) {
+  SGL_DISPATCH->GenProgramsARB(n, programs);
+}
+void APIENTRY glProgramEnvParameter4dARB(GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w);
+/* glProgramEnvParameter4dARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glProgramEnvParameter4dARB(GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w) {
+  SGL_DISPATCH->ProgramEnvParameter4dARB(target, index, x, y, z, w);
+}
+void APIENTRY glProgramEnvParameter4dvARB(GLenum target, GLuint index, const GLdouble *params);
+/* glProgramEnvParameter4dvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glProgramEnvParameter4dvARB(GLenum target, GLuint index, const GLdouble *params) {
+  SGL_DISPATCH->ProgramEnvParameter4dvARB(target, index, params);
+}
+void APIENTRY glProgramEnvParameter4fARB(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+/* glProgramEnvParameter4fARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glProgramEnvParameter4fARB(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
+  SGL_DISPATCH->ProgramEnvParameter4fARB(target, index, x, y, z, w);
+}
+void APIENTRY glProgramEnvParameter4fvARB(GLenum target, GLuint index, const GLfloat *params);
+/* glProgramEnvParameter4fvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glProgramEnvParameter4fvARB(GLenum target, GLuint index, const GLfloat *params) {
+  SGL_DISPATCH->ProgramEnvParameter4fvARB(target, index, params);
+}
+void APIENTRY glProgramLocalParameter4dARB(GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w);
+/* glProgramLocalParameter4dARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glProgramLocalParameter4dARB(GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w) {
+  SGL_DISPATCH->ProgramLocalParameter4dARB(target, index, x, y, z, w);
+}
+void APIENTRY glProgramLocalParameter4dvARB(GLenum target, GLuint index, const GLdouble *params);
+/* glProgramLocalParameter4dvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glProgramLocalParameter4dvARB(GLenum target, GLuint index, const GLdouble *params) {
+  SGL_DISPATCH->ProgramLocalParameter4dvARB(target, index, params);
+}
+void APIENTRY glProgramLocalParameter4fARB(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+/* glProgramLocalParameter4fARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glProgramLocalParameter4fARB(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
+  SGL_DISPATCH->ProgramLocalParameter4fARB(target, index, x, y, z, w);
+}
+void APIENTRY glProgramLocalParameter4fvARB(GLenum target, GLuint index, const GLfloat *params);
+/* glProgramLocalParameter4fvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glProgramLocalParameter4fvARB(GLenum target, GLuint index, const GLfloat *params) {
+  SGL_DISPATCH->ProgramLocalParameter4fvARB(target, index, params);
+}
+void APIENTRY glGetProgramEnvParameterdvARB(GLenum target, GLuint index, GLdouble *params);
+/* glGetProgramEnvParameterdvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetProgramEnvParameterdvARB(GLenum target, GLuint index, GLdouble *params) {
+  SGL_DISPATCH->GetProgramEnvParameterdvARB(target, index, params);
+}
+void APIENTRY glGetProgramEnvParameterfvARB(GLenum target, GLuint index, GLfloat *params);
+/* glGetProgramEnvParameterfvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetProgramEnvParameterfvARB(GLenum target, GLuint index, GLfloat *params) {
+  SGL_DISPATCH->GetProgramEnvParameterfvARB(target, index, params);
+}
+void APIENTRY glGetProgramLocalParameterdvARB(GLenum target, GLuint index, GLdouble *params);
+/* glGetProgramLocalParameterdvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetProgramLocalParameterdvARB(GLenum target, GLuint index, GLdouble *params) {
+  SGL_DISPATCH->GetProgramLocalParameterdvARB(target, index, params);
+}
+void APIENTRY glGetProgramLocalParameterfvARB(GLenum target, GLuint index, GLfloat *params);
+/* glGetProgramLocalParameterfvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetProgramLocalParameterfvARB(GLenum target, GLuint index, GLfloat *params) {
+  SGL_DISPATCH->GetProgramLocalParameterfvARB(target, index, params);
+}
+void APIENTRY glGetProgramivARB(GLenum target, GLenum pname, GLint *params);
+/* glGetProgramivARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetProgramivARB(GLenum target, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetProgramivARB(target, pname, params);
+}
+void APIENTRY glGetProgramStringARB(GLenum target, GLenum pname, void *string);
+/* glGetProgramStringARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetProgramStringARB(GLenum target, GLenum pname, void *string) {
+  SGL_DISPATCH->GetProgramStringARB(target, pname, string);
+}
+void APIENTRY glGetVertexAttribdvARB(GLuint index, GLenum pname, GLdouble *params);
+/* glGetVertexAttribdvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetVertexAttribdvARB(GLuint index, GLenum pname, GLdouble *params) {
+  SGL_DISPATCH->GetVertexAttribdvARB(index, pname, params);
+}
+void APIENTRY glGetVertexAttribfvARB(GLuint index, GLenum pname, GLfloat *params);
+/* glGetVertexAttribfvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetVertexAttribfvARB(GLuint index, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetVertexAttribfvARB(index, pname, params);
+}
+void APIENTRY glGetVertexAttribivARB(GLuint index, GLenum pname, GLint *params);
+/* glGetVertexAttribivARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetVertexAttribivARB(GLuint index, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetVertexAttribivARB(index, pname, params);
+}
+void APIENTRY glGetVertexAttribPointervARB(GLuint index, GLenum pname, void **pointer);
+/* glGetVertexAttribPointervARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetVertexAttribPointervARB(GLuint index, GLenum pname, void **pointer) {
+  SGL_DISPATCH->GetVertexAttribPointervARB(index, pname, pointer);
+}
+GLboolean APIENTRY glIsProgramARB(GLuint program);
+/* glIsProgramARB: an extension, which wglGetProcAddress gives. */
+GLboolean APIENTRY glIsProgramARB(GLuint program) {
+  return SGL_DISPATCH->IsProgramARB(program);
+}
 void APIENTRY glActiveTextureARB(GLenum texture);
 /* glActiveTextureARB: the name of glActiveTexture in an extension. */
 void APIENTRY glActiveTextureARB(GLenum texture) {
@@ -9922,6 +10998,68 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glStencilOpSeparate", (void (*)(void))glStencilOpSeparate},
   {"glStencilMaskSeparate", (void (*)(void))glStencilMaskSeparate},
   {"glStencilFuncSeparateATI", (void (*)(void))glStencilFuncSeparateATI},
+  {"glVertexAttrib1sARB", (void (*)(void))glVertexAttrib1sARB},
+  {"glVertexAttrib1svARB", (void (*)(void))glVertexAttrib1svARB},
+  {"glVertexAttrib1fARB", (void (*)(void))glVertexAttrib1fARB},
+  {"glVertexAttrib1fvARB", (void (*)(void))glVertexAttrib1fvARB},
+  {"glVertexAttrib1dARB", (void (*)(void))glVertexAttrib1dARB},
+  {"glVertexAttrib1dvARB", (void (*)(void))glVertexAttrib1dvARB},
+  {"glVertexAttrib2sARB", (void (*)(void))glVertexAttrib2sARB},
+  {"glVertexAttrib2svARB", (void (*)(void))glVertexAttrib2svARB},
+  {"glVertexAttrib2fARB", (void (*)(void))glVertexAttrib2fARB},
+  {"glVertexAttrib2fvARB", (void (*)(void))glVertexAttrib2fvARB},
+  {"glVertexAttrib2dARB", (void (*)(void))glVertexAttrib2dARB},
+  {"glVertexAttrib2dvARB", (void (*)(void))glVertexAttrib2dvARB},
+  {"glVertexAttrib3sARB", (void (*)(void))glVertexAttrib3sARB},
+  {"glVertexAttrib3svARB", (void (*)(void))glVertexAttrib3svARB},
+  {"glVertexAttrib3fARB", (void (*)(void))glVertexAttrib3fARB},
+  {"glVertexAttrib3fvARB", (void (*)(void))glVertexAttrib3fvARB},
+  {"glVertexAttrib3dARB", (void (*)(void))glVertexAttrib3dARB},
+  {"glVertexAttrib3dvARB", (void (*)(void))glVertexAttrib3dvARB},
+  {"glVertexAttrib4sARB", (void (*)(void))glVertexAttrib4sARB},
+  {"glVertexAttrib4svARB", (void (*)(void))glVertexAttrib4svARB},
+  {"glVertexAttrib4fARB", (void (*)(void))glVertexAttrib4fARB},
+  {"glVertexAttrib4fvARB", (void (*)(void))glVertexAttrib4fvARB},
+  {"glVertexAttrib4dARB", (void (*)(void))glVertexAttrib4dARB},
+  {"glVertexAttrib4dvARB", (void (*)(void))glVertexAttrib4dvARB},
+  {"glVertexAttrib4bvARB", (void (*)(void))glVertexAttrib4bvARB},
+  {"glVertexAttrib4ivARB", (void (*)(void))glVertexAttrib4ivARB},
+  {"glVertexAttrib4ubvARB", (void (*)(void))glVertexAttrib4ubvARB},
+  {"glVertexAttrib4usvARB", (void (*)(void))glVertexAttrib4usvARB},
+  {"glVertexAttrib4uivARB", (void (*)(void))glVertexAttrib4uivARB},
+  {"glVertexAttrib4NbvARB", (void (*)(void))glVertexAttrib4NbvARB},
+  {"glVertexAttrib4NsvARB", (void (*)(void))glVertexAttrib4NsvARB},
+  {"glVertexAttrib4NivARB", (void (*)(void))glVertexAttrib4NivARB},
+  {"glVertexAttrib4NubvARB", (void (*)(void))glVertexAttrib4NubvARB},
+  {"glVertexAttrib4NusvARB", (void (*)(void))glVertexAttrib4NusvARB},
+  {"glVertexAttrib4NuivARB", (void (*)(void))glVertexAttrib4NuivARB},
+  {"glVertexAttrib4NubARB", (void (*)(void))glVertexAttrib4NubARB},
+  {"glVertexAttribPointerARB", (void (*)(void))glVertexAttribPointerARB},
+  {"glEnableVertexAttribArrayARB", (void (*)(void))glEnableVertexAttribArrayARB},
+  {"glDisableVertexAttribArrayARB", (void (*)(void))glDisableVertexAttribArrayARB},
+  {"glProgramStringARB", (void (*)(void))glProgramStringARB},
+  {"glBindProgramARB", (void (*)(void))glBindProgramARB},
+  {"glDeleteProgramsARB", (void (*)(void))glDeleteProgramsARB},
+  {"glGenProgramsARB", (void (*)(void))glGenProgramsARB},
+  {"glProgramEnvParameter4dARB", (void (*)(void))glProgramEnvParameter4dARB},
+  {"glProgramEnvParameter4dvARB", (void (*)(void))glProgramEnvParameter4dvARB},
+  {"glProgramEnvParameter4fARB", (void (*)(void))glProgramEnvParameter4fARB},
+  {"glProgramEnvParameter4fvARB", (void (*)(void))glProgramEnvParameter4fvARB},
+  {"glProgramLocalParameter4dARB", (void (*)(void))glProgramLocalParameter4dARB},
+  {"glProgramLocalParameter4dvARB", (void (*)(void))glProgramLocalParameter4dvARB},
+  {"glProgramLocalParameter4fARB", (void (*)(void))glProgramLocalParameter4fARB},
+  {"glProgramLocalParameter4fvARB", (void (*)(void))glProgramLocalParameter4fvARB},
+  {"glGetProgramEnvParameterdvARB", (void (*)(void))glGetProgramEnvParameterdvARB},
+  {"glGetProgramEnvParameterfvARB", (void (*)(void))glGetProgramEnvParameterfvARB},
+  {"glGetProgramLocalParameterdvARB", (void (*)(void))glGetProgramLocalParameterdvARB},
+  {"glGetProgramLocalParameterfvARB", (void (*)(void))glGetProgramLocalParameterfvARB},
+  {"glGetProgramivARB", (void (*)(void))glGetProgramivARB},
+  {"glGetProgramStringARB", (void (*)(void))glGetProgramStringARB},
+  {"glGetVertexAttribdvARB", (void (*)(void))glGetVertexAttribdvARB},
+  {"glGetVertexAttribfvARB", (void (*)(void))glGetVertexAttribfvARB},
+  {"glGetVertexAttribivARB", (void (*)(void))glGetVertexAttribivARB},
+  {"glGetVertexAttribPointervARB", (void (*)(void))glGetVertexAttribPointervARB},
+  {"glIsProgramARB", (void (*)(void))glIsProgramARB},
   {"glActiveTextureARB", (void (*)(void))glActiveTextureARB},
   {"glAreTexturesResidentEXT", (void (*)(void))glAreTexturesResidentEXT},
   {"glBeginQueryARB", (void (*)(void))glBeginQueryARB},
