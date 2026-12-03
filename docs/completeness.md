@@ -38,7 +38,7 @@ The status words are:
 | 1.2 | 3D textures, BGRA, packed pixels | Done | `tests/gl12.c` |
 | 1.2 | Separate specular color, rescale normal | Done | |
 | 1.2 | Edge clamp, LOD control, `glDrawRangeElements` | Done | |
-| 1.2 | Imaging subset (`GL_ARB_imaging`) | Partial | `tests/imaging.c`. All the stages and functions are done. For a texture image, the convolution keeps the size of the image: `GL_REDUCE` operates as `GL_REPLICATE_BORDER`. |
+| 1.2 | Imaging subset (`GL_ARB_imaging`) | Done | `tests/imaging.c`. All the stages and functions. `GL_REDUCE` makes a texture image smaller. |
 | 1.3 | Multitexture, cube maps, compressed textures | Done | `tests/gl13.c`. 2 texture units by default. |
 | 1.3 | `GL_COMBINE`, `GL_ADD`, `GL_DOT3`, border clamp | Done | |
 | 1.3 | Multisample | State only | `GL_SAMPLE_BUFFERS` is 0. |
@@ -109,7 +109,7 @@ These extensions are in the extension string.
 | `GL_ARB_texture_non_power_of_two` | Done | `tests/npot.c`. All the targets, wrap modes and mipmaps. |
 | `GL_ARB_texture_rectangle`, `GL_EXT_texture_rectangle`, `GL_NV_texture_rectangle` | Done | `tests/rect.c` |
 | `GL_ARB_point_sprite`, `GL_NV_point_sprite` | Done | `tests/sprite.c`. Also `GL_POINT_SPRITE_COORD_ORIGIN` of OpenGL 2.0. Refer to "Point sprites" in `software-opengl.md`. |
-| `GL_ARB_imaging`, `GL_SGI_color_table`, `GL_SGI_color_matrix`, `GL_EXT_convolution`, `GL_EXT_histogram` | Partial | Refer to the imaging subset above. |
+| `GL_ARB_imaging`, `GL_SGI_color_table`, `GL_SGI_color_matrix`, `GL_EXT_convolution`, `GL_EXT_histogram` | Done | Refer to the imaging subset above. |
 
 These extensions of the period are not in softgl:
 

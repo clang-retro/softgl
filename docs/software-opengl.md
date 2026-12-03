@@ -215,13 +215,19 @@ histogram and the minmax. Refer to `src/imaging.c`.
 - The stages operate on floats. `glDrawPixels`, `glCopyPixels`,
   `glReadPixels`, the texture image functions and `glCopyTexImage` use
   them. `glReadPixels` and `glCopyTexImage` also use the scale, the
-  bias and the color maps of the pixel transfer.
+  bias and the color maps of the pixel transfer. The pixel transfer
+  applies one time to a copy. It does not apply to a compressed image.
 - A filter is not larger than 7 x 7. A table and a histogram have not
   more than 256 entries.
 - The 1D filter applies to the 1D texture images only. The 2D filters
-  do not apply to 3D texture images.
-- For a texture image, the convolution keeps the size of the image:
-  `GL_REDUCE` operates as `GL_REPLICATE_BORDER`.
+  apply to the 2D texture images, to the cube map faces and to
+  `glCopyTexSubImage3D`. They do not apply to `glTexImage3D` and
+  `glTexSubImage3D`.
+- With `GL_REDUCE`, a texture image becomes smaller: a filter of
+  fw x fh makes an image of w x h into a texture of
+  (w - fw + 1) x (h - fh + 1). The size rules of the texture apply to
+  the smaller size. `glTexSubImage` and `glCopyTexSubImage` change a
+  rectangle of the smaller size.
 - `glColorTable` also sets the palette of a texture
   (`GL_EXT_paletted_texture`) when the target is a texture target.
 - The state is made at the first use: a program that does not use the

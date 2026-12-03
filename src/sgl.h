@@ -744,7 +744,6 @@ void sgl_palette_sync(sgl_context *c);
 int sgl_imaging_on(const sgl_context *c);
 int sgl_imaging_apply(sgl_context *c, GLfloat **px, int *w, int *h, int dims);
 void sgl_imaging_keep_size(sgl_context *c, GLfloat *px, int w, int h);
-void sgl_imaging_bytes(sgl_context *c, uint8_t *rgba, int w, int h);
 int sgl_imaging_target(GLenum target);
 void sgl_imaging_free(sgl_context *c);
 void sgl_imaging_color_table(GLenum target, GLenum internal, GLsizei width, GLenum format,
@@ -754,6 +753,11 @@ void sgl_imaging_color_sub_table(GLenum target, GLsizei start, GLsizei count, GL
 void sgl_imaging_get_color_table(GLenum target, GLenum format, GLenum type, void *data);
 void sgl_imaging_get_color_table_parameter(GLenum target, GLenum pname, GLfloat *params);
 extern int sgl_pixel_dims;
+/* The texture image modes of sgl_unpack_rgba8: sgl_pixel_raw stops the
+ * pixel transfer (for the decoded blocks of a compressed image), and
+ * sgl_pixel_reduce lets GL_REDUCE make the image smaller. */
+extern int sgl_pixel_raw, sgl_pixel_reduce;
+void sgl_imaging_reduced_size(const sgl_context *c, int dims, int *w, int *h);
 void sgl_color_matrix_changed(sgl_context *c);
 int sgl_convolution_pname_count(GLenum pname);
 #define SGL_COLOR_MATRIX_DEPTH 4

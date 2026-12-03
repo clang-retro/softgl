@@ -347,19 +347,45 @@ static sgl_pixelstore image_store(const sgl_pixelstore *ps, int three, int h, in
   return p;
 }
 
-/* Unpacks d images of W x H pixels to RGBA bytes rgba (W * H * 4 bytes
- * for each image). Gives 0 for an invalid format or type. */
-static int unpack_images(const sgl_pixelstore *ps, int three, int W, int H, int d, GLenum format,
+/* Tells if target is a target of glTexImage3D. */
+static int is_3d(GLenum target) { return target == GL_TEXTURE_3D || target == GL_PROXY_TEXTURE_3D; }
+
+/* The dimensions of the convolution for a copy to a 3D texture: 2 in
+ * glCopyTexSubImage3D, else 0. */
+static int copy_dims;
+
+/* Gives the dimensions of the convolution of the imaging subset for an
+ * image of target: 1D for a 1D texture, none (3) for a 3D texture, else
+ * 2D. */
+static int image_dims(GLenum target) {
+  if (copy_dims) return copy_dims;
+  if (target == GL_TEXTURE_1D || target == GL_PROXY_TEXTURE_1D) return 1;
+  return is_3d(target) ? 3 : 2;
+}
+
+/* Gives in *w and *h the size of a color image of target after the
+ * convolution: smaller with GL_REDUCE. */
+static void reduced_size(sgl_context *c, GLenum target, GLenum format, int *w, int *h) {
+  if (format == GL_COLOR_INDEX || format == GL_DEPTH_COMPONENT || format == GL_STENCIL_INDEX ||
+      sgl_pixel_raw)
+    return;
+  sgl_imaging_reduced_size(c, image_dims(target), w, h);
+}
+
+/* Unpacks d images of W x H pixels of target to RGBA bytes rgba (W * H
+ * * 4 bytes for each image). With GL_REDUCE, the images become smaller
+ * (see reduced_size). Gives 0 for an invalid format or type. */
+static int unpack_images(const sgl_pixelstore *ps, GLenum target, int W, int H, int d, GLenum format,
                          GLenum type, const void *pixels, uint8_t *rgba) {
-  int z, ok = 1;
-  /* The convolution of the imaging subset: 1D for a 1D image, none for
-   * a 3D image. */
-  sgl_pixel_dims = three ? 3 : (H == 1 ? 1 : 2);
+  int z, ok = 1, three = is_3d(target);
+  sgl_pixel_dims = image_dims(target);
+  sgl_pixel_reduce = 1;
   for (z = 0; z < d && ok; z++) {
     sgl_pixelstore p = image_store(ps, three, H, z);
     if (!sgl_unpack_rgba8(&p, W, H, format, type, pixels, rgba + (size_t)z * W * H * 4)) ok = 0;
   }
   sgl_pixel_dims = 2;
+  sgl_pixel_reduce = 0;
   return ok;
 }
 
@@ -450,9 +476,6 @@ static void changed_level(sgl_texture *t, int face, int level) {
   if (t->generate_mipmap && level == t->base_level) generate_mipmaps(t, face);
 }
 
-/* Tells if target is a target of glTexImage3D. */
-static int is_3d(GLenum target) { return target == GL_TEXTURE_3D || target == GL_PROXY_TEXTURE_3D; }
-
 /* Sets level lv of the bound texture of target to an image of w x h x d
  * pixels (d is 1 for a 1D or 2D texture). The border is in w, h and,
  * for a 3D texture, in d. Gives 1 on success. */
@@ -467,8 +490,17 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
   int tb = target == GL_TEXTURE_1D || target == GL_PROXY_TEXTURE_1D ? 0 : border;
   int wl = log2_exact(w - 2 * border), hl = log2_exact(h - 2 * tb), dl = log2_exact(d - 2 * db);
   int max = three ? SGL_MAX_3D_TEXTURE_SIZE : SGL_MAX_TEXTURE_SIZE;
-  int W = w, H = h, D = d, x, y, z;
+  int W, H, D = d, x, y, z, iw = w, ih = h;
   size_t n;
+  /* The imaging subset: with GL_REDUCE, the image after the convolution
+   * is smaller, and that size is the size of the texture. */
+  if (base != GL_COLOR_INDEX && base != GL_DEPTH_COMPONENT) {
+    reduced_size(c, target, format, &w, &h);
+    wl = log2_exact(w - 2 * border);
+    hl = log2_exact(h - 2 * tb);
+  }
+  W = w;
+  H = h;
   /* GL_ARB_texture_non_power_of_two: a size is not always a power of
    * two (then its log is -1). */
   if (level < 0 || level >= SGL_MAX_TEXTURE_LEVELS || border < 0 || border > 1 || w - 2 * border < 1 ||
@@ -590,12 +622,12 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
   } else {
     lv->base = base;
     if (pixels) {
-      uint8_t *rgba = (uint8_t *)malloc((size_t)W * H * D * 4);
+      uint8_t *rgba = (uint8_t *)malloc((size_t)iw * ih * D * 4);
       if (!rgba) {
         sgl_error(GL_OUT_OF_MEMORY);
         return 0;
       }
-      if (!unpack_images(ps, three, W, H, D, format, type, pixels, rgba)) {
+      if (!unpack_images(ps, target, iw, ih, D, format, type, pixels, rgba)) {
         free(rgba);
         sgl_error(GL_INVALID_ENUM);
         return 0;
@@ -656,7 +688,7 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
   sgl_texture *t = bound(c, target);
   sgl_level *lv;
   if (t) sgl_texture_touch(t);
-  int i, j, k, bx, by, three = is_3d(target);
+  int i, j, k, bx, by, three = is_3d(target), iw = w, ih = h;
   if (!t) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -670,6 +702,10 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
     return;
   }
   lv = &sgl_face_levels(t, face_of(target))[level];
+  /* The imaging subset: with GL_REDUCE, the rectangle is the size of the
+   * image after the convolution. */
+  if (lv->base != GL_DEPTH_COMPONENT && !(lv->indices && format == GL_COLOR_INDEX))
+    reduced_size(c, target, format, &w, &h);
   /* A level that keeps its border texels takes offsets from -border. */
   bx = lv->bordered ? lv->border : 0;
   by = lv->bordered && target != GL_TEXTURE_1D ? lv->border : 0;
@@ -710,12 +746,12 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
     free(idx);
     expand_palette(t, lv);
   } else {
-    uint8_t *rgba = (uint8_t *)malloc((size_t)w * h * d * 4);
+    uint8_t *rgba = (uint8_t *)malloc((size_t)iw * ih * d * 4);
     if (!rgba) {
       sgl_error(GL_OUT_OF_MEMORY);
       return;
     }
-    if (!unpack_images(ps, three, w, h, d, format, type, pixels, rgba)) {
+    if (!unpack_images(ps, target, iw, ih, d, format, type, pixels, rgba)) {
       free(rgba);
       sgl_error(GL_INVALID_ENUM);
       return;
@@ -756,7 +792,8 @@ void APIENTRY sgl_TexSubImage1D(GLenum target, GLint level, GLint x, GLsizei w, 
 }
 
 /* Reads w x h pixels of the color buffer at x, y as RGBA bytes, rows
- * bottom first. */
+ * bottom first. The pixel transfer does not apply here: set_image and
+ * sub_image apply it one time. */
 static uint8_t *read_color(sgl_context *c, int x, int y, int w, int h) {
   uint8_t *p = (uint8_t *)malloc((size_t)w * h * 4 + 4);
   int i, j;
@@ -774,10 +811,6 @@ static uint8_t *read_color(sgl_context *c, int x, int y, int w, int h) {
       o[2] = (uint8_t)v;
       o[3] = (uint8_t)(v >> 24);
     }
-  /* The pixel transfer applies, as for glDrawPixels. */
-  sgl_pixel_dims = h == 1 ? 1 : 2;
-  sgl_imaging_bytes(c, p, w, h);
-  sgl_pixel_dims = 2;
   return p;
 }
 
@@ -952,7 +985,10 @@ void APIENTRY sgl_CopyTexSubImage3D(GLenum target, GLint level, GLint xoff, GLin
     sgl_error(GL_OUT_OF_MEMORY);
     return;
   }
+  /* The 2D convolution applies to the copy. */
+  copy_dims = 2;
   sub_image(c, target, level, xoff, yoff, zoff, w, h, 1, GL_RGBA, GL_UNSIGNED_BYTE, p, &sgl_tight_store);
+  copy_dims = 0;
   free(p);
 }
 
@@ -1858,6 +1894,7 @@ void APIENTRY sgl_CompressedTexImage2D(GLenum target, GLint level, GLenum intern
   uint8_t *rgba;
   sgl_texture *t;
   sgl_level *lv;
+  int ok;
   if (target != GL_TEXTURE_2D && target != GL_PROXY_TEXTURE_2D && !is_face(target) &&
       target != GL_PROXY_TEXTURE_CUBE_MAP) {
     sgl_error(GL_INVALID_ENUM);
@@ -1885,8 +1922,12 @@ void APIENTRY sgl_CompressedTexImage2D(GLenum target, GLint level, GLenum intern
     return;
   }
   s3tc_decode(internal, w, h, (const uint8_t *)data, rgba);
-  if (set_image(c, target, level, (GLint)internal, w, h, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba,
-                &sgl_tight_store)) {
+  /* The pixel transfer does not apply to a compressed image. */
+  sgl_pixel_raw = 1;
+  ok = set_image(c, target, level, (GLint)internal, w, h, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba,
+                 &sgl_tight_store);
+  sgl_pixel_raw = 0;
+  if (ok) {
     t = bound(c, target);
     lv = &sgl_face_levels(t, face_of(target))[level];
     lv->compressed = (uint8_t *)malloc((size_t)size);
@@ -1938,7 +1979,9 @@ void APIENTRY sgl_CompressedTexSubImage2D(GLenum target, GLint level, GLint x, G
     return;
   }
   s3tc_decode(format, w, h, (const uint8_t *)data, rgba);
+  sgl_pixel_raw = 1;
   sub_image(c, target, level, x, y, 0, w, h, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba, &sgl_tight_store);
+  sgl_pixel_raw = 0;
   free(rgba);
   /* The kept blocks: each row of blocks of the rectangle. */
   {
