@@ -1658,6 +1658,20 @@ int sgl_program_begin(sgl_context *c) {
   return 1;
 }
 
+/* Finds the fragment program of a pixel rectangle (glDrawPixels,
+ * glCopyPixels and glBitmap) and reads its parameters. A vertex program
+ * does not operate on a pixel rectangle. Gives 0 when the fragment
+ * program is on and not valid. The caller sets c->fp to NULL after the
+ * rectangle. */
+int sgl_program_pixels(sgl_context *c) {
+  int invalid = 0;
+  c->vp = NULL;
+  c->fp = active(c, 1, &invalid);
+  if (invalid) return 0;
+  if (c->fp) load_params(c, c->fp, 1);
+  return 1;
+}
+
 /* Tells if vertex program p has OPTION ARB_position_invariant. */
 int sgl_program_invariant(const sgl_program *p) { return p->position_invariant; }
 

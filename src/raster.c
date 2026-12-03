@@ -1390,6 +1390,30 @@ static void fp_fragment(fpstate *s, int x, int y, GLfloat z, GLfloat (*in)[4]) {
   if (f->write_color) finish(f, c->color + row * c->rowpixels + x, rgba, fogf);
 }
 
+/* Writes one fragment of a pixel rectangle with the fragment program of
+ * c (see sgl_write_fragment). The color is rgba, and the other inputs
+ * come from the raster position: its texture coordinates, its distance
+ * as the fog coordinate and its w. */
+static void fp_pixel(sgl_context *c, int x, int y, uint32_t z, const GLfloat rgba[4]) {
+  fpstate s;
+  GLfloat in[SGL_FP_INPUTS][4], zf = (GLfloat)z / (GLfloat)SGL_Z_MAX;
+  int u;
+  if (!fp_setup(&s, c)) return;
+  s.f.stipple = 0;
+  memcpy(in[SGL_FP_IN_COL0], rgba, 16);
+  in[SGL_FP_IN_COL1][0] = in[SGL_FP_IN_COL1][1] = in[SGL_FP_IN_COL1][2] = 0.0f;
+  in[SGL_FP_IN_COL1][3] = 1.0f;
+  in[SGL_FP_IN_FOGC][0] = c->a.raster_distance;
+  in[SGL_FP_IN_FOGC][1] = in[SGL_FP_IN_FOGC][2] = 0.0f;
+  in[SGL_FP_IN_FOGC][3] = 1.0f;
+  for (u = 0; u < SGL_MAX_TEXTURE_UNITS; u++) memcpy(in[SGL_FP_IN_TEX0 + u], c->a.raster_tex[u], 16);
+  in[SGL_FP_IN_WPOS][0] = (GLfloat)x + 0.5f;
+  in[SGL_FP_IN_WPOS][1] = (GLfloat)y + 0.5f;
+  in[SGL_FP_IN_WPOS][2] = zf;
+  in[SGL_FP_IN_WPOS][3] = c->a.raster_pos[3] != 0.0f ? 1.0f / c->a.raster_pos[3] : 1.0f;
+  fp_fragment(&s, x, y, zf, in);
+}
+
 /* Gives the edge function of the edge from a to b at p: positive on
  * the left side. */
 static inline GLfloat edge_at(const GLfloat *a, const GLfloat *b, GLfloat px, GLfloat py) {
@@ -2120,6 +2144,10 @@ void sgl_raster_point(sgl_context *c, const sgl_vertex *a, int side, GLfloat off
 void sgl_write_fragment(sgl_context *c, int x, int y, uint32_t z, const GLfloat rgba[4]) {
   frag f;
   int v[4];
+  if (c->fp) {
+    fp_pixel(c, x, y, z, rgba);
+    return;
+  }
   sgl_be_wait(c);
   setup_frag(&f, c);
   v[0] = byte(rgba[0]);

@@ -828,6 +828,7 @@ enum { SGL_TT_1D, SGL_TT_2D, SGL_TT_3D, SGL_TT_CUBE, SGL_TT_RECT };
 typedef void (*sgl_sampler)(void *user, int unit, int target, int op, const GLfloat coord[4],
                             GLfloat out[4]);
 int sgl_program_begin(sgl_context *c);
+int sgl_program_pixels(sgl_context *c);
 int sgl_program_run(const sgl_program *p, const GLfloat (*in)[4], GLfloat (*out)[4],
                     sgl_sampler sample, void *user);
 void sgl_program_inputs(sgl_context *c, const GLfloat obj[4], GLfloat (*in)[4]);

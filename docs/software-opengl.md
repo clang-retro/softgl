@@ -352,6 +352,14 @@ The fragment program:
 
 - The program runs for each fragment of a triangle, a line or a point.
   It replaces the texture environment, the color sum and the fog.
+- The program also runs for each fragment of `glDrawPixels`,
+  `glCopyPixels` and `glBitmap`. `fragment.color` is the color of the
+  pixel (or the raster color for a bitmap and a depth image). The
+  texture coordinates are those of the raster position, and the fog
+  coordinate is the distance of the raster position. The secondary
+  color is 0. If the program is not valid, these calls give
+  `GL_INVALID_OPERATION`. A vertex program does not operate on a pixel
+  rectangle.
 - The rasterizer of the fragment programs interpolates all the inputs
   in floating point, with perspective correction. It is slower than
   the fixed-function rasterizer.
@@ -681,7 +689,7 @@ values that OpenGL gives back:
 - `tests/fprog.c`: the fragment programs: the instructions of the
   fragment programs, the texture samples, `KIL`, `result.depth`, the
   alpha test, the fog options, a vertex program with a fragment
-  program, points and lines. It also makes sure that a textured quad
+  program, points, lines and the pixel rectangles. It also makes sure that a textured quad
   in perspective is the same as with the fixed function. The output
   is `PASS softgl fprog`.
 - `tests/backend.c`: the back-end interface. A back end in the test
@@ -727,8 +735,8 @@ In clang-retro MFC:
 - There is no compressed format for 1D and 3D textures.
 - A depth texture is 1D or 2D: a 3D texture or a cube map with a depth
   format is not permitted, as in OpenGL 1.4.
-- Pixel rectangles (`glDrawPixels`, `glBitmap`) are not textured. A
-  fragment program does not operate on them.
+- Pixel rectangles (`glDrawPixels`, `glBitmap`) are not textured by
+  the fixed function. A fragment program can sample a texture for them.
 - The pixel format tells 32 depth bits. On the 68k, the depth buffer
   has 16 bits (`glGetIntegerv(GL_DEPTH_BITS)` gives 16).
 
