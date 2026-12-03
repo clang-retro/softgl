@@ -326,10 +326,10 @@ static void test_attribs(void) {
   glVertexAttribPointerNV(3, 4, GL_INT, 0, col);
   check("an int array", glGetError() == GL_INVALID_ENUM);
   {
-    GLfloat two[6] = {0.25f, 0.5f, 0.75f, 0.1f, 0.2f, 0.3f};
+    GLfloat two[6] = {0.25f, 0.5f, 0.75f, 0.125f, 0.375f, 0.625f};
     glVertexAttribs3fvNV(6, 2, two);
     glGetVertexAttribfvNV(7, GL_CURRENT_ATTRIB_NV, v);
-    check("glVertexAttribs3fvNV", v[0] == 0.1f && v[3] == 1.0f);
+    check("glVertexAttribs3fvNV", v[0] == 0.125f && v[3] == 1.0f);
     glVertexAttrib4ubNV(6, 255, 0, 255, 0);
     glGetVertexAttribfvNV(6, GL_CURRENT_ATTRIB_NV, v);
     check("glVertexAttrib4ubNV is normalized", v[0] == 1.0f && v[1] == 0.0f);
