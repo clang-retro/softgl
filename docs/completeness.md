@@ -113,6 +113,8 @@ These extensions are in the extension string.
 | `GL_ARB_imaging`, `GL_SGI_color_table`, `GL_SGI_color_matrix`, `GL_EXT_convolution`, `GL_EXT_histogram` | Done | Refer to the imaging subset above. |
 | `GL_ARB_vertex_program` | Done | `tests/vprog.c`. All the instructions, the parameters, the state bindings, the generic attributes, 8 program matrices, two-sided color and the point size. Refer to "ARB programs" in `software-opengl.md`. |
 | `GL_ARB_fragment_program` | Done | `tests/fprog.c`. All the instructions, `KIL`, `result.depth` and the fog options. Also for `glDrawPixels`, `glCopyPixels` and `glBitmap`. |
+| `GL_EXT_framebuffer_object` | Done | `tests/fbo.c`. One color attachment. Textures and renderbuffers. Refer to "Framebuffer objects" in `software-opengl.md`. |
+| `GL_ARB_pixel_buffer_object` | Done | `tests/pbo.c`. All the pixel commands that read or write an image. |
 
 softgl does not have GLSL (`GL_ARB_shader_objects` and the shading
 language of OpenGL 2.0).

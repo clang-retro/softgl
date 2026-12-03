@@ -823,6 +823,7 @@ void APIENTRY sgl_Begin(GLenum mode) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
+  if (!sgl_fb_ready(c)) return;
   if (!sgl_program_begin(c)) {
     /* A program is on, but it is not valid. */
     sgl_error(GL_INVALID_OPERATION);

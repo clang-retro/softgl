@@ -63,6 +63,59 @@ void sgl_client_refs(sgl_client *cl, int delta) {
   }
 }
 
+/* Adds delta (1 or -1) to the references of the pixel buffers that cl
+ * binds (GL_ARB_pixel_buffer_object). They are a part of the pixel
+ * store state, not of the vertex array state. */
+void sgl_pixel_refs(sgl_client *cl, int delta) {
+  sgl_buffer *b[2];
+  int i;
+  b[0] = cl->pack_buffer;
+  b[1] = cl->unpack_buffer;
+  for (i = 0; i < 2; i++) {
+    if (!b[i]) continue;
+    if (delta > 0)
+      b[i]->refs++;
+    else
+      sgl_buffer_release(b[i]);
+  }
+}
+
+/* Changes the pointer *p of a pixel command into an address in buffer
+ * b when b is bound: *p is then an offset in b. Gives 0, with
+ * GL_INVALID_OPERATION, when b is mapped or when the bytes from the
+ * offset go past its end. */
+static int pbo_address(sgl_buffer *b, const uint8_t **p, size_t bytes) {
+  size_t off;
+  if (!b) return 1;
+  off = (size_t)(uintptr_t)*p;
+  if (b->mapped || off > b->size || bytes > b->size - off) {
+    sgl_error(GL_INVALID_OPERATION);
+    return 0;
+  }
+  *p = b->data ? b->data + off : NULL;
+  return 1;
+}
+
+/* Gives in *p the address of the source of a pixel command that reads
+ * bytes bytes: client memory, or the pixel unpack buffer when it is
+ * bound. Gives 0 with the error when the command must not run. */
+int sgl_pbo_unpack(sgl_context *c, const void **p, size_t bytes) {
+  const uint8_t *q = (const uint8_t *)*p;
+  if (!pbo_address(c->c.unpack_buffer, &q, bytes)) return 0;
+  *p = q;
+  return 1;
+}
+
+/* Gives in *p the address of the destination of a pixel command that
+ * writes bytes bytes: client memory, or the pixel pack buffer when it is
+ * bound. Gives 0 with the error when the command must not run. */
+int sgl_pbo_pack(sgl_context *c, void **p, size_t bytes) {
+  const uint8_t *q = (const uint8_t *)*p;
+  if (!pbo_address(c->c.pack_buffer, &q, bytes)) return 0;
+  *p = (void *)(uintptr_t)q;
+  return 1;
+}
+
 /* Frees the name table of the buffers of a set of shared objects. */
 void sgl_buffer_free_all(sgl_shared *s) {
   int i;
@@ -97,6 +150,8 @@ static sgl_buffer *find_buffer(sgl_shared *s, GLuint name) {
 static sgl_buffer **binding(sgl_context *c, GLenum target) {
   if (target == GL_ARRAY_BUFFER) return &c->c.array_buffer;
   if (target == GL_ELEMENT_ARRAY_BUFFER) return &c->c.element_buffer;
+  if (target == GL_PIXEL_PACK_BUFFER_ARB) return &c->c.pack_buffer;
+  if (target == GL_PIXEL_UNPACK_BUFFER_ARB) return &c->c.unpack_buffer;
   return NULL;
 }
 
@@ -191,6 +246,8 @@ void APIENTRY sgl_DeleteBuffers(GLsizei n, const GLuint *buffers) {
     if (!b) continue;
     if (c->c.array_buffer == b) sgl_buffer_set(&c->c.array_buffer, NULL);
     if (c->c.element_buffer == b) sgl_buffer_set(&c->c.element_buffer, NULL);
+    if (c->c.pack_buffer == b) sgl_buffer_set(&c->c.pack_buffer, NULL);
+    if (c->c.unpack_buffer == b) sgl_buffer_set(&c->c.unpack_buffer, NULL);
     m = client_arrays(&c->c, arr);
     for (k = 0; k < m; k++)
       if (arr[k]->buf == b) sgl_buffer_set(&arr[k]->buf, NULL);

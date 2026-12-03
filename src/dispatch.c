@@ -4447,6 +4447,107 @@ static GLboolean APIENTRY nop_IsProgramARB(GLuint program) {
   (void)program;
   return (GLboolean)0;
 }
+/* Does nothing: no context is current (glIsRenderbufferEXT). */
+static GLboolean APIENTRY nop_IsRenderbufferEXT(GLuint renderbuffer) {
+  (void)renderbuffer;
+  return (GLboolean)0;
+}
+/* Does nothing: no context is current (glBindRenderbufferEXT). */
+static void APIENTRY nop_BindRenderbufferEXT(GLenum target, GLuint renderbuffer) {
+  (void)target;
+  (void)renderbuffer;
+}
+/* Does nothing: no context is current (glDeleteRenderbuffersEXT). */
+static void APIENTRY nop_DeleteRenderbuffersEXT(GLsizei n, const GLuint *renderbuffers) {
+  (void)n;
+  (void)renderbuffers;
+}
+/* Does nothing: no context is current (glGenRenderbuffersEXT). */
+static void APIENTRY nop_GenRenderbuffersEXT(GLsizei n, GLuint *renderbuffers) {
+  (void)n;
+  (void)renderbuffers;
+}
+/* Does nothing: no context is current (glRenderbufferStorageEXT). */
+static void APIENTRY nop_RenderbufferStorageEXT(GLenum target, GLenum internalformat, GLsizei width, GLsizei height) {
+  (void)target;
+  (void)internalformat;
+  (void)width;
+  (void)height;
+}
+/* Does nothing: no context is current (glGetRenderbufferParameterivEXT). */
+static void APIENTRY nop_GetRenderbufferParameterivEXT(GLenum target, GLenum pname, GLint *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glIsFramebufferEXT). */
+static GLboolean APIENTRY nop_IsFramebufferEXT(GLuint framebuffer) {
+  (void)framebuffer;
+  return (GLboolean)0;
+}
+/* Does nothing: no context is current (glBindFramebufferEXT). */
+static void APIENTRY nop_BindFramebufferEXT(GLenum target, GLuint framebuffer) {
+  (void)target;
+  (void)framebuffer;
+}
+/* Does nothing: no context is current (glDeleteFramebuffersEXT). */
+static void APIENTRY nop_DeleteFramebuffersEXT(GLsizei n, const GLuint *framebuffers) {
+  (void)n;
+  (void)framebuffers;
+}
+/* Does nothing: no context is current (glGenFramebuffersEXT). */
+static void APIENTRY nop_GenFramebuffersEXT(GLsizei n, GLuint *framebuffers) {
+  (void)n;
+  (void)framebuffers;
+}
+/* Does nothing: no context is current (glCheckFramebufferStatusEXT). */
+static GLenum APIENTRY nop_CheckFramebufferStatusEXT(GLenum target) {
+  (void)target;
+  return (GLenum)0;
+}
+/* Does nothing: no context is current (glFramebufferTexture1DEXT). */
+static void APIENTRY nop_FramebufferTexture1DEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level) {
+  (void)target;
+  (void)attachment;
+  (void)textarget;
+  (void)texture;
+  (void)level;
+}
+/* Does nothing: no context is current (glFramebufferTexture2DEXT). */
+static void APIENTRY nop_FramebufferTexture2DEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level) {
+  (void)target;
+  (void)attachment;
+  (void)textarget;
+  (void)texture;
+  (void)level;
+}
+/* Does nothing: no context is current (glFramebufferTexture3DEXT). */
+static void APIENTRY nop_FramebufferTexture3DEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level, GLint zoffset) {
+  (void)target;
+  (void)attachment;
+  (void)textarget;
+  (void)texture;
+  (void)level;
+  (void)zoffset;
+}
+/* Does nothing: no context is current (glFramebufferRenderbufferEXT). */
+static void APIENTRY nop_FramebufferRenderbufferEXT(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer) {
+  (void)target;
+  (void)attachment;
+  (void)renderbuffertarget;
+  (void)renderbuffer;
+}
+/* Does nothing: no context is current (glGetFramebufferAttachmentParameterivEXT). */
+static void APIENTRY nop_GetFramebufferAttachmentParameterivEXT(GLenum target, GLenum attachment, GLenum pname, GLint *params) {
+  (void)target;
+  (void)attachment;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGenerateMipmapEXT). */
+static void APIENTRY nop_GenerateMipmapEXT(GLenum target) {
+  (void)target;
+}
 
 /* Records glCullFace in the display list that is compiled. */
 static void APIENTRY save_CullFace(GLenum mode) {
@@ -5942,6 +6043,23 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_GetVertexAttribivARB,
   nop_GetVertexAttribPointervARB,
   nop_IsProgramARB,
+  nop_IsRenderbufferEXT,
+  nop_BindRenderbufferEXT,
+  nop_DeleteRenderbuffersEXT,
+  nop_GenRenderbuffersEXT,
+  nop_RenderbufferStorageEXT,
+  nop_GetRenderbufferParameterivEXT,
+  nop_IsFramebufferEXT,
+  nop_BindFramebufferEXT,
+  nop_DeleteFramebuffersEXT,
+  nop_GenFramebuffersEXT,
+  nop_CheckFramebufferStatusEXT,
+  nop_FramebufferTexture1DEXT,
+  nop_FramebufferTexture2DEXT,
+  nop_FramebufferTexture3DEXT,
+  nop_FramebufferRenderbufferEXT,
+  nop_GetFramebufferAttachmentParameterivEXT,
+  nop_GenerateMipmapEXT,
 };
 
 /* The table for execution. */
@@ -6515,6 +6633,23 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_GetVertexAttribivARB,
   sgl_GetVertexAttribPointervARB,
   sgl_IsProgramARB,
+  sgl_IsRenderbufferEXT,
+  sgl_BindRenderbufferEXT,
+  sgl_DeleteRenderbuffersEXT,
+  sgl_GenRenderbuffersEXT,
+  sgl_RenderbufferStorageEXT,
+  sgl_GetRenderbufferParameterivEXT,
+  sgl_IsFramebufferEXT,
+  sgl_BindFramebufferEXT,
+  sgl_DeleteFramebuffersEXT,
+  sgl_GenFramebuffersEXT,
+  sgl_CheckFramebufferStatusEXT,
+  sgl_FramebufferTexture1DEXT,
+  sgl_FramebufferTexture2DEXT,
+  sgl_FramebufferTexture3DEXT,
+  sgl_FramebufferRenderbufferEXT,
+  sgl_GetFramebufferAttachmentParameterivEXT,
+  sgl_GenerateMipmapEXT,
 };
 
 /* The table for the compilation of a display list. */
@@ -7088,6 +7223,23 @@ const struct sgl_dispatch sgl_save_table = {
   sgl_GetVertexAttribivARB,
   sgl_GetVertexAttribPointervARB,
   sgl_IsProgramARB,
+  sgl_IsRenderbufferEXT,
+  sgl_BindRenderbufferEXT,
+  sgl_DeleteRenderbuffersEXT,
+  sgl_GenRenderbuffersEXT,
+  sgl_RenderbufferStorageEXT,
+  sgl_GetRenderbufferParameterivEXT,
+  sgl_IsFramebufferEXT,
+  sgl_BindFramebufferEXT,
+  sgl_DeleteFramebuffersEXT,
+  sgl_GenFramebuffersEXT,
+  sgl_CheckFramebufferStatusEXT,
+  sgl_FramebufferTexture1DEXT,
+  sgl_FramebufferTexture2DEXT,
+  sgl_FramebufferTexture3DEXT,
+  sgl_FramebufferRenderbufferEXT,
+  sgl_GetFramebufferAttachmentParameterivEXT,
+  sgl_GenerateMipmapEXT,
 };
 
 /* Plays the generated command with code op and arguments a back. */
@@ -9979,6 +10131,91 @@ GLboolean APIENTRY glIsProgramARB(GLuint program);
 GLboolean APIENTRY glIsProgramARB(GLuint program) {
   return SGL_DISPATCH->IsProgramARB(program);
 }
+GLboolean APIENTRY glIsRenderbufferEXT(GLuint renderbuffer);
+/* glIsRenderbufferEXT: an extension, which wglGetProcAddress gives. */
+GLboolean APIENTRY glIsRenderbufferEXT(GLuint renderbuffer) {
+  return SGL_DISPATCH->IsRenderbufferEXT(renderbuffer);
+}
+void APIENTRY glBindRenderbufferEXT(GLenum target, GLuint renderbuffer);
+/* glBindRenderbufferEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glBindRenderbufferEXT(GLenum target, GLuint renderbuffer) {
+  SGL_DISPATCH->BindRenderbufferEXT(target, renderbuffer);
+}
+void APIENTRY glDeleteRenderbuffersEXT(GLsizei n, const GLuint *renderbuffers);
+/* glDeleteRenderbuffersEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDeleteRenderbuffersEXT(GLsizei n, const GLuint *renderbuffers) {
+  SGL_DISPATCH->DeleteRenderbuffersEXT(n, renderbuffers);
+}
+void APIENTRY glGenRenderbuffersEXT(GLsizei n, GLuint *renderbuffers);
+/* glGenRenderbuffersEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGenRenderbuffersEXT(GLsizei n, GLuint *renderbuffers) {
+  SGL_DISPATCH->GenRenderbuffersEXT(n, renderbuffers);
+}
+void APIENTRY glRenderbufferStorageEXT(GLenum target, GLenum internalformat, GLsizei width, GLsizei height);
+/* glRenderbufferStorageEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glRenderbufferStorageEXT(GLenum target, GLenum internalformat, GLsizei width, GLsizei height) {
+  SGL_DISPATCH->RenderbufferStorageEXT(target, internalformat, width, height);
+}
+void APIENTRY glGetRenderbufferParameterivEXT(GLenum target, GLenum pname, GLint *params);
+/* glGetRenderbufferParameterivEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetRenderbufferParameterivEXT(GLenum target, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetRenderbufferParameterivEXT(target, pname, params);
+}
+GLboolean APIENTRY glIsFramebufferEXT(GLuint framebuffer);
+/* glIsFramebufferEXT: an extension, which wglGetProcAddress gives. */
+GLboolean APIENTRY glIsFramebufferEXT(GLuint framebuffer) {
+  return SGL_DISPATCH->IsFramebufferEXT(framebuffer);
+}
+void APIENTRY glBindFramebufferEXT(GLenum target, GLuint framebuffer);
+/* glBindFramebufferEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glBindFramebufferEXT(GLenum target, GLuint framebuffer) {
+  SGL_DISPATCH->BindFramebufferEXT(target, framebuffer);
+}
+void APIENTRY glDeleteFramebuffersEXT(GLsizei n, const GLuint *framebuffers);
+/* glDeleteFramebuffersEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDeleteFramebuffersEXT(GLsizei n, const GLuint *framebuffers) {
+  SGL_DISPATCH->DeleteFramebuffersEXT(n, framebuffers);
+}
+void APIENTRY glGenFramebuffersEXT(GLsizei n, GLuint *framebuffers);
+/* glGenFramebuffersEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGenFramebuffersEXT(GLsizei n, GLuint *framebuffers) {
+  SGL_DISPATCH->GenFramebuffersEXT(n, framebuffers);
+}
+GLenum APIENTRY glCheckFramebufferStatusEXT(GLenum target);
+/* glCheckFramebufferStatusEXT: an extension, which wglGetProcAddress gives. */
+GLenum APIENTRY glCheckFramebufferStatusEXT(GLenum target) {
+  return SGL_DISPATCH->CheckFramebufferStatusEXT(target);
+}
+void APIENTRY glFramebufferTexture1DEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level);
+/* glFramebufferTexture1DEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glFramebufferTexture1DEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level) {
+  SGL_DISPATCH->FramebufferTexture1DEXT(target, attachment, textarget, texture, level);
+}
+void APIENTRY glFramebufferTexture2DEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level);
+/* glFramebufferTexture2DEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glFramebufferTexture2DEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level) {
+  SGL_DISPATCH->FramebufferTexture2DEXT(target, attachment, textarget, texture, level);
+}
+void APIENTRY glFramebufferTexture3DEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level, GLint zoffset);
+/* glFramebufferTexture3DEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glFramebufferTexture3DEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level, GLint zoffset) {
+  SGL_DISPATCH->FramebufferTexture3DEXT(target, attachment, textarget, texture, level, zoffset);
+}
+void APIENTRY glFramebufferRenderbufferEXT(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer);
+/* glFramebufferRenderbufferEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glFramebufferRenderbufferEXT(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer) {
+  SGL_DISPATCH->FramebufferRenderbufferEXT(target, attachment, renderbuffertarget, renderbuffer);
+}
+void APIENTRY glGetFramebufferAttachmentParameterivEXT(GLenum target, GLenum attachment, GLenum pname, GLint *params);
+/* glGetFramebufferAttachmentParameterivEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetFramebufferAttachmentParameterivEXT(GLenum target, GLenum attachment, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetFramebufferAttachmentParameterivEXT(target, attachment, pname, params);
+}
+void APIENTRY glGenerateMipmapEXT(GLenum target);
+/* glGenerateMipmapEXT: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGenerateMipmapEXT(GLenum target) {
+  SGL_DISPATCH->GenerateMipmapEXT(target);
+}
 void APIENTRY glActiveTextureARB(GLenum texture);
 /* glActiveTextureARB: the name of glActiveTexture in an extension. */
 void APIENTRY glActiveTextureARB(GLenum texture) {
@@ -11060,6 +11297,23 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetVertexAttribivARB", (void (*)(void))glGetVertexAttribivARB},
   {"glGetVertexAttribPointervARB", (void (*)(void))glGetVertexAttribPointervARB},
   {"glIsProgramARB", (void (*)(void))glIsProgramARB},
+  {"glIsRenderbufferEXT", (void (*)(void))glIsRenderbufferEXT},
+  {"glBindRenderbufferEXT", (void (*)(void))glBindRenderbufferEXT},
+  {"glDeleteRenderbuffersEXT", (void (*)(void))glDeleteRenderbuffersEXT},
+  {"glGenRenderbuffersEXT", (void (*)(void))glGenRenderbuffersEXT},
+  {"glRenderbufferStorageEXT", (void (*)(void))glRenderbufferStorageEXT},
+  {"glGetRenderbufferParameterivEXT", (void (*)(void))glGetRenderbufferParameterivEXT},
+  {"glIsFramebufferEXT", (void (*)(void))glIsFramebufferEXT},
+  {"glBindFramebufferEXT", (void (*)(void))glBindFramebufferEXT},
+  {"glDeleteFramebuffersEXT", (void (*)(void))glDeleteFramebuffersEXT},
+  {"glGenFramebuffersEXT", (void (*)(void))glGenFramebuffersEXT},
+  {"glCheckFramebufferStatusEXT", (void (*)(void))glCheckFramebufferStatusEXT},
+  {"glFramebufferTexture1DEXT", (void (*)(void))glFramebufferTexture1DEXT},
+  {"glFramebufferTexture2DEXT", (void (*)(void))glFramebufferTexture2DEXT},
+  {"glFramebufferTexture3DEXT", (void (*)(void))glFramebufferTexture3DEXT},
+  {"glFramebufferRenderbufferEXT", (void (*)(void))glFramebufferRenderbufferEXT},
+  {"glGetFramebufferAttachmentParameterivEXT", (void (*)(void))glGetFramebufferAttachmentParameterivEXT},
+  {"glGenerateMipmapEXT", (void (*)(void))glGenerateMipmapEXT},
   {"glActiveTextureARB", (void (*)(void))glActiveTextureARB},
   {"glAreTexturesResidentEXT", (void (*)(void))glAreTexturesResidentEXT},
   {"glBeginQueryARB", (void (*)(void))glBeginQueryARB},

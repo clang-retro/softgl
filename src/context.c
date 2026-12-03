@@ -37,7 +37,7 @@ static const char kExtensions[] =
     "GL_SGIS_multitexture GL_SGIS_texture_border_clamp GL_IBM_texture_mirrored_repeat "
     "GL_NV_texgen_reflection GL_EXT_clip_volume_hint GL_ARB_imaging GL_SGI_color_table "
     "GL_SGI_color_matrix GL_EXT_convolution GL_EXT_histogram GL_EXT_stencil_two_side "
-    "GL_ATI_separate_stencil GL_ARB_vertex_program GL_ARB_fragment_program";
+    "GL_ATI_separate_stencil GL_ARB_vertex_program GL_ARB_fragment_program GL_EXT_framebuffer_object GL_ARB_pixel_buffer_object";
 
 /* Records error e, if no error is recorded yet. */
 void sgl_error(GLenum e) {
@@ -334,6 +334,7 @@ static void release_shared(sgl_shared *s) {
   sgl_texture_free_all(s);
   sgl_buffer_free_all(s);
   sgl_program_free_shared(s);
+  sgl_renderbuffer_free_all(s);
   free(s);
 }
 
@@ -404,9 +405,14 @@ void sgl_destroy_context(sgl_context *c) {
   int i;
   if (!c) return;
   if (sgl_ctx == c) sgl_make_current(NULL);
+  sgl_fb_free_all(c);
   sgl_texture_release(c);
   sgl_client_refs(&c->c, -1);
-  for (i = 0; i < c->client_depth; i++) sgl_client_refs(&c->client_stack[i], -1);
+  sgl_pixel_refs(&c->c, -1);
+  for (i = 0; i < c->client_depth; i++) {
+    sgl_client_refs(&c->client_stack[i], -1);
+    sgl_pixel_refs(&c->client_stack[i], -1);
+  }
   sgl_query_free_all(c);
   sgl_program_free(c);
   release_shared(c->shared);
@@ -438,7 +444,7 @@ sgl_context *sgl_get_current(void) { return sgl_ctx; }
 
 /* Points a context at a color buffer and sizes its other buffers
  * (see softgl.h). */
-int sgl_set_buffer(sgl_context *c, int w, int h, void *pixels, long rowpixels) {
+static int set_buffer(sgl_context *c, int w, int h, void *pixels, long rowpixels) {
   size_t n;
   /* The rasterizer multiplies rows and columns in 16 bits. */
   if (!c || w < 0 || h < 0 || w > SGL_MAX_SIZE || h > SGL_MAX_SIZE || rowpixels < w ||
@@ -470,6 +476,19 @@ int sgl_set_buffer(sgl_context *c, int w, int h, void *pixels, long rowpixels) {
     c->a.viewport[3] = c->a.scissor[3] = h;
   }
   return 1;
+}
+
+/* Points a context at a color buffer and sizes its other buffers
+ * (see softgl.h). The change is to the window buffers, also while a
+ * framebuffer object is bound. */
+int sgl_set_buffer(sgl_context *c, int w, int h, void *pixels, long rowpixels) {
+  sgl_framebuffer *f;
+  int ok;
+  if (!c) return 0;
+  f = sgl_fb_suspend(c);
+  ok = set_buffer(c, w, h, pixels, rowpixels);
+  sgl_fb_resume(c, f);
+  return ok;
 }
 
 /* Copies the groups of state in mask (see softgl.h). */
@@ -1109,17 +1128,29 @@ void APIENTRY sgl_AlphaFunc(GLenum func, GLclampf ref) {
   c->a.alpha_ref = sgl_clamp01(ref);
 }
 
+/* Tells if mode is a buffer for glDrawBuffer and glReadBuffer: an
+ * attachment while a framebuffer object is bound, and a buffer of the
+ * window else. Sets the error when it is not. */
+static int buffer_ok(sgl_context *c, GLenum mode) {
+  if (c->fbo) return sgl_fb_buffer(c, mode);
+  if (mode >= GL_COLOR_ATTACHMENT0_EXT && mode <= GL_COLOR_ATTACHMENT15_EXT) {
+    sgl_error(GL_INVALID_OPERATION);
+    return 0;
+  }
+  return 1;
+}
+
 /* glDrawBuffer: sets the buffer to draw in. There is one color buffer:
  * the layer copies it to the window. */
 void APIENTRY sgl_DrawBuffer(GLenum mode) {
   sgl_context *c = outside();
-  if (c) c->a.draw_buffer = mode;
+  if (c && buffer_ok(c, mode)) c->a.draw_buffer = mode;
 }
 
 /* glReadBuffer: sets the buffer to read from. */
 void APIENTRY sgl_ReadBuffer(GLenum mode) {
   sgl_context *c = outside();
-  if (c) c->a.read_buffer = mode;
+  if (c && buffer_ok(c, mode)) c->a.read_buffer = mode;
 }
 
 /* glFlush: the renderer draws at once; only a back end can have work
@@ -1127,14 +1158,16 @@ void APIENTRY sgl_ReadBuffer(GLenum mode) {
  * window. */
 void APIENTRY sgl_Flush(void) {
   sgl_context *c = sgl_ctx;
-  if (c->be && c->be->flush) c->be->flush(c->be_user, 0);
+  const sgl_backend *be = c->fbo ? c->win.be : c->be;
+  if (be && be->flush) be->flush(c->fbo ? c->win.be_user : c->be_user, 0);
 }
 
 /* glFinish: as glFlush, and waits until the work of the back end is
  * done. */
 void APIENTRY sgl_Finish(void) {
   sgl_context *c = sgl_ctx;
-  if (c->be && c->be->flush) c->be->flush(c->be_user, 1);
+  const sgl_backend *be = c->fbo ? c->win.be : c->be;
+  if (be && be->flush) be->flush(c->fbo ? c->win.be_user : c->be_user, 1);
   sgl_be_wait(c);
 }
 
@@ -1148,6 +1181,11 @@ void APIENTRY sgl_AddSwapHintRectWIN(GLint x, GLint y, GLsizei w, GLsizei h) {
  * sufficient memory. */
 static int need_accum(sgl_context *c) {
   if (c->accum) return 1;
+  /* A framebuffer object has no accumulation buffer. */
+  if (c->fbo) {
+    sgl_error(GL_INVALID_OPERATION);
+    return 0;
+  }
   c->accum = (GLfloat *)calloc(c->depth_size ? c->depth_size * 4 : 4, sizeof(GLfloat));
   return c->accum != NULL;
 }
@@ -1156,7 +1194,7 @@ static int need_accum(sgl_context *c) {
 void APIENTRY sgl_Accum(GLenum op, GLfloat value) {
   sgl_context *c = outside();
   int x, y;
-  if (!c || !c->color || !need_accum(c)) return;
+  if (!c || !sgl_fb_ready(c) || !c->color || !need_accum(c)) return;
   sgl_be_wait(c);
   for (y = 0; y < c->height; y++) {
     uint32_t *row = c->color + (long)(c->height - 1 - y) * c->rowpixels;
@@ -1430,8 +1468,10 @@ void APIENTRY sgl_PushClientAttrib(GLbitfield mask) {
   }
   c->client_stack[c->client_depth] = c->c;
   c->client_stack[c->client_depth++].mask = mask;
-  /* The copy holds references to the buffers of the arrays. */
+  /* The copy holds references to the buffers of the arrays and of the
+   * pixel commands. */
   sgl_client_refs(&c->c, 1);
+  sgl_pixel_refs(&c->c, 1);
 }
 
 /* glPopClientAttrib: restores what the last glPushClientAttrib saved. */
@@ -1446,6 +1486,13 @@ void APIENTRY sgl_PopClientAttrib(void) {
   if (s->mask & GL_CLIENT_PIXEL_STORE_BIT) {
     c->c.pack = s->pack;
     c->c.unpack = s->unpack;
+    /* The saved pixel buffers take the place of the current ones, with
+     * their references. */
+    sgl_pixel_refs(&c->c, -1);
+    c->c.pack_buffer = s->pack_buffer;
+    c->c.unpack_buffer = s->unpack_buffer;
+  } else {
+    sgl_pixel_refs(s, -1);
   }
   if (s->mask & GL_CLIENT_VERTEX_ARRAY_BIT) {
     /* The saved state takes the place of the current one, with the
@@ -1498,6 +1545,11 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
   const sgl_array *ta = &c->c.tex[c->c.client_active];
   int i, n = 1, u = a->active_texture;
   *kind = Q_INT;
+  /* The values of GL_EXT_framebuffer_object, and the buffer sizes of a
+   * bound framebuffer. */
+  n = sgl_fb_get(c, pname, v);
+  if (n) return n;
+  n = 1;
   switch (pname) {
     case GL_CURRENT_COLOR:
       for (i = 0; i < 4; i++) v[i] = a->color[i];
@@ -1690,6 +1742,8 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_SECONDARY_COLOR_ARRAY_TYPE: v[0] = c->c.color2.type; *kind = Q_ENUM; return 1;
     case GL_SECONDARY_COLOR_ARRAY_STRIDE: v[0] = c->c.color2.stride; return 1;
     case GL_ARRAY_BUFFER_BINDING: v[0] = c->c.array_buffer ? c->c.array_buffer->name : 0; return 1;
+    case GL_PIXEL_PACK_BUFFER_BINDING_ARB: v[0] = c->c.pack_buffer ? c->c.pack_buffer->name : 0; return 1;
+    case GL_PIXEL_UNPACK_BUFFER_BINDING_ARB: v[0] = c->c.unpack_buffer ? c->c.unpack_buffer->name : 0; return 1;
     case GL_ELEMENT_ARRAY_BUFFER_BINDING:
       v[0] = c->c.element_buffer ? c->c.element_buffer->name : 0;
       return 1;
