@@ -118,17 +118,22 @@ sgl_node *sgl_list_add_hand(void (*play)(const sgl_cell *), int count, void *dat
   return n;
 }
 
-/* Plays the commands of a list. */
+/* Plays the commands of a list. The images of a list are copies in the
+ * list: the pixel unpack buffer is not used while it plays (a list
+ * cannot change the binding). */
 static void play_list(sgl_context *c, sgl_list *l) {
   sgl_node *n;
+  sgl_buffer *unpack = c->c.unpack_buffer;
   if (c->call_depth >= SGL_LIST_DEPTH) return;
   c->call_depth++;
+  c->c.unpack_buffer = NULL;
   for (n = l->first; n; n = n->next) {
     if (n->op == SGL_OP_HAND)
       n->args[0].fn(n->args);
     else
       sgl_play_generated(n->op, n->args);
   }
+  c->c.unpack_buffer = unpack;
   c->call_depth--;
 }
 
@@ -292,6 +297,20 @@ GLboolean APIENTRY sgl_IsList(GLuint name) {
   return find_list(sgl_ctx->shared, name) ? GL_TRUE : GL_FALSE;
 }
 
+/* Copies bytes bytes of the image of a recorded command into a block of
+ * the last node: from client memory, or from the pixel unpack buffer
+ * when it is bound (p is then an offset in it). Gives the copy, or NULL
+ * for no image. */
+static void *copy_pixels(const void *p, size_t bytes) {
+  sgl_buffer *b = sgl_ctx->c.unpack_buffer;
+  if (b) {
+    size_t off = (size_t)(uintptr_t)p;
+    if (!b->data || b->mapped || off > b->size || bytes > b->size - off) return NULL;
+    p = b->data + off;
+  }
+  return p ? sgl_list_copy(p, bytes) : NULL;
+}
+
 /* Copies the unpack store of the context into a block of the last
  * node. Gives the copy. */
 static sgl_pixelstore *save_store(void) {
@@ -327,7 +346,7 @@ void APIENTRY save_TexImage2D(GLenum target, GLint level, GLint internal, GLsize
     a[6].i = border;
     a[7].u = format;
     a[8].u = type;
-    a[9].p = pixels ? sgl_list_copy(pixels, sgl_image_bytes(&sgl_ctx->c.unpack, w, h, format, type)) : NULL;
+    a[9].p = copy_pixels(pixels, sgl_image_bytes(&sgl_ctx->c.unpack, w, h, format, type));
     a[10].p = save_store();
   }
   if (sgl_list_executes()) sgl_TexImage2D(target, level, internal, w, h, border, format, type, pixels);
@@ -352,7 +371,7 @@ void APIENTRY save_TexImage1D(GLenum target, GLint level, GLint internal, GLsize
     a[5].i = border;
     a[6].u = format;
     a[7].u = type;
-    a[8].p = pixels ? sgl_list_copy(pixels, sgl_image_bytes(&sgl_ctx->c.unpack, w, 1, format, type)) : NULL;
+    a[8].p = copy_pixels(pixels, sgl_image_bytes(&sgl_ctx->c.unpack, w, 1, format, type));
     a[9].p = save_store();
   }
   if (sgl_list_executes()) sgl_TexImage1D(target, level, internal, w, border, format, type, pixels);
@@ -362,10 +381,7 @@ void APIENTRY save_TexImage1D(GLenum target, GLint level, GLint internal, GLsize
  * unpack store: the rows of d images that follow GL_UNPACK_SKIP_IMAGES
  * and GL_UNPACK_IMAGE_HEIGHT. */
 static size_t image3d_bytes(int w, int h, int d, GLenum format, GLenum type) {
-  const sgl_pixelstore *ps = &sgl_ctx->c.unpack;
-  int ih = ps->image_height > 0 ? ps->image_height : h;
-  if (w <= 0 || h <= 0 || d <= 0) return 0;
-  return sgl_image_bytes(ps, w, (ps->skip_images + d - 1) * ih + h, format, type);
+  return sgl_image3d_bytes(&sgl_ctx->c.unpack, w, h, d, format, type);
 }
 
 /* Plays a recorded glTexImage3D. */
@@ -390,7 +406,7 @@ void APIENTRY save_TexImage3D(GLenum target, GLint level, GLint internal, GLsize
     a[7].i = border;
     a[8].u = format;
     a[9].u = type;
-    a[10].p = pixels ? sgl_list_copy(pixels, image3d_bytes(w, h, d, format, type)) : NULL;
+    a[10].p = copy_pixels(pixels, image3d_bytes(w, h, d, format, type));
     a[11].p = save_store();
   }
   if (sgl_list_executes()) sgl_TexImage3D(target, level, internal, w, h, d, border, format, type, pixels);
@@ -419,7 +435,7 @@ void APIENTRY save_TexSubImage3D(GLenum target, GLint level, GLint x, GLint y, G
     a[8].i = d;
     a[9].u = format;
     a[10].u = type;
-    a[11].p = sgl_list_copy(pixels, image3d_bytes(w, h, d, format, type));
+    a[11].p = copy_pixels(pixels, image3d_bytes(w, h, d, format, type));
     a[12].p = save_store();
   }
   if (sgl_list_executes()) sgl_TexSubImage3D(target, level, x, y, z, w, h, d, format, type, pixels);
@@ -443,7 +459,7 @@ void APIENTRY save_CompressedTexImage2D(GLenum target, GLint level, GLenum inter
     a[5].i = h;
     a[6].i = border;
     a[7].i = size;
-    a[8].p = data && size > 0 ? sgl_list_copy(data, (size_t)size) : NULL;
+    a[8].p = size > 0 ? copy_pixels(data, (size_t)size) : NULL;
   }
   if (sgl_list_executes()) sgl_CompressedTexImage2D(target, level, internal, w, h, border, size, data);
 }
@@ -467,7 +483,7 @@ void APIENTRY save_CompressedTexSubImage2D(GLenum target, GLint level, GLint x, 
     a[6].i = h;
     a[7].u = format;
     a[8].i = size;
-    a[9].p = data && size > 0 ? sgl_list_copy(data, (size_t)size) : NULL;
+    a[9].p = size > 0 ? copy_pixels(data, (size_t)size) : NULL;
   }
   if (sgl_list_executes()) sgl_CompressedTexSubImage2D(target, level, x, y, w, h, format, size, data);
 }
@@ -492,7 +508,7 @@ void APIENTRY save_TexSubImage2D(GLenum target, GLint level, GLint x, GLint y, G
     a[6].i = h;
     a[7].u = format;
     a[8].u = type;
-    a[9].p = sgl_list_copy(pixels, sgl_image_bytes(&sgl_ctx->c.unpack, w, h, format, type));
+    a[9].p = copy_pixels(pixels, sgl_image_bytes(&sgl_ctx->c.unpack, w, h, format, type));
     a[10].p = save_store();
   }
   if (sgl_list_executes()) sgl_TexSubImage2D(target, level, x, y, w, h, format, type, pixels);
@@ -516,7 +532,7 @@ void APIENTRY save_TexSubImage1D(GLenum target, GLint level, GLint x, GLsizei w,
     a[4].i = w;
     a[5].u = format;
     a[6].u = type;
-    a[7].p = sgl_list_copy(pixels, sgl_image_bytes(&sgl_ctx->c.unpack, w, 1, format, type));
+    a[7].p = copy_pixels(pixels, sgl_image_bytes(&sgl_ctx->c.unpack, w, 1, format, type));
     a[8].p = save_store();
   }
   if (sgl_list_executes()) sgl_TexSubImage1D(target, level, x, w, format, type, pixels);
@@ -536,7 +552,7 @@ void APIENTRY save_DrawPixels(GLsizei w, GLsizei h, GLenum format, GLenum type, 
     a[2].i = h;
     a[3].u = format;
     a[4].u = type;
-    a[5].p = sgl_list_copy(pixels, sgl_image_bytes(&sgl_ctx->c.unpack, w, h, format, type));
+    a[5].p = copy_pixels(pixels, sgl_image_bytes(&sgl_ctx->c.unpack, w, h, format, type));
     a[6].p = save_store();
   }
   if (sgl_list_executes()) sgl_DrawPixels(w, h, format, type, pixels);
@@ -560,7 +576,7 @@ void APIENTRY save_Bitmap(GLsizei w, GLsizei h, GLfloat xorig, GLfloat yorig, GL
     a[4].f = yorig;
     a[5].f = xmove;
     a[6].f = ymove;
-    a[7].p = bitmap ? sgl_list_copy(bitmap, sgl_image_bytes(&sgl_ctx->c.unpack, w, h, GL_COLOR_INDEX, GL_BITMAP)) : NULL;
+    a[7].p = copy_pixels(bitmap, sgl_image_bytes(&sgl_ctx->c.unpack, w, h, GL_COLOR_INDEX, GL_BITMAP));
     a[8].p = save_store();
   }
   if (sgl_list_executes()) sgl_Bitmap(w, h, xorig, yorig, xmove, ymove, bitmap);
@@ -575,7 +591,7 @@ static void play_PolygonStipple(const sgl_cell *a) {
 void APIENTRY save_PolygonStipple(const GLubyte *mask) {
   sgl_node *n = sgl_list_add_hand(play_PolygonStipple, 2, NULL);
   if (n) {
-    n->args[1].p = sgl_list_copy(mask, sgl_image_bytes(&sgl_ctx->c.unpack, 32, 32, GL_COLOR_INDEX, GL_BITMAP));
+    n->args[1].p = copy_pixels(mask, sgl_image_bytes(&sgl_ctx->c.unpack, 32, 32, GL_COLOR_INDEX, GL_BITMAP));
     n->args[2].p = save_store();
   }
   if (sgl_list_executes()) sgl_PolygonStipple(mask);
@@ -677,7 +693,7 @@ void APIENTRY save_PixelMapfv(GLenum map, GLsizei n, const GLfloat *values) {
   if (node) {
     node->args[1].u = map;
     node->args[2].i = n;
-    node->args[3].p = n > 0 ? sgl_list_copy(values, (size_t)n * sizeof(GLfloat)) : NULL;
+    node->args[3].p = n > 0 ? copy_pixels(values, (size_t)n * sizeof(GLfloat)) : NULL;
   }
   if (sgl_list_executes()) sgl_PixelMapfv(map, n, values);
 }
@@ -699,7 +715,7 @@ void APIENTRY save_ColorTableEXT(GLenum target, GLenum internal, GLsizei width, 
     a[3].i = width;
     a[4].u = format;
     a[5].u = type;
-    a[6].p = table ? sgl_list_copy(table, sgl_image_bytes(&sgl_ctx->c.unpack, width, 1, format, type)) : NULL;
+    a[6].p = copy_pixels(table, sgl_image_bytes(&sgl_ctx->c.unpack, width, 1, format, type));
     a[7].p = save_store();
   }
   if (sgl_list_executes()) sgl_ColorTableEXT(target, internal, width, format, type, table);
@@ -722,7 +738,7 @@ void APIENTRY save_ColorSubTableEXT(GLenum target, GLsizei start, GLsizei count,
     a[3].i = count;
     a[4].u = format;
     a[5].u = type;
-    a[6].p = sgl_list_copy(data, sgl_image_bytes(&sgl_ctx->c.unpack, count, 1, format, type));
+    a[6].p = copy_pixels(data, sgl_image_bytes(&sgl_ctx->c.unpack, count, 1, format, type));
     a[7].p = save_store();
   }
   if (sgl_list_executes()) sgl_ColorSubTableEXT(target, start, count, format, type, data);
@@ -748,8 +764,7 @@ static void save_filter(GLenum target, GLenum internal, GLsizei w, GLsizei h, GL
     a[4].i = h;
     a[5].u = format;
     a[6].u = type;
-    a[7].p = image && w > 0 && h > 0 ? sgl_list_copy(image, sgl_image_bytes(&sgl_ctx->c.unpack, w, h, format, type))
-                                     : NULL;
+    a[7].p = copy_pixels(image, sgl_image_bytes(&sgl_ctx->c.unpack, w, h, format, type));
     a[8].p = save_store();
   }
 }
@@ -786,9 +801,8 @@ void APIENTRY save_SeparableFilter2D(GLenum target, GLenum internal, GLsizei wid
     a[4].i = height;
     a[5].u = format;
     a[6].u = type;
-    a[7].p = row && width > 0 ? sgl_list_copy(row, sgl_image_bytes(&sgl_ctx->c.unpack, width, 1, format, type)) : NULL;
-    a[8].p = column && height > 0 ? sgl_list_copy(column, sgl_image_bytes(&sgl_ctx->c.unpack, height, 1, format, type))
-                                  : NULL;
+    a[7].p = copy_pixels(row, sgl_image_bytes(&sgl_ctx->c.unpack, width, 1, format, type));
+    a[8].p = copy_pixels(column, sgl_image_bytes(&sgl_ctx->c.unpack, height, 1, format, type));
     a[9].p = save_store();
   }
   if (sgl_list_executes()) sgl_SeparableFilter2D(target, internal, width, height, format, type, row, column);

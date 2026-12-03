@@ -18,6 +18,8 @@ const sgl_pixelstore sgl_tight_store = {GL_FALSE, GL_FALSE, 0, 0, 0, 1};
  * sufficient memory. */
 int sgl_need_stencil(sgl_context *c) {
   if (c->stencil) return 1;
+  /* A framebuffer object has a stencil buffer only as an attachment. */
+  if (c->fbo) return 0;
   c->stencil = (uint8_t *)sgl_be_alloc(c, c->depth_size, 1);
   return c->stencil != NULL;
 }
@@ -192,6 +194,15 @@ size_t sgl_image_bytes(const sgl_pixelstore *ps, int w, int h, GLenum format, GL
   if (size == 0)
     return rb * (size_t)(h + ps->skip_rows) + ((size_t)ps->skip_pixels * comps + 7) / 8;
   return rb * (size_t)(h + ps->skip_rows) + (size_t)ps->skip_pixels * comps * size;
+}
+
+/* Gives the number of bytes of a 3D image of w x h x d pixels in the
+ * pixel store ps: the rows of d images that follow GL_UNPACK_SKIP_IMAGES
+ * and GL_UNPACK_IMAGE_HEIGHT. */
+size_t sgl_image3d_bytes(const sgl_pixelstore *ps, int w, int h, int d, GLenum format, GLenum type) {
+  int ih = ps->image_height > 0 ? ps->image_height : h;
+  if (w <= 0 || h <= 0 || d <= 0) return 0;
+  return sgl_image_bytes(ps, w, (ps->skip_images + d - 1) * ih + h, format, type);
 }
 
 /* Reads element i of a row of type type as a value 0 to 1 (a float for
@@ -935,6 +946,7 @@ void APIENTRY sgl_PixelMapfv(GLenum map, GLsizei n, const GLfloat *values) {
     sgl_error(GL_INVALID_VALUE);
     return;
   }
+  if (!sgl_pbo_unpack(c, (const void **)&values, (size_t)n * sizeof(GLfloat))) return;
   p = (GLfloat *)malloc((size_t)n * sizeof(GLfloat));
   if (!p) {
     sgl_error(GL_OUT_OF_MEMORY);
@@ -946,6 +958,16 @@ void APIENTRY sgl_PixelMapfv(GLenum map, GLsizei n, const GLfloat *values) {
   c->pixel_map_size[i] = n;
 }
 
+/* Calls glPixelMapfv through the current table with floats in client
+ * memory: the pixel unpack buffer is not used for them. */
+static void map_floats(GLenum map, GLsizei n, const GLfloat *f) {
+  sgl_context *c = sgl_ctx;
+  sgl_buffer *keep = c->c.unpack_buffer;
+  c->c.unpack_buffer = NULL;
+  SGL_DISPATCH->PixelMapfv(map, n, f);
+  c->c.unpack_buffer = keep;
+}
+
 /* glPixelMapuiv: as glPixelMapfv, with values that map to [0, 1] (or
  * indices for the index maps). */
 void APIENTRY sgl_PixelMapuiv(GLenum map, GLsizei n, const GLuint *values) {
@@ -955,8 +977,9 @@ void APIENTRY sgl_PixelMapuiv(GLenum map, GLsizei n, const GLuint *values) {
     sgl_error(GL_INVALID_VALUE);
     return;
   }
+  if (!sgl_pbo_unpack(sgl_ctx, (const void **)&values, (size_t)n * sizeof(GLuint))) return;
   for (i = 0; i < n; i++) f[i] = index ? (GLfloat)values[i] : (GLfloat)values[i] / 4294967295.0f;
-  SGL_DISPATCH->PixelMapfv(map, n, f);
+  map_floats(map, n, f);
 }
 
 /* glPixelMapusv: as glPixelMapuiv, with 16-bit values. */
@@ -967,8 +990,15 @@ void APIENTRY sgl_PixelMapusv(GLenum map, GLsizei n, const GLushort *values) {
     sgl_error(GL_INVALID_VALUE);
     return;
   }
+  if (!sgl_pbo_unpack(sgl_ctx, (const void **)&values, (size_t)n * sizeof(GLushort))) return;
   for (i = 0; i < n; i++) f[i] = index ? (GLfloat)values[i] : (GLfloat)values[i] / 65535.0f;
-  SGL_DISPATCH->PixelMapfv(map, n, f);
+  map_floats(map, n, f);
+}
+
+/* Gives the bytes of pixel map i as values of size bytes each, for
+ * the pixel pack buffer. */
+static size_t map_bytes(const sgl_context *c, int i, size_t size) {
+  return (size_t)(c->pixel_map[i] ? c->pixel_map_size[i] : 1) * size;
 }
 
 /* glGetPixelMapfv: gives a pixel map. */
@@ -979,6 +1009,7 @@ void APIENTRY sgl_GetPixelMapfv(GLenum map, GLfloat *values) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
+  if (!sgl_pbo_pack(c, (void **)&values, map_bytes(c, i, sizeof *values))) return;
   if (c->pixel_map[i])
     memcpy(values, c->pixel_map[i], (size_t)c->pixel_map_size[i] * sizeof(GLfloat));
   else
@@ -993,6 +1024,7 @@ void APIENTRY sgl_GetPixelMapuiv(GLenum map, GLuint *values) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
+  if (!sgl_pbo_pack(c, (void **)&values, map_bytes(c, i, sizeof *values))) return;
   if (!c->pixel_map[i]) {
     values[0] = 0;
     return;
@@ -1008,6 +1040,7 @@ void APIENTRY sgl_GetPixelMapusv(GLenum map, GLushort *values) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
+  if (!sgl_pbo_pack(c, (void **)&values, map_bytes(c, i, sizeof *values))) return;
   if (!c->pixel_map[i]) {
     values[0] = 0;
     return;
@@ -1082,8 +1115,9 @@ void APIENTRY sgl_Clear(GLbitfield mask) {
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
-  if (!c->color) return;
+  if (!sgl_fb_ready(c) || !c->color) return;
   if (c->render_mode != GL_RENDER) return;
+  if (c->a.draw_buffer == GL_NONE) mask &= ~(GLbitfield)GL_COLOR_BUFFER_BIT;
   x1 = c->width;
   y1 = c->height;
   if (c->a.enabled[SGL_SCISSOR_TEST]) sgl_clip_rect(c, &x0, &y0, &x1, &y1);
@@ -1340,10 +1374,12 @@ static void drawpixels_rect(GLsizei w, GLsizei h, GLenum format, GLenum type, co
  * fragment (GL_ARB_fragment_program). */
 void APIENTRY sgl_DrawPixels(GLsizei w, GLsizei h, GLenum format, GLenum type, const void *pixels) {
   sgl_context *c = sgl_ctx;
+  if (c->prim == SGL_NO_PRIM && !sgl_fb_ready(c)) return;
   if (c->prim == SGL_NO_PRIM && c->render_mode == GL_RENDER && !sgl_program_pixels(c)) {
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
+  if (!sgl_pbo_unpack(c, &pixels, sgl_image_bytes(&c->c.unpack, w, h, format, type))) return;
   drawpixels_rect(w, h, format, type, pixels);
   c->fp = NULL;
 }
@@ -1391,16 +1427,23 @@ void sgl_read_depth(sgl_context *c, int x, int y, int w, int h, int32_t *out) {
     }
 }
 
+/* Gives the bytes that glReadPixels writes for w x h pixels, for the
+ * pixel pack buffer. A depth image has no pack store skips. */
+static size_t pack_bytes(const sgl_context *c, int w, int h, GLenum format, GLenum type) {
+  return sgl_image_bytes(format == GL_DEPTH_COMPONENT ? &sgl_tight_store : &c->c.pack, w, h, format, type);
+}
+
 /* glReadPixels: reads a rectangle of the color, depth or stencil buffer. */
 void APIENTRY sgl_ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type,
                              void *pixels) {
   sgl_context *c = outside();
   size_t n, i;
-  if (!c || !c->color) return;
+  if (!c || !sgl_fb_ready(c) || !c->color) return;
   if (w < 0 || h < 0) {
     sgl_error(GL_INVALID_VALUE);
     return;
   }
+  if (!sgl_pbo_pack(c, &pixels, pack_bytes(c, w, h, format, type))) return;
   if (format == GL_COLOR_INDEX && !c->index_mode) {
     sgl_error(GL_INVALID_OPERATION);
     return;
@@ -1584,6 +1627,7 @@ static void copypixels_rect(GLint x, GLint y, GLsizei w, GLsizei h, GLenum type)
  * fragment (GL_ARB_fragment_program). */
 void APIENTRY sgl_CopyPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum type) {
   sgl_context *c = sgl_ctx;
+  if (c->prim == SGL_NO_PRIM && !sgl_fb_ready(c)) return;
   if (c->prim == SGL_NO_PRIM && c->render_mode == GL_RENDER && !sgl_program_pixels(c)) {
     sgl_error(GL_INVALID_OPERATION);
     return;
@@ -1636,10 +1680,13 @@ static void bitmap_rect(GLsizei w, GLsizei h, GLfloat xorig, GLfloat yorig, GLfl
 void APIENTRY sgl_Bitmap(GLsizei w, GLsizei h, GLfloat xorig, GLfloat yorig, GLfloat xmove,
                          GLfloat ymove, const GLubyte *bitmap) {
   sgl_context *c = sgl_ctx;
+  if (c->prim == SGL_NO_PRIM && !sgl_fb_ready(c)) return;
   if (c->prim == SGL_NO_PRIM && c->render_mode == GL_RENDER && !sgl_program_pixels(c)) {
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
+  if (!sgl_pbo_unpack(c, (const void **)&bitmap, sgl_image_bytes(&c->c.unpack, w, h, GL_COLOR_INDEX, GL_BITMAP)))
+    return;
   bitmap_rect(w, h, xorig, yorig, xmove, ymove, bitmap);
   c->fp = NULL;
 }
@@ -1650,6 +1697,8 @@ void APIENTRY sgl_PolygonStipple(const GLubyte *mask) {
   uint8_t bits[32 * 32];
   int x, y;
   if (!c) return;
+  if (!sgl_pbo_unpack(c, (const void **)&mask, sgl_image_bytes(&c->c.unpack, 32, 32, GL_COLOR_INDEX, GL_BITMAP)))
+    return;
   sgl_unpack_index(&c->c.unpack, 32, 32, GL_BITMAP, mask, bits);
   for (y = 0; y < 32; y++) {
     uint32_t row = 0;
@@ -1663,6 +1712,7 @@ void APIENTRY sgl_PolygonStipple(const GLubyte *mask) {
 void APIENTRY sgl_GetPolygonStipple(GLubyte *mask) {
   sgl_context *c = sgl_ctx;
   int x, y;
+  if (!sgl_pbo_pack(c, (void **)&mask, 128)) return;
   memset(mask, 0, 128);
   for (y = 0; y < 32; y++)
     for (x = 0; x < 32; x++)

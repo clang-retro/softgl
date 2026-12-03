@@ -283,6 +283,29 @@ EXTENSIONS += vertexattrib() + [
     ("GLboolean", "IsProgramARB", "GLuint program"),
 ]
 
+# GL_EXT_framebuffer_object (fbo.c). No function of it goes into a
+# display list.
+FBO = [
+    ("GLboolean", "IsRenderbufferEXT", "GLuint renderbuffer"),
+    ("void", "BindRenderbufferEXT", "GLenum target, GLuint renderbuffer"),
+    ("void", "DeleteRenderbuffersEXT", "GLsizei n, const GLuint *renderbuffers"),
+    ("void", "GenRenderbuffersEXT", "GLsizei n, GLuint *renderbuffers"),
+    ("void", "RenderbufferStorageEXT", "GLenum target, GLenum internalformat, GLsizei width, GLsizei height"),
+    ("void", "GetRenderbufferParameterivEXT", "GLenum target, GLenum pname, GLint *params"),
+    ("GLboolean", "IsFramebufferEXT", "GLuint framebuffer"),
+    ("void", "BindFramebufferEXT", "GLenum target, GLuint framebuffer"),
+    ("void", "DeleteFramebuffersEXT", "GLsizei n, const GLuint *framebuffers"),
+    ("void", "GenFramebuffersEXT", "GLsizei n, GLuint *framebuffers"),
+    ("GLenum", "CheckFramebufferStatusEXT", "GLenum target"),
+    ("void", "FramebufferTexture1DEXT", "GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level"),
+    ("void", "FramebufferTexture2DEXT", "GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level"),
+    ("void", "FramebufferTexture3DEXT", "GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level, GLint zoffset"),
+    ("void", "FramebufferRenderbufferEXT", "GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer"),
+    ("void", "GetFramebufferAttachmentParameterivEXT", "GLenum target, GLenum attachment, GLenum pname, GLint *params"),
+    ("void", "GenerateMipmapEXT", "GLenum target"),
+]
+EXTENSIONS += FBO
+
 # Other names of the functions: the names of the ARB and EXT extensions
 # that became part of OpenGL. Each is exported and given by
 # wglGetProcAddress, and calls the entry of the core name.
@@ -355,7 +378,7 @@ FogCoordPointer SecondaryColorPointer BindBuffer DeleteBuffers GenBuffers Buffer
 BufferSubData MapBuffer UnmapBuffer GenQueries DeleteQueries LockArraysEXT UnlockArraysEXT
 GenProgramsARB DeleteProgramsARB VertexAttribPointerARB EnableVertexAttribArrayARB
 DisableVertexAttribArrayARB
-""".split())
+""".split()) | set(n for _, n, _ in FBO)
 
 # Functions that call the canonical functions through the current table.
 # They are hand-written and the same in both tables.

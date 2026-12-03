@@ -462,10 +462,13 @@ void sgl_imaging_keep_size(sgl_context *c, GLfloat *px, int w, int h) {
 }
 
 /* Reads w x h pixels of the color buffer at x, y as RGBA floats, rows
- * bottom first. Gives NULL when there is no memory. */
+ * bottom first. Gives NULL when there is no memory or the framebuffer is not
+ * complete. */
 static GLfloat *read_floats(sgl_context *c, int x, int y, int w, int h) {
-  GLfloat *f = (GLfloat *)malloc((size_t)w * h * 16 + 16);
+  GLfloat *f;
   int i, j;
+  if (!sgl_fb_ready(c)) return NULL;
+  f = (GLfloat *)malloc((size_t)w * h * 16 + 16);
   if (!f) {
     sgl_error(GL_OUT_OF_MEMORY);
     return NULL;
@@ -635,6 +638,7 @@ void sgl_imaging_get_color_table(GLenum target, GLenum format, GLenum type, void
     sgl_error(GL_INVALID_ENUM);
     return;
   }
+  if (!sgl_pbo_pack(c, &data, sgl_image_bytes(&c->c.pack, m->table[i].width, 1, format, type))) return;
   if (m->table[i].width > 0)
     sgl_pack_rgbaf(c, m->table[i].width, 1, &m->table[i].entry[0][0], format, type, data);
 }
@@ -776,7 +780,9 @@ static int unpack_filter(sgl_context *c, const sgl_filter *f, GLfloat (*out)[4],
 void APIENTRY sgl_ConvolutionFilter1D(GLenum target, GLenum internal, GLsizei width, GLenum format,
                                       GLenum type, const void *image) {
   sgl_context *c = sgl_ctx;
-  sgl_filter *f = new_filter(c, target, 0, internal, width, 1);
+  sgl_filter *f;
+  if (!sgl_pbo_unpack(c, &image, sgl_image_bytes(&c->c.unpack, width, 1, format, type))) return;
+  f = new_filter(c, target, 0, internal, width, 1);
   if (f) unpack_filter(c, f, f->entry, width, 1, format, type, image);
 }
 
@@ -784,7 +790,9 @@ void APIENTRY sgl_ConvolutionFilter1D(GLenum target, GLenum internal, GLsizei wi
 void APIENTRY sgl_ConvolutionFilter2D(GLenum target, GLenum internal, GLsizei width, GLsizei height,
                                       GLenum format, GLenum type, const void *image) {
   sgl_context *c = sgl_ctx;
-  sgl_filter *f = new_filter(c, target, 1, internal, width, height);
+  sgl_filter *f;
+  if (!sgl_pbo_unpack(c, &image, sgl_image_bytes(&c->c.unpack, width, height, format, type))) return;
+  f = new_filter(c, target, 1, internal, width, height);
   if (f) unpack_filter(c, f, f->entry, width, height, format, type, image);
 }
 
@@ -793,7 +801,11 @@ void APIENTRY sgl_ConvolutionFilter2D(GLenum target, GLenum internal, GLsizei wi
 void APIENTRY sgl_SeparableFilter2D(GLenum target, GLenum internal, GLsizei width, GLsizei height,
                                     GLenum format, GLenum type, const void *row, const void *column) {
   sgl_context *c = sgl_ctx;
-  sgl_filter *f = new_filter(c, target, 2, internal, width, height);
+  sgl_filter *f;
+  if (!sgl_pbo_unpack(c, &row, sgl_image_bytes(&c->c.unpack, width, 1, format, type)) ||
+      !sgl_pbo_unpack(c, &column, sgl_image_bytes(&c->c.unpack, height, 1, format, type)))
+    return;
+  f = new_filter(c, target, 2, internal, width, height);
   if (f && unpack_filter(c, f, f->row, width, 1, format, type, row))
     unpack_filter(c, f, f->col, height, 1, format, type, column);
 }
@@ -943,6 +955,9 @@ void APIENTRY sgl_GetConvolutionFilter(GLenum target, GLenum format, GLenum type
     sgl_error(GL_INVALID_ENUM);
     return;
   }
+  if (!sgl_pbo_pack(c, &image,
+                    sgl_image_bytes(&c->c.pack, m->filter[i].width, m->filter[i].height, format, type)))
+    return;
   if (m->filter[i].width > 0 && m->filter[i].height > 0)
     sgl_pack_rgbaf(c, m->filter[i].width, m->filter[i].height, &m->filter[i].entry[0][0], format,
                    type, image);
@@ -960,6 +975,9 @@ void APIENTRY sgl_GetSeparableFilter(GLenum target, GLenum format, GLenum type, 
     sgl_error(GL_INVALID_ENUM);
     return;
   }
+  if (!sgl_pbo_pack(c, &row, sgl_image_bytes(&c->c.pack, m->filter[2].width, 1, format, type)) ||
+      !sgl_pbo_pack(c, &column, sgl_image_bytes(&c->c.pack, m->filter[2].height, 1, format, type)))
+    return;
   if (row && m->filter[2].width > 0)
     sgl_pack_rgbaf(c, m->filter[2].width, 1, &m->filter[2].row[0][0], format, type, row);
   if (column && m->filter[2].height > 0)
@@ -1076,6 +1094,7 @@ void APIENTRY sgl_GetHistogram(GLenum target, GLboolean reset, GLenum format, GL
     sgl_error(GL_INVALID_ENUM);
     return;
   }
+  if (!sgl_pbo_pack(sgl_ctx, &values, sgl_image_bytes(&sgl_ctx->c.pack, m->hist_width, 1, format, type))) return;
   for (i = 0; i < m->hist_width; i++)
     for (k = 0; k < 4; k++) v[i * 4 + k] = (GLfloat)m->hist[i][k];
   if (values) pack_counts(format, type, v, m->hist_width, values);
@@ -1160,6 +1179,7 @@ void APIENTRY sgl_GetMinmax(GLenum target, GLboolean reset, GLenum format, GLenu
     sgl_error(GL_INVALID_ENUM);
     return;
   }
+  if (!sgl_pbo_pack(c, &values, sgl_image_bytes(&c->c.pack, 2, 1, format, type))) return;
   for (k = 0; k < 4; k++) {
     v[k] = m->min[k];
     v[4 + k] = m->max[k];

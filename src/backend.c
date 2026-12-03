@@ -67,8 +67,7 @@ void sgl_be_free(sgl_context *c, void *p) {
 /* Gives a context a back end (see softgl.h). The depth and stencil
  * buffers are freed: sgl_set_buffer makes them again through the new
  * back end. */
-int sgl_set_backend(sgl_context *c, const sgl_backend *be, void *user) {
-  if (!c) return 0;
+static int set_backend(sgl_context *c, const sgl_backend *be, void *user) {
   sgl_be_wait(c);
   sgl_be_free(c, c->depth);
   sgl_be_free(c, c->stencil);
@@ -83,11 +82,26 @@ int sgl_set_backend(sgl_context *c, const sgl_backend *be, void *user) {
   return 1;
 }
 
+/* Gives a context a back end (see softgl.h). The change is to the
+ * window buffers, also while a framebuffer object is bound. */
+int sgl_set_backend(sgl_context *c, const sgl_backend *be, void *user) {
+  sgl_framebuffer *f;
+  int ok;
+  if (!c) return 0;
+  f = sgl_fb_suspend(c);
+  ok = set_backend(c, be, user);
+  sgl_fb_resume(c, f);
+  return ok;
+}
+
 /* Finishes the drawing and shows the frame (see softgl.h). With a
  * present entry, only the work of clear and fill_span is waited for: a
- * hardware back end shows the frame of the hardware itself. */
+ * hardware back end shows the frame of the hardware itself. The frame
+ * is that of the window, also while a framebuffer object is bound. */
 void sgl_present(sgl_context *c) {
+  sgl_framebuffer *f;
   if (!c) return;
+  f = sgl_fb_suspend(c);
   if (c->be && c->be->present && c->color) {
     if ((c->be_pending & SGL_BE_ASYNC) && c->be->sync) c->be->sync(c->be_user);
     c->be_pending &= ~SGL_BE_ASYNC;
@@ -95,6 +109,7 @@ void sgl_present(sgl_context *c) {
   } else {
     sgl_be_wait(c);
   }
+  sgl_fb_resume(c, f);
 }
 
 /* Fills the window vertex of a back end from a vertex. side picks the

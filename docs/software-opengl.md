@@ -113,6 +113,8 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
   - `GL_ARB_vertex_program` and `GL_ARB_fragment_program`
     (`glProgramStringARB`, `glVertexAttrib*ARB` and the related
     functions, see "ARB programs" below)
+  - `GL_EXT_framebuffer_object` and `GL_ARB_pixel_buffer_object` (see
+    "Framebuffer objects" and "Pixel buffer objects" below)
   - `GL_EXT_texture_filter_anisotropic`
   - `GL_ARB_texture_non_power_of_two`: the width, the height and the
     depth of a texture image can be any size from 1 to the maximum.
@@ -485,6 +487,96 @@ is changed.
 A display list keeps the vertices that an array command gives, not
 the buffer.
 
+### Framebuffer objects
+
+`GL_EXT_framebuffer_object` lets a program draw into a texture or into
+a renderbuffer, not into the window. While a framebuffer is bound, all
+the commands that draw or read pixels use its images: `glBegin`,
+`glClear`, `glDrawPixels`, `glCopyPixels`, `glBitmap`, `glReadPixels`,
+`glCopyTexImage*`, `glCopyTexSubImage*` and the copy commands of the
+imaging subset.
+
+A framebuffer has three attachment points:
+
+| Attachment | Images that softgl can draw into |
+| --- | --- |
+| `GL_COLOR_ATTACHMENT0_EXT` | An RGB or RGBA texture level (1D, 2D, rectangle, a cube map face, or an image of a 3D texture), or an RGB or RGBA renderbuffer. |
+| `GL_DEPTH_ATTACHMENT_EXT` | A depth texture level (1D or 2D), or a depth renderbuffer. |
+| `GL_STENCIL_ATTACHMENT_EXT` | A stencil renderbuffer (`GL_STENCIL_INDEX1_EXT` to `GL_STENCIL_INDEX16_EXT`; it keeps 8 bits). |
+
+There is one color attachment (`GL_MAX_COLOR_ATTACHMENTS_EXT` is 1). A
+renderbuffer can be up to 4096 x 4096 pixels.
+
+How softgl draws into the images:
+
+- The renderer writes the texels of a color texture directly. A row
+  of a texture is from the bottom up and a row of the window is from
+  the top down. Thus the renderer steps through the rows of a texture
+  with a negative step. There is no copy.
+- A depth texture keeps 30-bit depths and the depth buffer keeps 16 or
+  32 bits. Thus the framebuffer has its own depth buffer for a depth
+  texture. softgl copies the texture into it when the framebuffer
+  becomes current, and copies it back into the texture when the
+  framebuffer stops being current, when an attachment changes and
+  before `glGenerateMipmapEXT`.
+- A renderbuffer has the layout of the buffers of the window.
+- Without a color image, the draw buffer and the read buffer must be
+  `GL_NONE` (else the status is `GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER_EXT`
+  or `GL_FRAMEBUFFER_INCOMPLETE_READ_BUFFER_EXT`).
+- Without a depth image, the depth test is off. Without a stencil
+  image, the stencil test is off.
+- A framebuffer has no accumulation buffer: `glAccum` gives
+  `GL_INVALID_OPERATION`.
+
+When the bound framebuffer is not complete, the commands that draw or
+read pixels give `GL_INVALID_FRAMEBUFFER_OPERATION_EXT` and do nothing.
+`glGetIntegerv` gives the bits of the bound framebuffer for
+`GL_RED_BITS` to `GL_ALPHA_BITS`, `GL_DEPTH_BITS`, `GL_STENCIL_BITS`
+and the accumulation bits.
+
+The renderbuffers are shared between contexts, as the textures are.
+The framebuffers are objects of one context. A renderbuffer stays
+while it is attached, also after `glDeleteRenderbuffersEXT`.
+`glDeleteTextures` detaches a texture from all the framebuffers of the
+current context. The functions of the extension do not go into a
+display list: they run at once.
+
+The window layer can call `sgl_set_buffer`, `sgl_set_backend` and
+`sgl_present` while a framebuffer is bound. These functions change and
+show the buffers of the window, and the framebuffer stays bound. While
+a framebuffer is bound, the back end gets no work: the renderer draws
+into the images in software. Color index mode has no framebuffers:
+`glBindFramebufferEXT` gives `GL_INVALID_OPERATION` for a name that is
+not 0.
+
+### Pixel buffer objects
+
+`GL_ARB_pixel_buffer_object` adds two buffer targets:
+
+- While a buffer is bound to `GL_PIXEL_UNPACK_BUFFER_ARB`, the image
+  pointer of a command that reads an image is an offset in that
+  buffer. These commands are `glDrawPixels`, `glBitmap`,
+  `glPolygonStipple`, `glPixelMap*`, `glTexImage*`, `glTexSubImage*`,
+  `glCompressedTexImage*`, `glCompressedTexSubImage*`, `glColorTable`,
+  `glColorSubTable`, `glConvolutionFilter*` and `glSeparableFilter2D`.
+- While a buffer is bound to `GL_PIXEL_PACK_BUFFER_ARB`, the image
+  pointer of a command that writes an image is an offset in that
+  buffer. These commands are `glReadPixels`, `glGetTexImage`,
+  `glGetCompressedTexImage`, `glGetPolygonStipple`, `glGetPixelMap*`,
+  `glGetColorTable`, `glGetConvolutionFilter`, `glGetSeparableFilter`,
+  `glGetHistogram` and `glGetMinmax`.
+
+The command gives `GL_INVALID_OPERATION` and does nothing when the
+buffer is mapped, or when the image goes past the end of the buffer.
+softgl calculates the size of the image with all its rows, and the
+last row includes its alignment bytes.
+
+A display list keeps a copy of the image of a command when the list is
+compiled, also when the image is in a buffer. The pixel buffer
+bindings are client state: `glPushClientAttrib` with
+`GL_CLIENT_PIXEL_STORE_BIT` saves them. A buffer does not make the
+commands faster: the renderer reads it from the same memory.
+
 ### Occlusion queries
 
 An occlusion query (OpenGL 1.5) counts the samples that pass the
@@ -692,6 +784,15 @@ values that OpenGL gives back:
   program, points, lines and the pixel rectangles. It also makes sure that a textured quad
   in perspective is the same as with the fixed function. The output
   is `PASS softgl fprog`.
+- `tests/fbo.c`: the framebuffer objects: the names, the bindings and
+  the errors, the drawing into a texture (also a cube map face and an
+  image of a 3D texture), the color, depth and stencil renderbuffers,
+  a depth texture as a shadow map, the status of a framebuffer,
+  `glGenerateMipmapEXT`, a deleted attachment and the return to the
+  window. The output is `PASS softgl fbo`.
+- `tests/pbo.c`: the pixel buffer objects: the images from the unpack
+  buffer and into the pack buffer, the errors, display lists and the
+  client attribute stack. The output is `PASS softgl pbo`.
 - `tests/backend.c`: the back-end interface. A back end in the test
   records each call. The test makes sure that the picture is the same
   with and without the back end, that the entries get the correct
@@ -733,6 +834,8 @@ In clang-retro MFC:
 - There is no multisample buffer. Thus multisample antialiasing has
   no effect.
 - There is no compressed format for 1D and 3D textures.
+- A framebuffer object has one color attachment, and no packed
+  depth-stencil format.
 - A depth texture is 1D or 2D: a 3D texture or a cube map with a depth
   format is not permitted, as in OpenGL 1.4.
 - Pixel rectangles (`glDrawPixels`, `glBitmap`) are not textured by

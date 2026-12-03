@@ -289,7 +289,9 @@ static void setup_frag(frag *f, sgl_context *c) {
     if (a->scissor[0] + a->scissor[2] < f->x1) f->x1 = a->scissor[0] + a->scissor[2];
     if (a->scissor[1] + a->scissor[3] < f->y1) f->y1 = a->scissor[1] + a->scissor[3];
   }
-  f->depth_test = a->enabled[SGL_DEPTH_TEST];
+  /* A framebuffer object can have no depth buffer: then there is no
+   * depth test. */
+  f->depth_test = a->enabled[SGL_DEPTH_TEST] && c->depth;
   f->depth_write = f->depth_test && a->depth_mask;
   f->depth_func = a->depth_func;
   /* Blending that gives the source is off. */

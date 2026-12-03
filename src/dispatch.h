@@ -579,6 +579,23 @@ struct sgl_dispatch {
   void (APIENTRY *GetVertexAttribivARB)(GLuint index, GLenum pname, GLint *params);
   void (APIENTRY *GetVertexAttribPointervARB)(GLuint index, GLenum pname, void **pointer);
   GLboolean (APIENTRY *IsProgramARB)(GLuint program);
+  GLboolean (APIENTRY *IsRenderbufferEXT)(GLuint renderbuffer);
+  void (APIENTRY *BindRenderbufferEXT)(GLenum target, GLuint renderbuffer);
+  void (APIENTRY *DeleteRenderbuffersEXT)(GLsizei n, const GLuint *renderbuffers);
+  void (APIENTRY *GenRenderbuffersEXT)(GLsizei n, GLuint *renderbuffers);
+  void (APIENTRY *RenderbufferStorageEXT)(GLenum target, GLenum internalformat, GLsizei width, GLsizei height);
+  void (APIENTRY *GetRenderbufferParameterivEXT)(GLenum target, GLenum pname, GLint *params);
+  GLboolean (APIENTRY *IsFramebufferEXT)(GLuint framebuffer);
+  void (APIENTRY *BindFramebufferEXT)(GLenum target, GLuint framebuffer);
+  void (APIENTRY *DeleteFramebuffersEXT)(GLsizei n, const GLuint *framebuffers);
+  void (APIENTRY *GenFramebuffersEXT)(GLsizei n, GLuint *framebuffers);
+  GLenum (APIENTRY *CheckFramebufferStatusEXT)(GLenum target);
+  void (APIENTRY *FramebufferTexture1DEXT)(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level);
+  void (APIENTRY *FramebufferTexture2DEXT)(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level);
+  void (APIENTRY *FramebufferTexture3DEXT)(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level, GLint zoffset);
+  void (APIENTRY *FramebufferRenderbufferEXT)(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer);
+  void (APIENTRY *GetFramebufferAttachmentParameterivEXT)(GLenum target, GLenum attachment, GLenum pname, GLint *params);
+  void (APIENTRY *GenerateMipmapEXT)(GLenum target);
 };
 
 /* The operation codes of the commands in a display list. */
@@ -1005,6 +1022,23 @@ void APIENTRY sgl_GetVertexAttribfvARB(GLuint index, GLenum pname, GLfloat *para
 void APIENTRY sgl_GetVertexAttribivARB(GLuint index, GLenum pname, GLint *params);
 void APIENTRY sgl_GetVertexAttribPointervARB(GLuint index, GLenum pname, void **pointer);
 GLboolean APIENTRY sgl_IsProgramARB(GLuint program);
+GLboolean APIENTRY sgl_IsRenderbufferEXT(GLuint renderbuffer);
+void APIENTRY sgl_BindRenderbufferEXT(GLenum target, GLuint renderbuffer);
+void APIENTRY sgl_DeleteRenderbuffersEXT(GLsizei n, const GLuint *renderbuffers);
+void APIENTRY sgl_GenRenderbuffersEXT(GLsizei n, GLuint *renderbuffers);
+void APIENTRY sgl_RenderbufferStorageEXT(GLenum target, GLenum internalformat, GLsizei width, GLsizei height);
+void APIENTRY sgl_GetRenderbufferParameterivEXT(GLenum target, GLenum pname, GLint *params);
+GLboolean APIENTRY sgl_IsFramebufferEXT(GLuint framebuffer);
+void APIENTRY sgl_BindFramebufferEXT(GLenum target, GLuint framebuffer);
+void APIENTRY sgl_DeleteFramebuffersEXT(GLsizei n, const GLuint *framebuffers);
+void APIENTRY sgl_GenFramebuffersEXT(GLsizei n, GLuint *framebuffers);
+GLenum APIENTRY sgl_CheckFramebufferStatusEXT(GLenum target);
+void APIENTRY sgl_FramebufferTexture1DEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level);
+void APIENTRY sgl_FramebufferTexture2DEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level);
+void APIENTRY sgl_FramebufferTexture3DEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level, GLint zoffset);
+void APIENTRY sgl_FramebufferRenderbufferEXT(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer);
+void APIENTRY sgl_GetFramebufferAttachmentParameterivEXT(GLenum target, GLenum attachment, GLenum pname, GLint *params);
+void APIENTRY sgl_GenerateMipmapEXT(GLenum target);
 
 /* The hand-written save functions (list.c). */
 void APIENTRY save_TexImage1D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLint border, GLenum format, GLenum type, const void *pixels);

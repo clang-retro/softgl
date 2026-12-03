@@ -95,6 +95,8 @@ typedef uint32_t sgl_depth_t;
 #define SGL_LIST_DEPTH 64
 #define SGL_MAX_TEXTURE_LEVELS 11
 #define SGL_MAX_TEXTURE_SIZE 1024
+/* GL_MAX_RENDERBUFFER_SIZE_EXT: the largest side of a renderbuffer. */
+#define SGL_MAX_RENDERBUFFER_SIZE 4096
 /* The largest 3D texture: 64 x 64 x 64 texels are 1 MB. */
 /* The largest face of a cube map: 6 faces of 256 x 256 texels are 1.5 MB. */
 #ifndef SGL_MAX_CUBE_MAP_SIZE
@@ -302,8 +304,28 @@ typedef struct sgl_shared {
   sgl_texture *textures[64]; /* a hash table by name */
   sgl_buffer *buffers[64];   /* a hash table by name (OpenGL 1.5) */
   struct sgl_program *programs[64]; /* a hash table by name (program.c) */
-  GLuint next_list, next_texture, next_buffer, next_program;
+  struct sgl_renderbuffer *renderbuffers[64]; /* a hash table by name (fbo.c) */
+  GLuint next_list, next_texture, next_buffer, next_program, next_renderbuffer;
 } sgl_shared;
+
+/* GL_EXT_framebuffer_object (fbo.c). */
+typedef struct sgl_renderbuffer sgl_renderbuffer;
+typedef struct sgl_framebuffer sgl_framebuffer;
+
+/* The buffers of the window, which the context keeps while a
+ * framebuffer object is bound. */
+typedef struct sgl_surface {
+  uint32_t *color;
+  long rowpixels;
+  int width, height;
+  sgl_depth_t *depth;
+  uint8_t *stencil;
+  GLfloat *accum;
+  size_t depth_size;
+  const struct sgl_backend *be;
+  void *be_user;
+  GLenum draw_buffer, read_buffer;
+} sgl_surface;
 
 /* A map of an evaluator. */
 typedef struct sgl_map {
@@ -506,6 +528,8 @@ typedef struct sgl_client {
   sgl_array attrib[SGL_MAX_VERTEX_ATTRIBS]; /* the generic attributes of the programs */
   int client_active;       /* the unit of glClientActiveTexture, from 0 */
   sgl_buffer *array_buffer, *element_buffer; /* OpenGL 1.5: the bound buffers */
+  /* GL_ARB_pixel_buffer_object: the buffers of the pixel commands. */
+  sgl_buffer *pack_buffer, *unpack_buffer;
   sgl_pixelstore pack, unpack;
 } sgl_client;
 
@@ -649,6 +673,20 @@ struct sgl_context {
   const sgl_backend *be;
   void *be_user;
   unsigned be_pending;
+
+  /* GL_EXT_framebuffer_object (fbo.c): the bound framebuffer (NULL for
+   * the window) and renderbuffer, the framebuffers by name, the buffers
+   * of the window while a framebuffer is bound, the color row of a
+   * framebuffer without color, and the state of the bound framebuffer.
+   * fb_dirty tells that its attachments changed. */
+  sgl_framebuffer *fbo;
+  sgl_renderbuffer *rbo;
+  sgl_framebuffer *fbos[16];
+  GLuint next_fbo;
+  sgl_surface win;
+  uint32_t *fb_dummy;
+  int fb_dirty;
+  GLenum fb_status;
 };
 
 /* The work of a back end that is not finished. */
@@ -706,9 +744,12 @@ sgl_texture *sgl_unit_texture(sgl_context *c, int u);
 unsigned sgl_texture_units(const sgl_context *c);
 const sgl_level *sgl_base_level(const sgl_texture *t);
 sgl_level *sgl_face_levels(sgl_texture *t, int face);
+sgl_texture *sgl_find_texture(sgl_shared *s, GLuint name);
+void sgl_texture_generate_mipmap(sgl_context *c, GLenum target);
 
 /* pixels.c */
 size_t sgl_image_bytes(const sgl_pixelstore *ps, int w, int h, GLenum format, GLenum type);
+size_t sgl_image3d_bytes(const sgl_pixelstore *ps, int w, int h, int d, GLenum format, GLenum type);
 int sgl_unpack_rgba8(const sgl_pixelstore *ps, int w, int h, GLenum format, GLenum type,
                      const void *pixels, uint8_t *out);
 void sgl_pack_texels(sgl_context *c, int w, int h, const uint32_t *texels, GLenum format,
@@ -733,6 +774,9 @@ sgl_node *sgl_list_add_hand(void (*play)(const sgl_cell *), int count, void *dat
 void sgl_buffer_release(sgl_buffer *b);
 void sgl_buffer_set(sgl_buffer **slot, sgl_buffer *b);
 void sgl_client_refs(sgl_client *cl, int delta);
+void sgl_pixel_refs(sgl_client *cl, int delta);
+int sgl_pbo_unpack(sgl_context *c, const void **p, size_t bytes);
+int sgl_pbo_pack(sgl_context *c, void **p, size_t bytes);
 void sgl_buffer_free_all(sgl_shared *s);
 void sgl_query_free_all(sgl_context *c);
 
@@ -751,6 +795,23 @@ int sgl_be_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, int si
 int sgl_be_point(sgl_context *c, const sgl_vertex *a, int side);
 void sgl_texture_touch(sgl_texture *t);
 unsigned long sgl_new_serial(void);
+
+/* fbo.c */
+/* Makes sure that the buffers of the context are those of the bound
+ * framebuffer. Call it before a command draws or reads pixels. Gives 0,
+ * with GL_INVALID_FRAMEBUFFER_OPERATION_EXT, when the framebuffer is not
+ * complete. */
+int sgl_fb_ready(sgl_context *c);
+/* Puts the window buffers back while a framebuffer is bound, for the
+ * calls of the window layer (sgl_set_buffer, sgl_set_backend,
+ * sgl_present). Call sgl_fb_resume with the result after the change. */
+sgl_framebuffer *sgl_fb_suspend(sgl_context *c);
+void sgl_fb_resume(sgl_context *c, sgl_framebuffer *f);
+void sgl_fb_free_all(sgl_context *c);
+void sgl_renderbuffer_free_all(sgl_shared *s);
+void sgl_fb_texture_deleted(sgl_context *c, const sgl_texture *t);
+int sgl_fb_buffer(sgl_context *c, GLenum mode);
+int sgl_fb_get(sgl_context *c, GLenum pname, GLdouble *v);
 
 /* ext.c */
 GLfloat sgl_depth_units(void);

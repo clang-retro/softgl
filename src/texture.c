@@ -116,7 +116,7 @@ void sgl_texture_free_all(sgl_shared *s) {
 }
 
 /* Finds a texture object by name, or gives NULL. */
-static sgl_texture *find_texture(sgl_shared *s, GLuint name) {
+sgl_texture *sgl_find_texture(sgl_shared *s, GLuint name) {
   sgl_texture *t = s->textures[name & 63];
   while (t && t->name != name) t = t->next;
   return t;
@@ -494,6 +494,8 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
   int max = three ? SGL_MAX_3D_TEXTURE_SIZE : SGL_MAX_TEXTURE_SIZE;
   int W, H, D = d, x, y, z, iw = w, ih = h;
   size_t n;
+  /* The image of a gl call can be in the pixel unpack buffer. */
+  if (ps == &c->c.unpack && !sgl_pbo_unpack(c, &pixels, sgl_image3d_bytes(ps, w, h, d, format, type))) return 0;
   /* The imaging subset: with GL_REDUCE, the image after the convolution
    * is smaller, and that size is the size of the texture. */
   if (base != GL_COLOR_INDEX && base != GL_DEPTH_COMPONENT) {
@@ -689,6 +691,8 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
                       const sgl_pixelstore *ps) {
   sgl_texture *t = bound(c, target);
   sgl_level *lv;
+  /* The image of a gl call can be in the pixel unpack buffer. */
+  if (ps == &c->c.unpack && !sgl_pbo_unpack(c, &pixels, sgl_image3d_bytes(ps, w, h, d, format, type))) return;
   if (t) sgl_texture_touch(t);
   int i, j, k, bx, by, three = is_3d(target), iw = w, ih = h;
   if (!t) {
@@ -871,6 +875,7 @@ void APIENTRY sgl_CopyTexImage2D(GLenum target, GLint level, GLenum internal, GL
                                  GLsizei w, GLsizei h, GLint border) {
   sgl_context *c = sgl_ctx;
   uint8_t *p;
+  if (!sgl_fb_ready(c)) return;
   if (is_3d(target)) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -895,6 +900,7 @@ void APIENTRY sgl_CopyTexImage1D(GLenum target, GLint level, GLenum internal, GL
                                  GLsizei w, GLint border) {
   sgl_context *c = sgl_ctx;
   uint8_t *p;
+  if (!sgl_fb_ready(c)) return;
   if (is_3d(target)) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -919,6 +925,7 @@ void APIENTRY sgl_CopyTexSubImage2D(GLenum target, GLint level, GLint xoff, GLin
                                     GLint y, GLsizei w, GLsizei h) {
   sgl_context *c = sgl_ctx;
   uint8_t *p;
+  if (!sgl_fb_ready(c)) return;
   if (level_is_depth(c, target, level)) {
     copy_depth_sub(c, target, level, xoff, yoff, x, y, w, h);
     return;
@@ -938,6 +945,7 @@ void APIENTRY sgl_CopyTexSubImage1D(GLenum target, GLint level, GLint xoff, GLin
                                     GLsizei w) {
   sgl_context *c = sgl_ctx;
   uint8_t *p;
+  if (!sgl_fb_ready(c)) return;
   if (level_is_depth(c, target, level)) {
     copy_depth_sub(c, target, level, xoff, 0, x, y, w, 1);
     return;
@@ -978,6 +986,7 @@ void APIENTRY sgl_CopyTexSubImage3D(GLenum target, GLint level, GLint xoff, GLin
                                     GLint x, GLint y, GLsizei w, GLsizei h) {
   sgl_context *c = sgl_ctx;
   uint8_t *p;
+  if (!sgl_fb_ready(c)) return;
   if (target != GL_TEXTURE_3D) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -1006,6 +1015,10 @@ void APIENTRY sgl_GetTexImage(GLenum target, GLint level, GLenum format, GLenum 
   if (!sgl_face_levels(t, face_of(target))) return;
   lv = &sgl_face_levels(t, face_of(target))[level];
   if (!lv->texels) return;
+  if (!sgl_pbo_pack(c, &pixels,
+                    sgl_image_bytes(format == GL_DEPTH_COMPONENT ? &sgl_tight_store : &c->c.pack, lv->width,
+                                    lv->height * lv->depth, format, type)))
+    return;
   if ((lv->base == GL_DEPTH_COMPONENT) != (format == GL_DEPTH_COMPONENT)) {
     sgl_error(GL_INVALID_OPERATION);
     return;
@@ -1464,7 +1477,7 @@ void APIENTRY sgl_GenTextures(GLsizei n, GLuint *textures) {
     return;
   }
   for (i = 0; i < n; i++) {
-    while (find_texture(s, s->next_texture) || s->next_texture == 0) s->next_texture++;
+    while (sgl_find_texture(s, s->next_texture) || s->next_texture == 0) s->next_texture++;
     textures[i] = s->next_texture++;
   }
 }
@@ -1486,7 +1499,7 @@ void APIENTRY sgl_BindTexture(GLenum target, GLuint name) {
         : target == GL_TEXTURE_RECTANGLE_ARB ? &c->default_rect
         : target == GL_TEXTURE_CUBE_MAP ? &c->default_cube : &c->default_1d;
   } else {
-    t = find_texture(s, name);
+    t = sgl_find_texture(s, name);
     if (!t) {
       t = (sgl_texture *)malloc(sizeof *t);
       if (!t) {
@@ -1534,15 +1547,33 @@ void APIENTRY sgl_DeleteTextures(GLsizei n, const GLuint *textures) {
       if (c->tex_cube[u] == t) c->tex_cube[u] = &c->default_cube;
       if (c->tex_rect[u] == t) c->tex_rect[u] = &c->default_rect;
     }
-    if (t->id && c->be && c->be->texture_deleted) c->be->texture_deleted(c->be_user, t->id);
+    sgl_fb_texture_deleted(c, t);
+    {
+      /* While a framebuffer is bound, the back end is that of the window. */
+      const sgl_backend *be = c->fbo ? c->win.be : c->be;
+      void *user = c->fbo ? c->win.be_user : c->be_user;
+      if (t->id && be && be->texture_deleted) be->texture_deleted(user, t->id);
+    }
     free_levels(t);
     free(t);
   }
 }
 
+/* Makes the levels of the bound texture of target from its base level
+ * (glGenerateMipmapEXT). A cube map gets the levels of all its faces. */
+void sgl_texture_generate_mipmap(sgl_context *c, GLenum target) {
+  sgl_texture *t = bound(c, target);
+  int face;
+  if (!t) return;
+  if (target == GL_TEXTURE_CUBE_MAP)
+    for (face = 0; face < 6; face++) generate_mipmaps(t, face);
+  else
+    generate_mipmaps(t, 0);
+}
+
 /* glIsTexture: tells if name is a texture object. */
 GLboolean APIENTRY sgl_IsTexture(GLuint name) {
-  return name && find_texture(sgl_ctx->shared, name) ? GL_TRUE : GL_FALSE;
+  return name && sgl_find_texture(sgl_ctx->shared, name) ? GL_TRUE : GL_FALSE;
 }
 
 /* glAreTexturesResident: all textures are in memory. */
@@ -1557,7 +1588,7 @@ GLboolean APIENTRY sgl_AreTexturesResident(GLsizei n, const GLuint *textures, GL
 void APIENTRY sgl_PrioritizeTextures(GLsizei n, const GLuint *textures, const GLclampf *priorities) {
   int i;
   for (i = 0; i < n; i++) {
-    sgl_texture *t = find_texture(sgl_ctx->shared, textures[i]);
+    sgl_texture *t = sgl_find_texture(sgl_ctx->shared, textures[i]);
     if (t) t->priority = sgl_clamp01(priorities[i]);
   }
 }
@@ -1631,6 +1662,7 @@ void APIENTRY sgl_ColorTableEXT(GLenum target, GLenum internal, GLsizei width, G
   sgl_context *c = sgl_ctx;
   sgl_texture *t;
   int i;
+  if (!sgl_pbo_unpack(c, &table, sgl_image_bytes(&c->c.unpack, width, 1, format, type))) return;
   if (sgl_imaging_target(target)) {
     sgl_imaging_color_table(target, internal, width, format, type, table);
     return;
@@ -1665,6 +1697,7 @@ void APIENTRY sgl_ColorTableEXT(GLenum target, GLenum internal, GLsizei width, G
 void APIENTRY sgl_ColorSubTableEXT(GLenum target, GLsizei start, GLsizei count, GLenum format,
                                    GLenum type, const void *data) {
   sgl_texture *t;
+  if (!sgl_pbo_unpack(sgl_ctx, &data, sgl_image_bytes(&sgl_ctx->c.unpack, count, 1, format, type))) return;
   if (sgl_imaging_target(target)) {
     sgl_imaging_color_sub_table(target, start, count, format, type, data);
     return;
@@ -1690,6 +1723,7 @@ void APIENTRY sgl_GetColorTableEXT(GLenum target, GLenum format, GLenum type, vo
     return;
   }
   if (target == GL_SHARED_TEXTURE_PALETTE_EXT) {
+    if (!sgl_pbo_pack(c, &data, sgl_image_bytes(&c->c.pack, c->shared_palette_size, 1, format, type))) return;
     sgl_pack_texels(c, c->shared_palette_size, 1, c->shared_palette, format, type, data);
     return;
   }
@@ -1698,6 +1732,7 @@ void APIENTRY sgl_GetColorTableEXT(GLenum target, GLenum format, GLenum type, vo
     sgl_error(GL_INVALID_ENUM);
     return;
   }
+  if (!sgl_pbo_pack(c, &data, sgl_image_bytes(&c->c.pack, t->palette_size, 1, format, type))) return;
   sgl_pack_texels(c, t->palette_size, 1, t->palette, format, type, data);
 }
 
@@ -2018,6 +2053,7 @@ void APIENTRY sgl_CompressedTexImage2D(GLenum target, GLint level, GLenum intern
     sgl_error(GL_INVALID_ENUM);
     return;
   }
+  if (!sgl_pbo_unpack(c, &data, size > 0 ? (size_t)size : 0)) return;
   if (!s3tc_block_bytes(internal)) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -2071,6 +2107,7 @@ void APIENTRY sgl_CompressedTexSubImage2D(GLenum target, GLint level, GLint x, G
     sgl_error(GL_INVALID_ENUM);
     return;
   }
+  if (!sgl_pbo_unpack(c, &data, size > 0 ? (size_t)size : 0)) return;
   t = bound(c, target);
   if (level < 0 || level >= SGL_MAX_TEXTURE_LEVELS || !sgl_face_levels(t, face_of(target))) {
     sgl_error(GL_INVALID_VALUE);
@@ -2130,6 +2167,7 @@ void APIENTRY sgl_GetCompressedTexImage(GLenum target, GLint level, void *img) {
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
+  if (!sgl_pbo_pack(c, &img, lv->compressed_size)) return;
   memcpy(img, lv->compressed, lv->compressed_size);
 }
 
