@@ -37,7 +37,9 @@ static const char kExtensions[] =
     "GL_SGIS_multitexture GL_SGIS_texture_border_clamp GL_IBM_texture_mirrored_repeat "
     "GL_NV_texgen_reflection GL_EXT_clip_volume_hint GL_ARB_imaging GL_SGI_color_table "
     "GL_SGI_color_matrix GL_EXT_convolution GL_EXT_histogram GL_EXT_stencil_two_side "
-    "GL_ATI_separate_stencil GL_ARB_vertex_program GL_ARB_fragment_program GL_EXT_framebuffer_object GL_ARB_pixel_buffer_object";
+    "GL_ATI_separate_stencil GL_ARB_vertex_program GL_ARB_fragment_program GL_EXT_framebuffer_object GL_ARB_pixel_buffer_object "
+    "GL_NV_register_combiners GL_NV_register_combiners2 GL_NV_vertex_program GL_NV_vertex_program1_1 "
+    "GL_ATI_fragment_shader";
 
 /* Records error e, if no error is recorded yet. */
 void sgl_error(GLenum e) {
@@ -124,6 +126,9 @@ int sgl_cap_index(GLenum cap) {
     case GL_FRAGMENT_PROGRAM_ARB: return SGL_FRAGMENT_PROGRAM;
     case GL_VERTEX_PROGRAM_POINT_SIZE_ARB: return SGL_VERTEX_PROGRAM_POINT_SIZE;
     case GL_VERTEX_PROGRAM_TWO_SIDE_ARB: return SGL_VERTEX_PROGRAM_TWO_SIDE;
+    case GL_REGISTER_COMBINERS_NV: return SGL_REGISTER_COMBINERS;
+    case GL_PER_STAGE_CONSTANTS_NV: return SGL_PER_STAGE_CONSTANTS;
+    case GL_FRAGMENT_SHADER_ATI: return SGL_FRAGMENT_SHADER_ATI;
     case GL_COLOR_TABLE: return SGL_COLOR_TABLE;
     case GL_POST_CONVOLUTION_COLOR_TABLE: return SGL_POST_CONVOLUTION_COLOR_TABLE;
     case GL_POST_COLOR_MATRIX_COLOR_TABLE: return SGL_POST_COLOR_MATRIX_COLOR_TABLE;
@@ -177,6 +182,7 @@ static void init_attrib(sgl_attrib *a) {
   int i;
   memset(a, 0, sizeof *a);
   a->enabled[SGL_DITHER] = 1;
+  sgl_rc_init(&a->rc);
   a->color[0] = a->color[1] = a->color[2] = a->color[3] = 1.0f;
   a->normal[2] = 1.0f;
   a->index = 1.0f;
@@ -334,6 +340,7 @@ static void release_shared(sgl_shared *s) {
   sgl_texture_free_all(s);
   sgl_buffer_free_all(s);
   sgl_program_free_shared(s);
+  sgl_atifs_free_shared(s);
   sgl_renderbuffer_free_all(s);
   free(s);
 }
@@ -414,6 +421,8 @@ void sgl_destroy_context(sgl_context *c) {
     sgl_pixel_refs(&c->client_stack[i], -1);
   }
   sgl_query_free_all(c);
+  sgl_rc_free(c);
+  sgl_atifs_free(c);
   sgl_program_free(c);
   release_shared(c->shared);
   sgl_stack_free(&c->modelview);
@@ -574,7 +583,11 @@ static sgl_array *client_array(GLenum cap) {
     case GL_EDGE_FLAG_ARRAY: return &c->c.edge;
     case GL_SECONDARY_COLOR_ARRAY: return &c->c.color2;
     case GL_FOG_COORDINATE_ARRAY: return &c->c.fog;
-    default: return NULL;
+    default:
+      /* GL_NV_vertex_program: the arrays of the vertex attributes. */
+      if (cap >= GL_VERTEX_ATTRIB_ARRAY0_NV && cap < GL_VERTEX_ATTRIB_ARRAY0_NV + SGL_MAX_VERTEX_ATTRIBS)
+        return &c->c.attrib[cap - GL_VERTEX_ATTRIB_ARRAY0_NV];
+      return NULL;
   }
 }
 
@@ -1243,7 +1256,7 @@ static GLbitfield cap_group(int cap) {
   if (cap >= SGL_MAP1_VERTEX_3 && cap <= SGL_MAP2_INDEX) return GL_EVAL_BIT;
   switch (cap) {
     case SGL_VERTEX_PROGRAM: case SGL_FRAGMENT_PROGRAM: case SGL_VERTEX_PROGRAM_POINT_SIZE:
-    case SGL_VERTEX_PROGRAM_TWO_SIDE:
+    case SGL_VERTEX_PROGRAM_TWO_SIDE: case SGL_FRAGMENT_SHADER_ATI:
       return 0;
     case SGL_ALPHA_TEST: case SGL_BLEND: case SGL_DITHER: case SGL_COLOR_LOGIC_OP:
     case SGL_INDEX_LOGIC_OP:
@@ -1418,6 +1431,7 @@ void APIENTRY sgl_PopAttrib(void) {
   RESTORE_ARRAY(GL_TRANSFORM_BIT, clip_plane);
   RESTORE_ARRAY(GL_TEXTURE_BIT, unit);
   RESTORE(GL_TEXTURE_BIT, active_texture);
+  RESTORE(GL_TEXTURE_BIT, rc);
   RESTORE(GL_HINT_BIT, hint_perspective);
   RESTORE(GL_HINT_BIT, hint_point);
   RESTORE(GL_HINT_BIT, hint_line);
@@ -1932,7 +1946,15 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
         *kind = Q_BOOL;
         return 1;
       }
-      n = 0;
+      {
+        GLfloat f[4];
+        int k = SGL_GET_INT;
+        n = sgl_rc_get(c, pname, f, &k);
+        if (!n) n = sgl_atifs_get(c, pname, f, &k);
+        if (!n) n = sgl_nv_get(c, pname, f, &k);
+        for (i = 0; i < n; i++) v[i] = f[i];
+        *kind = k == SGL_GET_FLOAT ? Q_FLOAT : k == SGL_GET_BOOL ? Q_BOOL : k == SGL_GET_ENUM ? Q_ENUM : Q_INT;
+      }
       break;
     }
   }

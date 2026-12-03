@@ -18,6 +18,7 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -206,6 +207,28 @@ static void free_code(sgl_program *p) {
   p->pv = NULL;
   p->ncode = p->nparams = 0;
   p->valid = 0;
+}
+
+/* Moves the compiled form of tmp (from compile) into program p, in the
+ * place of its old form. */
+static void install(sgl_program *p, sgl_program *tmp) {
+  free_code(p);
+  p->code = tmp->code;
+  p->ncode = tmp->ncode;
+  p->params = tmp->params;
+  p->nparams = tmp->nparams;
+  p->pv = tmp->pv;
+  p->ntemps = tmp->ntemps;
+  p->naddr = tmp->naddr;
+  p->nattribs = tmp->nattribs;
+  p->nalu = tmp->nalu;
+  p->ntex = tmp->ntex;
+  p->nindirect = tmp->nindirect;
+  p->inputs = tmp->inputs;
+  p->outputs = tmp->outputs;
+  p->position_invariant = tmp->position_invariant;
+  p->fog = tmp->fog;
+  p->valid = 1;
 }
 
 /* Lets go of a reference to a program, and frees it at the last. */
@@ -1642,6 +1665,17 @@ static sgl_program *active(sgl_context *c, int t, int *invalid) {
   return p;
 }
 
+/* Gives the fragment program that softgl made for the ATI fragment
+ * shader or the register combiners when one of them is on and no ARB
+ * fragment program is on, else NULL. */
+static sgl_program *vendor_fp(sgl_context *c) {
+  sgl_program *p;
+  if (c->index_mode) return NULL;
+  if (c->a.enabled[SGL_FRAGMENT_SHADER_ATI] && (p = sgl_atifs_program(c)) != NULL) return p;
+  if (c->a.enabled[SGL_REGISTER_COMBINERS]) return sgl_rc_program(c);
+  return NULL;
+}
+
 /* Finds the programs of a primitive and reads their parameters (see
  * sgl.h). Gives 0 when a program that is on is not valid: then glBegin
  * gives GL_INVALID_OPERATION. */
@@ -1653,6 +1687,8 @@ int sgl_program_begin(sgl_context *c) {
     c->vp = c->fp = NULL;
     return 0;
   }
+  if (!c->fp) c->fp = vendor_fp(c);
+  if (c->vp && c->nv_tracks) sgl_nv_track(c);
   if (c->vp) load_params(c, c->vp, 0);
   if (c->fp) load_params(c, c->fp, 1);
   return 1;
@@ -1668,6 +1704,7 @@ int sgl_program_pixels(sgl_context *c) {
   c->vp = NULL;
   c->fp = active(c, 1, &invalid);
   if (invalid) return 0;
+  if (!c->fp) c->fp = vendor_fp(c);
   if (c->fp) load_params(c, c->fp, 1);
   return 1;
 }
@@ -1729,8 +1766,17 @@ static inline GLfloat lg2(GLfloat x) { return x > 0.0f ? (GLfloat)(log((double)x
 int sgl_program_run(const sgl_program *p, const GLfloat (*in)[4], GLfloat (*out)[4], sgl_sampler sample,
                     void *user) {
   GLfloat tmp[SGL_MAX_PROGRAM_TEMPS][4];
-  int a0 = 0, i, k;
   memset(tmp, 0, sizeof(GLfloat) * 4 * (size_t)(p->ntemps ? p->ntemps : 1));
+  return sgl_program_run_temps(p, in, out, sample, user, tmp);
+}
+
+/* Runs program p as sgl_program_run does, with the temporaries in tmp
+ * (SGL_MAX_PROGRAM_TEMPS registers). The caller sets their first values
+ * and reads their last values (a vertex state program of
+ * GL_NV_vertex_program). */
+int sgl_program_run_temps(const sgl_program *p, const GLfloat (*in)[4], GLfloat (*out)[4], sgl_sampler sample,
+                          void *user, GLfloat (*tmp)[4]) {
+  int a0 = 0, i, k;
   for (i = 0; i < p->ncode; i++) {
     const inst *x = &p->code[i];
     GLfloat a[4], b[4], c[4], r[4];
@@ -2001,26 +2047,172 @@ void APIENTRY sgl_ProgramStringARB(GLenum target, GLenum format, GLsizei len, co
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
-  free_code(p);
   free(p->string);
   p->string = copy;
   p->length = len;
-  p->code = tmp.code;
-  p->ncode = tmp.ncode;
-  p->params = tmp.params;
-  p->nparams = tmp.nparams;
-  p->pv = tmp.pv;
-  p->ntemps = tmp.ntemps;
-  p->naddr = tmp.naddr;
-  p->nattribs = tmp.nattribs;
-  p->nalu = tmp.nalu;
-  p->ntex = tmp.ntex;
-  p->nindirect = tmp.nindirect;
-  p->inputs = tmp.inputs;
-  p->outputs = tmp.outputs;
-  p->position_invariant = tmp.position_invariant;
-  p->fog = tmp.fog;
-  p->valid = 1;
+  install(p, &tmp);
+}
+
+/* ---- The programs that softgl makes ----
+ *
+ * GL_NV_vertex_program, GL_NV_register_combiners and
+ * GL_ATI_fragment_shader are changed into the text of ARB programs,
+ * and these functions compile that text. */
+
+/* Adds text to b, in the format of printf. */
+void sgl_strbuf_printf(sgl_strbuf *b, const char *fmt, ...) {
+  va_list ap;
+  int n;
+  if (b->fail) return;
+  for (;;) {
+    size_t room = b->cap - b->n;
+    va_start(ap, fmt);
+    n = vsnprintf(b->s ? b->s + b->n : NULL, b->s ? room : 0, fmt, ap);
+    va_end(ap);
+    if (n < 0) {
+      b->fail = 1;
+      return;
+    }
+    if (b->s && (size_t)n < room) {
+      b->n += (size_t)n;
+      return;
+    }
+    {
+      size_t cap = b->cap ? b->cap * 2 : 1024;
+      char *s;
+      while (cap < b->n + (size_t)n + 1) cap *= 2;
+      s = (char *)realloc(b->s, cap);
+      if (!s) {
+        b->fail = 1;
+        return;
+      }
+      b->s = s;
+      b->cap = cap;
+    }
+  }
+}
+
+/* Compiles text (len bytes) as a program of target (GL_VERTEX_PROGRAM_ARB
+ * or GL_FRAGMENT_PROGRAM_ARB) into tmp. Gives 1 when it is valid. The
+ * error position and string of the context do not change. */
+static int compile_text(sgl_context *c, GLenum target, const char *text, size_t len, sgl_program *tmp) {
+  sgl_progstate *s = pstate(c), keep;
+  int ok;
+  if (!s) return 0;
+  keep = *s;
+  memset(tmp, 0, sizeof *tmp);
+  tmp->target = target;
+  tmp->string = (char *)text;
+  tmp->length = (GLsizei)len;
+  ok = compile(c, s, tmp);
+  s->error_pos = keep.error_pos;
+  memcpy(s->error, keep.error, sizeof s->error);
+  tmp->string = NULL;
+  return ok;
+}
+
+/* Makes a program without a name from the text of an ARB program (see
+ * sgl.h). Gives NULL when the text is not valid. */
+sgl_program *sgl_program_make(sgl_context *c, GLenum target, const char *text) {
+  sgl_program tmp, *p;
+  if (!compile_text(c, target, text, strlen(text), &tmp)) return NULL;
+  p = new_program(0, target);
+  if (!p) {
+    free_code(&tmp);
+    return NULL;
+  }
+  install(p, &tmp);
+  return p;
+}
+
+/* Lets go of a program of sgl_program_make. */
+void sgl_program_unref(sgl_program *p) { release(p); }
+
+/* Sets local parameter i of program p (a program of sgl_program_make
+ * reads its changing values from the local parameters). */
+void sgl_program_set_local(sgl_program *p, int i, const GLfloat v[4]) { memcpy(p->local[i], v, 16); }
+
+/* Gives the number of temporaries of program p. */
+int sgl_program_temps(const sgl_program *p) { return p->ntemps; }
+
+/* Gives the program of name id, or NULL. */
+sgl_program *sgl_program_find(sgl_context *c, GLuint id) { return id ? find(c->shared, id) : NULL; }
+
+/* Gives the target of program p. */
+GLenum sgl_program_target(const sgl_program *p) { return p->target; }
+
+/* Tells if program p has a valid program. */
+int sgl_program_valid(const sgl_program *p) { return p->valid; }
+
+/* Gives the text of program p and its length in *len. */
+const char *sgl_program_string(const sgl_program *p, GLsizei *len) {
+  *len = p->length;
+  return p->string;
+}
+
+/* Records an error of a program text at byte pos (see sgl.h). */
+void sgl_program_error(sgl_context *c, GLint pos, const char *msg) {
+  sgl_progstate *s = pstate(c);
+  if (!s) return;
+  s->error_pos = pos;
+  copy_str(s->error, sizeof s->error, msg);
+}
+
+/* Loads program id of target with the text of the program (len bytes,
+ * kept for glGetProgramStringNV) and the ARB text arb that has its
+ * meaning (glLoadProgramNV). A new name makes a program. Gives 0 with
+ * GL_INVALID_OPERATION when the target is not that of the program or
+ * when arb is not valid; the old program stays then. */
+int sgl_program_load(sgl_context *c, GLuint id, GLenum target, const char *text, GLsizei len, const char *arb) {
+  sgl_program tmp, *p = find(c->shared, id);
+  char *copy;
+  if (p && p->target != target) {
+    sgl_error(GL_INVALID_OPERATION);
+    return 0;
+  }
+  if (!compile_text(c, target == GL_VERTEX_STATE_PROGRAM_NV ? GL_VERTEX_PROGRAM_ARB : target, arb, strlen(arb),
+                    &tmp)) {
+    sgl_program_error(c, len, "the program is not valid");
+    sgl_error(GL_INVALID_OPERATION);
+    return 0;
+  }
+  copy = (char *)malloc((size_t)len + 1);
+  if (!copy) {
+    free_code(&tmp);
+    sgl_error(GL_OUT_OF_MEMORY);
+    return 0;
+  }
+  memcpy(copy, text, (size_t)len);
+  copy[len] = 0;
+  if (!p) {
+    p = new_program(id, target);
+    if (!p) {
+      free(copy);
+      free_code(&tmp);
+      return 0;
+    }
+    p->next = c->shared->programs[id & 63];
+    c->shared->programs[id & 63] = p;
+  }
+  free(p->string);
+  p->string = copy;
+  p->length = len;
+  install(p, &tmp);
+  sgl_program_error(c, -1, "");
+  return 1;
+}
+
+/* Gives environment parameter i of target t (0: vertex, 1: fragment),
+ * or NULL when there is no memory. */
+GLfloat *sgl_program_env(sgl_context *c, int t, int i) {
+  sgl_progstate *s = pstate(c);
+  return s ? s->env[t][i] : NULL;
+}
+
+/* Reads the values of the parameters of program p of target t (0 or
+ * 1) before a run. */
+void sgl_program_load_params(sgl_context *c, sgl_program *p, int t) {
+  if (pstate(c)) load_params(c, p, t);
 }
 
 /* Gives the parameter index of glProgramEnvParameter or

@@ -1241,6 +1241,40 @@ static void APIENTRY cv_ProgramLocalParameter4dvARB(GLenum target, GLuint index,
 static void APIENTRY cv_ProgramLocalParameter4fvARB(GLenum target, GLuint index, const GLfloat *params) {
   SGL_DISPATCH->ProgramLocalParameter4fARB(target, index, (GLfloat)params[0], (GLfloat)params[1], (GLfloat)params[2], (GLfloat)params[3]);
 }
+/* Converts the arguments of glCombinerParameterfNV for the canonical function. */
+static void APIENTRY cv_CombinerParameterfNV(GLenum pname, GLfloat param) {
+  GLfloat p[4];
+  p[0] = param;
+  p[1] = p[2] = p[3] = 0.0f;
+  SGL_DISPATCH->CombinerParameterfvNV(pname, p);
+}
+/* Converts the arguments of glCombinerParameterivNV for the canonical function. */
+static void APIENTRY cv_CombinerParameterivNV(GLenum pname, const GLint *params) {
+  GLfloat p[4];
+  int i, n = sgl_combiner_pname_count(pname);
+  for (i = 0; i < 4; i++)
+    p[i] = i >= n ? 0.0f : n == 4 ? (GLfloat)params[i] / 2147483647.0f : (GLfloat)params[i];
+  SGL_DISPATCH->CombinerParameterfvNV(pname, p);
+}
+/* Converts the arguments of glCombinerParameteriNV for the canonical function. */
+static void APIENTRY cv_CombinerParameteriNV(GLenum pname, GLint param) {
+  GLfloat p[4];
+  p[0] = (GLfloat)param;
+  p[1] = p[2] = p[3] = 0.0f;
+  SGL_DISPATCH->CombinerParameterfvNV(pname, p);
+}
+/* Converts the arguments of glProgramParameter4dNV for the canonical function. */
+static void APIENTRY cv_ProgramParameter4dNV(GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w) {
+  SGL_DISPATCH->ProgramParameter4fNV(target, index, (GLfloat)x, (GLfloat)y, (GLfloat)z, (GLfloat)w);
+}
+/* Converts the arguments of glProgramParameter4dvNV for the canonical function. */
+static void APIENTRY cv_ProgramParameter4dvNV(GLenum target, GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->ProgramParameter4fNV(target, index, (GLfloat)v[0], (GLfloat)v[1], (GLfloat)v[2], (GLfloat)v[3]);
+}
+/* Converts the arguments of glProgramParameter4fvNV for the canonical function. */
+static void APIENTRY cv_ProgramParameter4fvNV(GLenum target, GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->ProgramParameter4fNV(target, index, (GLfloat)v[0], (GLfloat)v[1], (GLfloat)v[2], (GLfloat)v[3]);
+}
 
 /* The functions of the table when no context is current: each does
  * nothing and gives zero. */
@@ -4548,6 +4582,415 @@ static void APIENTRY nop_GetFramebufferAttachmentParameterivEXT(GLenum target, G
 static void APIENTRY nop_GenerateMipmapEXT(GLenum target) {
   (void)target;
 }
+/* Does nothing: no context is current (glCombinerParameterfvNV). */
+static void APIENTRY nop_CombinerParameterfvNV(GLenum pname, const GLfloat *params) {
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glCombinerParameterfNV). */
+static void APIENTRY nop_CombinerParameterfNV(GLenum pname, GLfloat param) {
+  (void)pname;
+  (void)param;
+}
+/* Does nothing: no context is current (glCombinerParameterivNV). */
+static void APIENTRY nop_CombinerParameterivNV(GLenum pname, const GLint *params) {
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glCombinerParameteriNV). */
+static void APIENTRY nop_CombinerParameteriNV(GLenum pname, GLint param) {
+  (void)pname;
+  (void)param;
+}
+/* Does nothing: no context is current (glCombinerInputNV). */
+static void APIENTRY nop_CombinerInputNV(GLenum stage, GLenum portion, GLenum variable, GLenum input, GLenum mapping, GLenum componentUsage) {
+  (void)stage;
+  (void)portion;
+  (void)variable;
+  (void)input;
+  (void)mapping;
+  (void)componentUsage;
+}
+/* Does nothing: no context is current (glCombinerOutputNV). */
+static void APIENTRY nop_CombinerOutputNV(GLenum stage, GLenum portion, GLenum abOutput, GLenum cdOutput, GLenum sumOutput, GLenum scale, GLenum bias, GLboolean abDotProduct, GLboolean cdDotProduct, GLboolean muxSum) {
+  (void)stage;
+  (void)portion;
+  (void)abOutput;
+  (void)cdOutput;
+  (void)sumOutput;
+  (void)scale;
+  (void)bias;
+  (void)abDotProduct;
+  (void)cdDotProduct;
+  (void)muxSum;
+}
+/* Does nothing: no context is current (glFinalCombinerInputNV). */
+static void APIENTRY nop_FinalCombinerInputNV(GLenum variable, GLenum input, GLenum mapping, GLenum componentUsage) {
+  (void)variable;
+  (void)input;
+  (void)mapping;
+  (void)componentUsage;
+}
+/* Does nothing: no context is current (glGetCombinerInputParameterfvNV). */
+static void APIENTRY nop_GetCombinerInputParameterfvNV(GLenum stage, GLenum portion, GLenum variable, GLenum pname, GLfloat *params) {
+  (void)stage;
+  (void)portion;
+  (void)variable;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetCombinerInputParameterivNV). */
+static void APIENTRY nop_GetCombinerInputParameterivNV(GLenum stage, GLenum portion, GLenum variable, GLenum pname, GLint *params) {
+  (void)stage;
+  (void)portion;
+  (void)variable;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetCombinerOutputParameterfvNV). */
+static void APIENTRY nop_GetCombinerOutputParameterfvNV(GLenum stage, GLenum portion, GLenum pname, GLfloat *params) {
+  (void)stage;
+  (void)portion;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetCombinerOutputParameterivNV). */
+static void APIENTRY nop_GetCombinerOutputParameterivNV(GLenum stage, GLenum portion, GLenum pname, GLint *params) {
+  (void)stage;
+  (void)portion;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetFinalCombinerInputParameterfvNV). */
+static void APIENTRY nop_GetFinalCombinerInputParameterfvNV(GLenum variable, GLenum pname, GLfloat *params) {
+  (void)variable;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetFinalCombinerInputParameterivNV). */
+static void APIENTRY nop_GetFinalCombinerInputParameterivNV(GLenum variable, GLenum pname, GLint *params) {
+  (void)variable;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glCombinerStageParameterfvNV). */
+static void APIENTRY nop_CombinerStageParameterfvNV(GLenum stage, GLenum pname, const GLfloat *params) {
+  (void)stage;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetCombinerStageParameterfvNV). */
+static void APIENTRY nop_GetCombinerStageParameterfvNV(GLenum stage, GLenum pname, GLfloat *params) {
+  (void)stage;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glAreProgramsResidentNV). */
+static GLboolean APIENTRY nop_AreProgramsResidentNV(GLsizei n, const GLuint *programs, GLboolean *residences) {
+  (void)n;
+  (void)programs;
+  (void)residences;
+  return (GLboolean)0;
+}
+/* Does nothing: no context is current (glExecuteProgramNV). */
+static void APIENTRY nop_ExecuteProgramNV(GLenum target, GLuint id, const GLfloat *params) {
+  (void)target;
+  (void)id;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetProgramParameterdvNV). */
+static void APIENTRY nop_GetProgramParameterdvNV(GLenum target, GLuint index, GLenum pname, GLdouble *params) {
+  (void)target;
+  (void)index;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetProgramParameterfvNV). */
+static void APIENTRY nop_GetProgramParameterfvNV(GLenum target, GLuint index, GLenum pname, GLfloat *params) {
+  (void)target;
+  (void)index;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetProgramivNV). */
+static void APIENTRY nop_GetProgramivNV(GLuint id, GLenum pname, GLint *params) {
+  (void)id;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetProgramStringNV). */
+static void APIENTRY nop_GetProgramStringNV(GLuint id, GLenum pname, GLubyte *program) {
+  (void)id;
+  (void)pname;
+  (void)program;
+}
+/* Does nothing: no context is current (glGetTrackMatrixivNV). */
+static void APIENTRY nop_GetTrackMatrixivNV(GLenum target, GLuint address, GLenum pname, GLint *params) {
+  (void)target;
+  (void)address;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glLoadProgramNV). */
+static void APIENTRY nop_LoadProgramNV(GLenum target, GLuint id, GLsizei len, const GLubyte *program) {
+  (void)target;
+  (void)id;
+  (void)len;
+  (void)program;
+}
+/* Does nothing: no context is current (glProgramParameter4dNV). */
+static void APIENTRY nop_ProgramParameter4dNV(GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w) {
+  (void)target;
+  (void)index;
+  (void)x;
+  (void)y;
+  (void)z;
+  (void)w;
+}
+/* Does nothing: no context is current (glProgramParameter4dvNV). */
+static void APIENTRY nop_ProgramParameter4dvNV(GLenum target, GLuint index, const GLdouble *v) {
+  (void)target;
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glProgramParameter4fNV). */
+static void APIENTRY nop_ProgramParameter4fNV(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
+  (void)target;
+  (void)index;
+  (void)x;
+  (void)y;
+  (void)z;
+  (void)w;
+}
+/* Does nothing: no context is current (glProgramParameter4fvNV). */
+static void APIENTRY nop_ProgramParameter4fvNV(GLenum target, GLuint index, const GLfloat *v) {
+  (void)target;
+  (void)index;
+  (void)v;
+}
+/* Does nothing: no context is current (glProgramParameters4dvNV). */
+static void APIENTRY nop_ProgramParameters4dvNV(GLenum target, GLuint index, GLsizei count, const GLdouble *v) {
+  (void)target;
+  (void)index;
+  (void)count;
+  (void)v;
+}
+/* Does nothing: no context is current (glProgramParameters4fvNV). */
+static void APIENTRY nop_ProgramParameters4fvNV(GLenum target, GLuint index, GLsizei count, const GLfloat *v) {
+  (void)target;
+  (void)index;
+  (void)count;
+  (void)v;
+}
+/* Does nothing: no context is current (glRequestResidentProgramsNV). */
+static void APIENTRY nop_RequestResidentProgramsNV(GLsizei n, const GLuint *programs) {
+  (void)n;
+  (void)programs;
+}
+/* Does nothing: no context is current (glTrackMatrixNV). */
+static void APIENTRY nop_TrackMatrixNV(GLenum target, GLuint address, GLenum matrix, GLenum transform) {
+  (void)target;
+  (void)address;
+  (void)matrix;
+  (void)transform;
+}
+/* Does nothing: no context is current (glVertexAttribPointerNV). */
+static void APIENTRY nop_VertexAttribPointerNV(GLuint index, GLint fsize, GLenum type, GLsizei stride, const void *pointer) {
+  (void)index;
+  (void)fsize;
+  (void)type;
+  (void)stride;
+  (void)pointer;
+}
+/* Does nothing: no context is current (glVertexAttribs1dvNV). */
+static void APIENTRY nop_VertexAttribs1dvNV(GLuint index, GLsizei count, const GLdouble *v) {
+  (void)index;
+  (void)count;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttribs1fvNV). */
+static void APIENTRY nop_VertexAttribs1fvNV(GLuint index, GLsizei count, const GLfloat *v) {
+  (void)index;
+  (void)count;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttribs1svNV). */
+static void APIENTRY nop_VertexAttribs1svNV(GLuint index, GLsizei count, const GLshort *v) {
+  (void)index;
+  (void)count;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttribs2dvNV). */
+static void APIENTRY nop_VertexAttribs2dvNV(GLuint index, GLsizei count, const GLdouble *v) {
+  (void)index;
+  (void)count;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttribs2fvNV). */
+static void APIENTRY nop_VertexAttribs2fvNV(GLuint index, GLsizei count, const GLfloat *v) {
+  (void)index;
+  (void)count;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttribs2svNV). */
+static void APIENTRY nop_VertexAttribs2svNV(GLuint index, GLsizei count, const GLshort *v) {
+  (void)index;
+  (void)count;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttribs3dvNV). */
+static void APIENTRY nop_VertexAttribs3dvNV(GLuint index, GLsizei count, const GLdouble *v) {
+  (void)index;
+  (void)count;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttribs3fvNV). */
+static void APIENTRY nop_VertexAttribs3fvNV(GLuint index, GLsizei count, const GLfloat *v) {
+  (void)index;
+  (void)count;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttribs3svNV). */
+static void APIENTRY nop_VertexAttribs3svNV(GLuint index, GLsizei count, const GLshort *v) {
+  (void)index;
+  (void)count;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttribs4dvNV). */
+static void APIENTRY nop_VertexAttribs4dvNV(GLuint index, GLsizei count, const GLdouble *v) {
+  (void)index;
+  (void)count;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttribs4fvNV). */
+static void APIENTRY nop_VertexAttribs4fvNV(GLuint index, GLsizei count, const GLfloat *v) {
+  (void)index;
+  (void)count;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttribs4svNV). */
+static void APIENTRY nop_VertexAttribs4svNV(GLuint index, GLsizei count, const GLshort *v) {
+  (void)index;
+  (void)count;
+  (void)v;
+}
+/* Does nothing: no context is current (glVertexAttribs4ubvNV). */
+static void APIENTRY nop_VertexAttribs4ubvNV(GLuint index, GLsizei count, const GLubyte *v) {
+  (void)index;
+  (void)count;
+  (void)v;
+}
+/* Does nothing: no context is current (glGenFragmentShadersATI). */
+static GLuint APIENTRY nop_GenFragmentShadersATI(GLuint range) {
+  (void)range;
+  return (GLuint)0;
+}
+/* Does nothing: no context is current (glBindFragmentShaderATI). */
+static void APIENTRY nop_BindFragmentShaderATI(GLuint id) {
+  (void)id;
+}
+/* Does nothing: no context is current (glDeleteFragmentShaderATI). */
+static void APIENTRY nop_DeleteFragmentShaderATI(GLuint id) {
+  (void)id;
+}
+/* Does nothing: no context is current (glBeginFragmentShaderATI). */
+static void APIENTRY nop_BeginFragmentShaderATI(void) {
+}
+/* Does nothing: no context is current (glEndFragmentShaderATI). */
+static void APIENTRY nop_EndFragmentShaderATI(void) {
+}
+/* Does nothing: no context is current (glPassTexCoordATI). */
+static void APIENTRY nop_PassTexCoordATI(GLuint dst, GLuint coord, GLenum swizzle) {
+  (void)dst;
+  (void)coord;
+  (void)swizzle;
+}
+/* Does nothing: no context is current (glSampleMapATI). */
+static void APIENTRY nop_SampleMapATI(GLuint dst, GLuint interp, GLenum swizzle) {
+  (void)dst;
+  (void)interp;
+  (void)swizzle;
+}
+/* Does nothing: no context is current (glColorFragmentOp1ATI). */
+static void APIENTRY nop_ColorFragmentOp1ATI(GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod) {
+  (void)op;
+  (void)dst;
+  (void)dstMask;
+  (void)dstMod;
+  (void)arg1;
+  (void)arg1Rep;
+  (void)arg1Mod;
+}
+/* Does nothing: no context is current (glColorFragmentOp2ATI). */
+static void APIENTRY nop_ColorFragmentOp2ATI(GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod) {
+  (void)op;
+  (void)dst;
+  (void)dstMask;
+  (void)dstMod;
+  (void)arg1;
+  (void)arg1Rep;
+  (void)arg1Mod;
+  (void)arg2;
+  (void)arg2Rep;
+  (void)arg2Mod;
+}
+/* Does nothing: no context is current (glColorFragmentOp3ATI). */
+static void APIENTRY nop_ColorFragmentOp3ATI(GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod, GLuint arg3, GLuint arg3Rep, GLuint arg3Mod) {
+  (void)op;
+  (void)dst;
+  (void)dstMask;
+  (void)dstMod;
+  (void)arg1;
+  (void)arg1Rep;
+  (void)arg1Mod;
+  (void)arg2;
+  (void)arg2Rep;
+  (void)arg2Mod;
+  (void)arg3;
+  (void)arg3Rep;
+  (void)arg3Mod;
+}
+/* Does nothing: no context is current (glAlphaFragmentOp1ATI). */
+static void APIENTRY nop_AlphaFragmentOp1ATI(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod) {
+  (void)op;
+  (void)dst;
+  (void)dstMod;
+  (void)arg1;
+  (void)arg1Rep;
+  (void)arg1Mod;
+}
+/* Does nothing: no context is current (glAlphaFragmentOp2ATI). */
+static void APIENTRY nop_AlphaFragmentOp2ATI(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod) {
+  (void)op;
+  (void)dst;
+  (void)dstMod;
+  (void)arg1;
+  (void)arg1Rep;
+  (void)arg1Mod;
+  (void)arg2;
+  (void)arg2Rep;
+  (void)arg2Mod;
+}
+/* Does nothing: no context is current (glAlphaFragmentOp3ATI). */
+static void APIENTRY nop_AlphaFragmentOp3ATI(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod, GLuint arg3, GLuint arg3Rep, GLuint arg3Mod) {
+  (void)op;
+  (void)dst;
+  (void)dstMod;
+  (void)arg1;
+  (void)arg1Rep;
+  (void)arg1Mod;
+  (void)arg2;
+  (void)arg2Rep;
+  (void)arg2Mod;
+  (void)arg3;
+  (void)arg3Rep;
+  (void)arg3Mod;
+}
+/* Does nothing: no context is current (glSetFragmentShaderConstantATI). */
+static void APIENTRY nop_SetFragmentShaderConstantATI(GLuint dst, const GLfloat *value) {
+  (void)dst;
+  (void)value;
+}
 
 /* Records glCullFace in the display list that is compiled. */
 static void APIENTRY save_CullFace(GLenum mode) {
@@ -5471,6 +5914,122 @@ static void APIENTRY save_ProgramLocalParameter4fARB(GLenum target, GLuint index
   if (a) a[5].f = w;
   if (sgl_list_executes()) sgl_ProgramLocalParameter4fARB(target, index, x, y, z, w);
 }
+/* Records glCombinerParameterfvNV in the display list that is compiled. */
+static void APIENTRY save_CombinerParameterfvNV(GLenum pname, const GLfloat *params) {
+  sgl_cell *a = sgl_list_add(SGL_OP_CombinerParameterfvNV, 2);
+  if (a) a[0].u = pname;
+  if (a) a[1].p = sgl_list_copy(params, (size_t)(sgl_combiner_pname_count(pname)) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_CombinerParameterfvNV(pname, params);
+}
+/* Records glCombinerInputNV in the display list that is compiled. */
+static void APIENTRY save_CombinerInputNV(GLenum stage, GLenum portion, GLenum variable, GLenum input, GLenum mapping, GLenum componentUsage) {
+  sgl_cell *a = sgl_list_add(SGL_OP_CombinerInputNV, 6);
+  if (a) a[0].u = stage;
+  if (a) a[1].u = portion;
+  if (a) a[2].u = variable;
+  if (a) a[3].u = input;
+  if (a) a[4].u = mapping;
+  if (a) a[5].u = componentUsage;
+  if (sgl_list_executes()) sgl_CombinerInputNV(stage, portion, variable, input, mapping, componentUsage);
+}
+/* Records glCombinerOutputNV in the display list that is compiled. */
+static void APIENTRY save_CombinerOutputNV(GLenum stage, GLenum portion, GLenum abOutput, GLenum cdOutput, GLenum sumOutput, GLenum scale, GLenum bias, GLboolean abDotProduct, GLboolean cdDotProduct, GLboolean muxSum) {
+  sgl_cell *a = sgl_list_add(SGL_OP_CombinerOutputNV, 10);
+  if (a) a[0].u = stage;
+  if (a) a[1].u = portion;
+  if (a) a[2].u = abOutput;
+  if (a) a[3].u = cdOutput;
+  if (a) a[4].u = sumOutput;
+  if (a) a[5].u = scale;
+  if (a) a[6].u = bias;
+  if (a) a[7].u = abDotProduct;
+  if (a) a[8].u = cdDotProduct;
+  if (a) a[9].u = muxSum;
+  if (sgl_list_executes()) sgl_CombinerOutputNV(stage, portion, abOutput, cdOutput, sumOutput, scale, bias, abDotProduct, cdDotProduct, muxSum);
+}
+/* Records glFinalCombinerInputNV in the display list that is compiled. */
+static void APIENTRY save_FinalCombinerInputNV(GLenum variable, GLenum input, GLenum mapping, GLenum componentUsage) {
+  sgl_cell *a = sgl_list_add(SGL_OP_FinalCombinerInputNV, 4);
+  if (a) a[0].u = variable;
+  if (a) a[1].u = input;
+  if (a) a[2].u = mapping;
+  if (a) a[3].u = componentUsage;
+  if (sgl_list_executes()) sgl_FinalCombinerInputNV(variable, input, mapping, componentUsage);
+}
+/* Records glCombinerStageParameterfvNV in the display list that is compiled. */
+static void APIENTRY save_CombinerStageParameterfvNV(GLenum stage, GLenum pname, const GLfloat *params) {
+  sgl_cell *a = sgl_list_add(SGL_OP_CombinerStageParameterfvNV, 3);
+  if (a) a[0].u = stage;
+  if (a) a[1].u = pname;
+  if (a) a[2].p = sgl_list_copy(params, (size_t)(4) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_CombinerStageParameterfvNV(stage, pname, params);
+}
+/* Records glExecuteProgramNV in the display list that is compiled. */
+static void APIENTRY save_ExecuteProgramNV(GLenum target, GLuint id, const GLfloat *params) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ExecuteProgramNV, 3);
+  if (a) a[0].u = target;
+  if (a) a[1].u = id;
+  if (a) a[2].p = sgl_list_copy(params, (size_t)(4) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_ExecuteProgramNV(target, id, params);
+}
+/* Records glLoadProgramNV in the display list that is compiled. */
+static void APIENTRY save_LoadProgramNV(GLenum target, GLuint id, GLsizei len, const GLubyte *program) {
+  sgl_cell *a = sgl_list_add(SGL_OP_LoadProgramNV, 4);
+  if (a) a[0].u = target;
+  if (a) a[1].u = id;
+  if (a) a[2].i = len;
+  if (a) a[3].p = sgl_list_copy(program, (size_t)(len > 0 ? len : 0) * sizeof(GLubyte));
+  if (sgl_list_executes()) sgl_LoadProgramNV(target, id, len, program);
+}
+/* Records glProgramParameter4fNV in the display list that is compiled. */
+static void APIENTRY save_ProgramParameter4fNV(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ProgramParameter4fNV, 6);
+  if (a) a[0].u = target;
+  if (a) a[1].u = index;
+  if (a) a[2].f = x;
+  if (a) a[3].f = y;
+  if (a) a[4].f = z;
+  if (a) a[5].f = w;
+  if (sgl_list_executes()) sgl_ProgramParameter4fNV(target, index, x, y, z, w);
+}
+/* Records glProgramParameters4fvNV in the display list that is compiled. */
+static void APIENTRY save_ProgramParameters4fvNV(GLenum target, GLuint index, GLsizei count, const GLfloat *v) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ProgramParameters4fvNV, 4);
+  if (a) a[0].u = target;
+  if (a) a[1].u = index;
+  if (a) a[2].i = count;
+  if (a) a[3].p = sgl_list_copy(v, (size_t)(count > 0 ? 4 * count : 0) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_ProgramParameters4fvNV(target, index, count, v);
+}
+/* Records glRequestResidentProgramsNV in the display list that is compiled. */
+static void APIENTRY save_RequestResidentProgramsNV(GLsizei n, const GLuint *programs) {
+  sgl_cell *a = sgl_list_add(SGL_OP_RequestResidentProgramsNV, 2);
+  if (a) a[0].i = n;
+  if (a) a[1].p = sgl_list_copy(programs, (size_t)(n > 0 ? n : 0) * sizeof(GLuint));
+  if (sgl_list_executes()) sgl_RequestResidentProgramsNV(n, programs);
+}
+/* Records glTrackMatrixNV in the display list that is compiled. */
+static void APIENTRY save_TrackMatrixNV(GLenum target, GLuint address, GLenum matrix, GLenum transform) {
+  sgl_cell *a = sgl_list_add(SGL_OP_TrackMatrixNV, 4);
+  if (a) a[0].u = target;
+  if (a) a[1].u = address;
+  if (a) a[2].u = matrix;
+  if (a) a[3].u = transform;
+  if (sgl_list_executes()) sgl_TrackMatrixNV(target, address, matrix, transform);
+}
+/* Records glBindFragmentShaderATI in the display list that is compiled. */
+static void APIENTRY save_BindFragmentShaderATI(GLuint id) {
+  sgl_cell *a = sgl_list_add(SGL_OP_BindFragmentShaderATI, 1);
+  if (a) a[0].u = id;
+  if (sgl_list_executes()) sgl_BindFragmentShaderATI(id);
+}
+/* Records glSetFragmentShaderConstantATI in the display list that is compiled. */
+static void APIENTRY save_SetFragmentShaderConstantATI(GLuint dst, const GLfloat *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_SetFragmentShaderConstantATI, 2);
+  if (a) a[0].u = dst;
+  if (a) a[1].p = sgl_list_copy(value, (size_t)(4) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_SetFragmentShaderConstantATI(dst, value);
+}
 
 /* The table when no context is current. */
 const struct sgl_dispatch sgl_nop_table = {
@@ -6060,6 +6619,65 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_FramebufferRenderbufferEXT,
   nop_GetFramebufferAttachmentParameterivEXT,
   nop_GenerateMipmapEXT,
+  nop_CombinerParameterfvNV,
+  nop_CombinerParameterfNV,
+  nop_CombinerParameterivNV,
+  nop_CombinerParameteriNV,
+  nop_CombinerInputNV,
+  nop_CombinerOutputNV,
+  nop_FinalCombinerInputNV,
+  nop_GetCombinerInputParameterfvNV,
+  nop_GetCombinerInputParameterivNV,
+  nop_GetCombinerOutputParameterfvNV,
+  nop_GetCombinerOutputParameterivNV,
+  nop_GetFinalCombinerInputParameterfvNV,
+  nop_GetFinalCombinerInputParameterivNV,
+  nop_CombinerStageParameterfvNV,
+  nop_GetCombinerStageParameterfvNV,
+  nop_AreProgramsResidentNV,
+  nop_ExecuteProgramNV,
+  nop_GetProgramParameterdvNV,
+  nop_GetProgramParameterfvNV,
+  nop_GetProgramivNV,
+  nop_GetProgramStringNV,
+  nop_GetTrackMatrixivNV,
+  nop_LoadProgramNV,
+  nop_ProgramParameter4dNV,
+  nop_ProgramParameter4dvNV,
+  nop_ProgramParameter4fNV,
+  nop_ProgramParameter4fvNV,
+  nop_ProgramParameters4dvNV,
+  nop_ProgramParameters4fvNV,
+  nop_RequestResidentProgramsNV,
+  nop_TrackMatrixNV,
+  nop_VertexAttribPointerNV,
+  nop_VertexAttribs1dvNV,
+  nop_VertexAttribs1fvNV,
+  nop_VertexAttribs1svNV,
+  nop_VertexAttribs2dvNV,
+  nop_VertexAttribs2fvNV,
+  nop_VertexAttribs2svNV,
+  nop_VertexAttribs3dvNV,
+  nop_VertexAttribs3fvNV,
+  nop_VertexAttribs3svNV,
+  nop_VertexAttribs4dvNV,
+  nop_VertexAttribs4fvNV,
+  nop_VertexAttribs4svNV,
+  nop_VertexAttribs4ubvNV,
+  nop_GenFragmentShadersATI,
+  nop_BindFragmentShaderATI,
+  nop_DeleteFragmentShaderATI,
+  nop_BeginFragmentShaderATI,
+  nop_EndFragmentShaderATI,
+  nop_PassTexCoordATI,
+  nop_SampleMapATI,
+  nop_ColorFragmentOp1ATI,
+  nop_ColorFragmentOp2ATI,
+  nop_ColorFragmentOp3ATI,
+  nop_AlphaFragmentOp1ATI,
+  nop_AlphaFragmentOp2ATI,
+  nop_AlphaFragmentOp3ATI,
+  nop_SetFragmentShaderConstantATI,
 };
 
 /* The table for execution. */
@@ -6650,6 +7268,65 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_FramebufferRenderbufferEXT,
   sgl_GetFramebufferAttachmentParameterivEXT,
   sgl_GenerateMipmapEXT,
+  sgl_CombinerParameterfvNV,
+  cv_CombinerParameterfNV,
+  cv_CombinerParameterivNV,
+  cv_CombinerParameteriNV,
+  sgl_CombinerInputNV,
+  sgl_CombinerOutputNV,
+  sgl_FinalCombinerInputNV,
+  sgl_GetCombinerInputParameterfvNV,
+  sgl_GetCombinerInputParameterivNV,
+  sgl_GetCombinerOutputParameterfvNV,
+  sgl_GetCombinerOutputParameterivNV,
+  sgl_GetFinalCombinerInputParameterfvNV,
+  sgl_GetFinalCombinerInputParameterivNV,
+  sgl_CombinerStageParameterfvNV,
+  sgl_GetCombinerStageParameterfvNV,
+  sgl_AreProgramsResidentNV,
+  sgl_ExecuteProgramNV,
+  sgl_GetProgramParameterdvNV,
+  sgl_GetProgramParameterfvNV,
+  sgl_GetProgramivNV,
+  sgl_GetProgramStringNV,
+  sgl_GetTrackMatrixivNV,
+  sgl_LoadProgramNV,
+  cv_ProgramParameter4dNV,
+  cv_ProgramParameter4dvNV,
+  sgl_ProgramParameter4fNV,
+  cv_ProgramParameter4fvNV,
+  sgl_ProgramParameters4dvNV,
+  sgl_ProgramParameters4fvNV,
+  sgl_RequestResidentProgramsNV,
+  sgl_TrackMatrixNV,
+  sgl_VertexAttribPointerNV,
+  sgl_VertexAttribs1dvNV,
+  sgl_VertexAttribs1fvNV,
+  sgl_VertexAttribs1svNV,
+  sgl_VertexAttribs2dvNV,
+  sgl_VertexAttribs2fvNV,
+  sgl_VertexAttribs2svNV,
+  sgl_VertexAttribs3dvNV,
+  sgl_VertexAttribs3fvNV,
+  sgl_VertexAttribs3svNV,
+  sgl_VertexAttribs4dvNV,
+  sgl_VertexAttribs4fvNV,
+  sgl_VertexAttribs4svNV,
+  sgl_VertexAttribs4ubvNV,
+  sgl_GenFragmentShadersATI,
+  sgl_BindFragmentShaderATI,
+  sgl_DeleteFragmentShaderATI,
+  sgl_BeginFragmentShaderATI,
+  sgl_EndFragmentShaderATI,
+  sgl_PassTexCoordATI,
+  sgl_SampleMapATI,
+  sgl_ColorFragmentOp1ATI,
+  sgl_ColorFragmentOp2ATI,
+  sgl_ColorFragmentOp3ATI,
+  sgl_AlphaFragmentOp1ATI,
+  sgl_AlphaFragmentOp2ATI,
+  sgl_AlphaFragmentOp3ATI,
+  sgl_SetFragmentShaderConstantATI,
 };
 
 /* The table for the compilation of a display list. */
@@ -7240,6 +7917,65 @@ const struct sgl_dispatch sgl_save_table = {
   sgl_FramebufferRenderbufferEXT,
   sgl_GetFramebufferAttachmentParameterivEXT,
   sgl_GenerateMipmapEXT,
+  save_CombinerParameterfvNV,
+  cv_CombinerParameterfNV,
+  cv_CombinerParameterivNV,
+  cv_CombinerParameteriNV,
+  save_CombinerInputNV,
+  save_CombinerOutputNV,
+  save_FinalCombinerInputNV,
+  sgl_GetCombinerInputParameterfvNV,
+  sgl_GetCombinerInputParameterivNV,
+  sgl_GetCombinerOutputParameterfvNV,
+  sgl_GetCombinerOutputParameterivNV,
+  sgl_GetFinalCombinerInputParameterfvNV,
+  sgl_GetFinalCombinerInputParameterivNV,
+  save_CombinerStageParameterfvNV,
+  sgl_GetCombinerStageParameterfvNV,
+  sgl_AreProgramsResidentNV,
+  save_ExecuteProgramNV,
+  sgl_GetProgramParameterdvNV,
+  sgl_GetProgramParameterfvNV,
+  sgl_GetProgramivNV,
+  sgl_GetProgramStringNV,
+  sgl_GetTrackMatrixivNV,
+  save_LoadProgramNV,
+  cv_ProgramParameter4dNV,
+  cv_ProgramParameter4dvNV,
+  save_ProgramParameter4fNV,
+  cv_ProgramParameter4fvNV,
+  sgl_ProgramParameters4dvNV,
+  save_ProgramParameters4fvNV,
+  save_RequestResidentProgramsNV,
+  save_TrackMatrixNV,
+  sgl_VertexAttribPointerNV,
+  sgl_VertexAttribs1dvNV,
+  sgl_VertexAttribs1fvNV,
+  sgl_VertexAttribs1svNV,
+  sgl_VertexAttribs2dvNV,
+  sgl_VertexAttribs2fvNV,
+  sgl_VertexAttribs2svNV,
+  sgl_VertexAttribs3dvNV,
+  sgl_VertexAttribs3fvNV,
+  sgl_VertexAttribs3svNV,
+  sgl_VertexAttribs4dvNV,
+  sgl_VertexAttribs4fvNV,
+  sgl_VertexAttribs4svNV,
+  sgl_VertexAttribs4ubvNV,
+  sgl_GenFragmentShadersATI,
+  save_BindFragmentShaderATI,
+  sgl_DeleteFragmentShaderATI,
+  sgl_BeginFragmentShaderATI,
+  sgl_EndFragmentShaderATI,
+  sgl_PassTexCoordATI,
+  sgl_SampleMapATI,
+  sgl_ColorFragmentOp1ATI,
+  sgl_ColorFragmentOp2ATI,
+  sgl_ColorFragmentOp3ATI,
+  sgl_AlphaFragmentOp1ATI,
+  sgl_AlphaFragmentOp2ATI,
+  sgl_AlphaFragmentOp3ATI,
+  save_SetFragmentShaderConstantATI,
 };
 
 /* Plays the generated command with code op and arguments a back. */
@@ -7610,6 +8346,45 @@ void sgl_play_generated(int op, const sgl_cell *a) {
       break;
     case SGL_OP_ProgramLocalParameter4fARB:
       sgl_ProgramLocalParameter4fARB((GLenum)a[0].u, (GLuint)a[1].u, (GLfloat)a[2].f, (GLfloat)a[3].f, (GLfloat)a[4].f, (GLfloat)a[5].f);
+      break;
+    case SGL_OP_CombinerParameterfvNV:
+      sgl_CombinerParameterfvNV((GLenum)a[0].u, (const GLfloat *)a[1].p);
+      break;
+    case SGL_OP_CombinerInputNV:
+      sgl_CombinerInputNV((GLenum)a[0].u, (GLenum)a[1].u, (GLenum)a[2].u, (GLenum)a[3].u, (GLenum)a[4].u, (GLenum)a[5].u);
+      break;
+    case SGL_OP_CombinerOutputNV:
+      sgl_CombinerOutputNV((GLenum)a[0].u, (GLenum)a[1].u, (GLenum)a[2].u, (GLenum)a[3].u, (GLenum)a[4].u, (GLenum)a[5].u, (GLenum)a[6].u, (GLboolean)a[7].u, (GLboolean)a[8].u, (GLboolean)a[9].u);
+      break;
+    case SGL_OP_FinalCombinerInputNV:
+      sgl_FinalCombinerInputNV((GLenum)a[0].u, (GLenum)a[1].u, (GLenum)a[2].u, (GLenum)a[3].u);
+      break;
+    case SGL_OP_CombinerStageParameterfvNV:
+      sgl_CombinerStageParameterfvNV((GLenum)a[0].u, (GLenum)a[1].u, (const GLfloat *)a[2].p);
+      break;
+    case SGL_OP_ExecuteProgramNV:
+      sgl_ExecuteProgramNV((GLenum)a[0].u, (GLuint)a[1].u, (const GLfloat *)a[2].p);
+      break;
+    case SGL_OP_LoadProgramNV:
+      sgl_LoadProgramNV((GLenum)a[0].u, (GLuint)a[1].u, (GLsizei)a[2].i, (const GLubyte *)a[3].p);
+      break;
+    case SGL_OP_ProgramParameter4fNV:
+      sgl_ProgramParameter4fNV((GLenum)a[0].u, (GLuint)a[1].u, (GLfloat)a[2].f, (GLfloat)a[3].f, (GLfloat)a[4].f, (GLfloat)a[5].f);
+      break;
+    case SGL_OP_ProgramParameters4fvNV:
+      sgl_ProgramParameters4fvNV((GLenum)a[0].u, (GLuint)a[1].u, (GLsizei)a[2].i, (const GLfloat *)a[3].p);
+      break;
+    case SGL_OP_RequestResidentProgramsNV:
+      sgl_RequestResidentProgramsNV((GLsizei)a[0].i, (const GLuint *)a[1].p);
+      break;
+    case SGL_OP_TrackMatrixNV:
+      sgl_TrackMatrixNV((GLenum)a[0].u, (GLuint)a[1].u, (GLenum)a[2].u, (GLenum)a[3].u);
+      break;
+    case SGL_OP_BindFragmentShaderATI:
+      sgl_BindFragmentShaderATI((GLuint)a[0].u);
+      break;
+    case SGL_OP_SetFragmentShaderConstantATI:
+      sgl_SetFragmentShaderConstantATI((GLuint)a[0].u, (const GLfloat *)a[1].p);
       break;
     default:
       (void)a;
@@ -10216,6 +10991,301 @@ void APIENTRY glGenerateMipmapEXT(GLenum target);
 void APIENTRY glGenerateMipmapEXT(GLenum target) {
   SGL_DISPATCH->GenerateMipmapEXT(target);
 }
+void APIENTRY glCombinerParameterfvNV(GLenum pname, const GLfloat *params);
+/* glCombinerParameterfvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glCombinerParameterfvNV(GLenum pname, const GLfloat *params) {
+  SGL_DISPATCH->CombinerParameterfvNV(pname, params);
+}
+void APIENTRY glCombinerParameterfNV(GLenum pname, GLfloat param);
+/* glCombinerParameterfNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glCombinerParameterfNV(GLenum pname, GLfloat param) {
+  SGL_DISPATCH->CombinerParameterfNV(pname, param);
+}
+void APIENTRY glCombinerParameterivNV(GLenum pname, const GLint *params);
+/* glCombinerParameterivNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glCombinerParameterivNV(GLenum pname, const GLint *params) {
+  SGL_DISPATCH->CombinerParameterivNV(pname, params);
+}
+void APIENTRY glCombinerParameteriNV(GLenum pname, GLint param);
+/* glCombinerParameteriNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glCombinerParameteriNV(GLenum pname, GLint param) {
+  SGL_DISPATCH->CombinerParameteriNV(pname, param);
+}
+void APIENTRY glCombinerInputNV(GLenum stage, GLenum portion, GLenum variable, GLenum input, GLenum mapping, GLenum componentUsage);
+/* glCombinerInputNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glCombinerInputNV(GLenum stage, GLenum portion, GLenum variable, GLenum input, GLenum mapping, GLenum componentUsage) {
+  SGL_DISPATCH->CombinerInputNV(stage, portion, variable, input, mapping, componentUsage);
+}
+void APIENTRY glCombinerOutputNV(GLenum stage, GLenum portion, GLenum abOutput, GLenum cdOutput, GLenum sumOutput, GLenum scale, GLenum bias, GLboolean abDotProduct, GLboolean cdDotProduct, GLboolean muxSum);
+/* glCombinerOutputNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glCombinerOutputNV(GLenum stage, GLenum portion, GLenum abOutput, GLenum cdOutput, GLenum sumOutput, GLenum scale, GLenum bias, GLboolean abDotProduct, GLboolean cdDotProduct, GLboolean muxSum) {
+  SGL_DISPATCH->CombinerOutputNV(stage, portion, abOutput, cdOutput, sumOutput, scale, bias, abDotProduct, cdDotProduct, muxSum);
+}
+void APIENTRY glFinalCombinerInputNV(GLenum variable, GLenum input, GLenum mapping, GLenum componentUsage);
+/* glFinalCombinerInputNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glFinalCombinerInputNV(GLenum variable, GLenum input, GLenum mapping, GLenum componentUsage) {
+  SGL_DISPATCH->FinalCombinerInputNV(variable, input, mapping, componentUsage);
+}
+void APIENTRY glGetCombinerInputParameterfvNV(GLenum stage, GLenum portion, GLenum variable, GLenum pname, GLfloat *params);
+/* glGetCombinerInputParameterfvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetCombinerInputParameterfvNV(GLenum stage, GLenum portion, GLenum variable, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetCombinerInputParameterfvNV(stage, portion, variable, pname, params);
+}
+void APIENTRY glGetCombinerInputParameterivNV(GLenum stage, GLenum portion, GLenum variable, GLenum pname, GLint *params);
+/* glGetCombinerInputParameterivNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetCombinerInputParameterivNV(GLenum stage, GLenum portion, GLenum variable, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetCombinerInputParameterivNV(stage, portion, variable, pname, params);
+}
+void APIENTRY glGetCombinerOutputParameterfvNV(GLenum stage, GLenum portion, GLenum pname, GLfloat *params);
+/* glGetCombinerOutputParameterfvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetCombinerOutputParameterfvNV(GLenum stage, GLenum portion, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetCombinerOutputParameterfvNV(stage, portion, pname, params);
+}
+void APIENTRY glGetCombinerOutputParameterivNV(GLenum stage, GLenum portion, GLenum pname, GLint *params);
+/* glGetCombinerOutputParameterivNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetCombinerOutputParameterivNV(GLenum stage, GLenum portion, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetCombinerOutputParameterivNV(stage, portion, pname, params);
+}
+void APIENTRY glGetFinalCombinerInputParameterfvNV(GLenum variable, GLenum pname, GLfloat *params);
+/* glGetFinalCombinerInputParameterfvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetFinalCombinerInputParameterfvNV(GLenum variable, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetFinalCombinerInputParameterfvNV(variable, pname, params);
+}
+void APIENTRY glGetFinalCombinerInputParameterivNV(GLenum variable, GLenum pname, GLint *params);
+/* glGetFinalCombinerInputParameterivNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetFinalCombinerInputParameterivNV(GLenum variable, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetFinalCombinerInputParameterivNV(variable, pname, params);
+}
+void APIENTRY glCombinerStageParameterfvNV(GLenum stage, GLenum pname, const GLfloat *params);
+/* glCombinerStageParameterfvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glCombinerStageParameterfvNV(GLenum stage, GLenum pname, const GLfloat *params) {
+  SGL_DISPATCH->CombinerStageParameterfvNV(stage, pname, params);
+}
+void APIENTRY glGetCombinerStageParameterfvNV(GLenum stage, GLenum pname, GLfloat *params);
+/* glGetCombinerStageParameterfvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetCombinerStageParameterfvNV(GLenum stage, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetCombinerStageParameterfvNV(stage, pname, params);
+}
+GLboolean APIENTRY glAreProgramsResidentNV(GLsizei n, const GLuint *programs, GLboolean *residences);
+/* glAreProgramsResidentNV: an extension, which wglGetProcAddress gives. */
+GLboolean APIENTRY glAreProgramsResidentNV(GLsizei n, const GLuint *programs, GLboolean *residences) {
+  return SGL_DISPATCH->AreProgramsResidentNV(n, programs, residences);
+}
+void APIENTRY glExecuteProgramNV(GLenum target, GLuint id, const GLfloat *params);
+/* glExecuteProgramNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glExecuteProgramNV(GLenum target, GLuint id, const GLfloat *params) {
+  SGL_DISPATCH->ExecuteProgramNV(target, id, params);
+}
+void APIENTRY glGetProgramParameterdvNV(GLenum target, GLuint index, GLenum pname, GLdouble *params);
+/* glGetProgramParameterdvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetProgramParameterdvNV(GLenum target, GLuint index, GLenum pname, GLdouble *params) {
+  SGL_DISPATCH->GetProgramParameterdvNV(target, index, pname, params);
+}
+void APIENTRY glGetProgramParameterfvNV(GLenum target, GLuint index, GLenum pname, GLfloat *params);
+/* glGetProgramParameterfvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetProgramParameterfvNV(GLenum target, GLuint index, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetProgramParameterfvNV(target, index, pname, params);
+}
+void APIENTRY glGetProgramivNV(GLuint id, GLenum pname, GLint *params);
+/* glGetProgramivNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetProgramivNV(GLuint id, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetProgramivNV(id, pname, params);
+}
+void APIENTRY glGetProgramStringNV(GLuint id, GLenum pname, GLubyte *program);
+/* glGetProgramStringNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetProgramStringNV(GLuint id, GLenum pname, GLubyte *program) {
+  SGL_DISPATCH->GetProgramStringNV(id, pname, program);
+}
+void APIENTRY glGetTrackMatrixivNV(GLenum target, GLuint address, GLenum pname, GLint *params);
+/* glGetTrackMatrixivNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetTrackMatrixivNV(GLenum target, GLuint address, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetTrackMatrixivNV(target, address, pname, params);
+}
+void APIENTRY glLoadProgramNV(GLenum target, GLuint id, GLsizei len, const GLubyte *program);
+/* glLoadProgramNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glLoadProgramNV(GLenum target, GLuint id, GLsizei len, const GLubyte *program) {
+  SGL_DISPATCH->LoadProgramNV(target, id, len, program);
+}
+void APIENTRY glProgramParameter4dNV(GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w);
+/* glProgramParameter4dNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glProgramParameter4dNV(GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w) {
+  SGL_DISPATCH->ProgramParameter4dNV(target, index, x, y, z, w);
+}
+void APIENTRY glProgramParameter4dvNV(GLenum target, GLuint index, const GLdouble *v);
+/* glProgramParameter4dvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glProgramParameter4dvNV(GLenum target, GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->ProgramParameter4dvNV(target, index, v);
+}
+void APIENTRY glProgramParameter4fNV(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+/* glProgramParameter4fNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glProgramParameter4fNV(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
+  SGL_DISPATCH->ProgramParameter4fNV(target, index, x, y, z, w);
+}
+void APIENTRY glProgramParameter4fvNV(GLenum target, GLuint index, const GLfloat *v);
+/* glProgramParameter4fvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glProgramParameter4fvNV(GLenum target, GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->ProgramParameter4fvNV(target, index, v);
+}
+void APIENTRY glProgramParameters4dvNV(GLenum target, GLuint index, GLsizei count, const GLdouble *v);
+/* glProgramParameters4dvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glProgramParameters4dvNV(GLenum target, GLuint index, GLsizei count, const GLdouble *v) {
+  SGL_DISPATCH->ProgramParameters4dvNV(target, index, count, v);
+}
+void APIENTRY glProgramParameters4fvNV(GLenum target, GLuint index, GLsizei count, const GLfloat *v);
+/* glProgramParameters4fvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glProgramParameters4fvNV(GLenum target, GLuint index, GLsizei count, const GLfloat *v) {
+  SGL_DISPATCH->ProgramParameters4fvNV(target, index, count, v);
+}
+void APIENTRY glRequestResidentProgramsNV(GLsizei n, const GLuint *programs);
+/* glRequestResidentProgramsNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glRequestResidentProgramsNV(GLsizei n, const GLuint *programs) {
+  SGL_DISPATCH->RequestResidentProgramsNV(n, programs);
+}
+void APIENTRY glTrackMatrixNV(GLenum target, GLuint address, GLenum matrix, GLenum transform);
+/* glTrackMatrixNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glTrackMatrixNV(GLenum target, GLuint address, GLenum matrix, GLenum transform) {
+  SGL_DISPATCH->TrackMatrixNV(target, address, matrix, transform);
+}
+void APIENTRY glVertexAttribPointerNV(GLuint index, GLint fsize, GLenum type, GLsizei stride, const void *pointer);
+/* glVertexAttribPointerNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttribPointerNV(GLuint index, GLint fsize, GLenum type, GLsizei stride, const void *pointer) {
+  SGL_DISPATCH->VertexAttribPointerNV(index, fsize, type, stride, pointer);
+}
+void APIENTRY glVertexAttribs1dvNV(GLuint index, GLsizei count, const GLdouble *v);
+/* glVertexAttribs1dvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttribs1dvNV(GLuint index, GLsizei count, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttribs1dvNV(index, count, v);
+}
+void APIENTRY glVertexAttribs1fvNV(GLuint index, GLsizei count, const GLfloat *v);
+/* glVertexAttribs1fvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttribs1fvNV(GLuint index, GLsizei count, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttribs1fvNV(index, count, v);
+}
+void APIENTRY glVertexAttribs1svNV(GLuint index, GLsizei count, const GLshort *v);
+/* glVertexAttribs1svNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttribs1svNV(GLuint index, GLsizei count, const GLshort *v) {
+  SGL_DISPATCH->VertexAttribs1svNV(index, count, v);
+}
+void APIENTRY glVertexAttribs2dvNV(GLuint index, GLsizei count, const GLdouble *v);
+/* glVertexAttribs2dvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttribs2dvNV(GLuint index, GLsizei count, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttribs2dvNV(index, count, v);
+}
+void APIENTRY glVertexAttribs2fvNV(GLuint index, GLsizei count, const GLfloat *v);
+/* glVertexAttribs2fvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttribs2fvNV(GLuint index, GLsizei count, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttribs2fvNV(index, count, v);
+}
+void APIENTRY glVertexAttribs2svNV(GLuint index, GLsizei count, const GLshort *v);
+/* glVertexAttribs2svNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttribs2svNV(GLuint index, GLsizei count, const GLshort *v) {
+  SGL_DISPATCH->VertexAttribs2svNV(index, count, v);
+}
+void APIENTRY glVertexAttribs3dvNV(GLuint index, GLsizei count, const GLdouble *v);
+/* glVertexAttribs3dvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttribs3dvNV(GLuint index, GLsizei count, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttribs3dvNV(index, count, v);
+}
+void APIENTRY glVertexAttribs3fvNV(GLuint index, GLsizei count, const GLfloat *v);
+/* glVertexAttribs3fvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttribs3fvNV(GLuint index, GLsizei count, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttribs3fvNV(index, count, v);
+}
+void APIENTRY glVertexAttribs3svNV(GLuint index, GLsizei count, const GLshort *v);
+/* glVertexAttribs3svNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttribs3svNV(GLuint index, GLsizei count, const GLshort *v) {
+  SGL_DISPATCH->VertexAttribs3svNV(index, count, v);
+}
+void APIENTRY glVertexAttribs4dvNV(GLuint index, GLsizei count, const GLdouble *v);
+/* glVertexAttribs4dvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttribs4dvNV(GLuint index, GLsizei count, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttribs4dvNV(index, count, v);
+}
+void APIENTRY glVertexAttribs4fvNV(GLuint index, GLsizei count, const GLfloat *v);
+/* glVertexAttribs4fvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttribs4fvNV(GLuint index, GLsizei count, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttribs4fvNV(index, count, v);
+}
+void APIENTRY glVertexAttribs4svNV(GLuint index, GLsizei count, const GLshort *v);
+/* glVertexAttribs4svNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttribs4svNV(GLuint index, GLsizei count, const GLshort *v) {
+  SGL_DISPATCH->VertexAttribs4svNV(index, count, v);
+}
+void APIENTRY glVertexAttribs4ubvNV(GLuint index, GLsizei count, const GLubyte *v);
+/* glVertexAttribs4ubvNV: an extension, which wglGetProcAddress gives. */
+void APIENTRY glVertexAttribs4ubvNV(GLuint index, GLsizei count, const GLubyte *v) {
+  SGL_DISPATCH->VertexAttribs4ubvNV(index, count, v);
+}
+GLuint APIENTRY glGenFragmentShadersATI(GLuint range);
+/* glGenFragmentShadersATI: an extension, which wglGetProcAddress gives. */
+GLuint APIENTRY glGenFragmentShadersATI(GLuint range) {
+  return SGL_DISPATCH->GenFragmentShadersATI(range);
+}
+void APIENTRY glBindFragmentShaderATI(GLuint id);
+/* glBindFragmentShaderATI: an extension, which wglGetProcAddress gives. */
+void APIENTRY glBindFragmentShaderATI(GLuint id) {
+  SGL_DISPATCH->BindFragmentShaderATI(id);
+}
+void APIENTRY glDeleteFragmentShaderATI(GLuint id);
+/* glDeleteFragmentShaderATI: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDeleteFragmentShaderATI(GLuint id) {
+  SGL_DISPATCH->DeleteFragmentShaderATI(id);
+}
+void APIENTRY glBeginFragmentShaderATI(void);
+/* glBeginFragmentShaderATI: an extension, which wglGetProcAddress gives. */
+void APIENTRY glBeginFragmentShaderATI(void) {
+  SGL_DISPATCH->BeginFragmentShaderATI();
+}
+void APIENTRY glEndFragmentShaderATI(void);
+/* glEndFragmentShaderATI: an extension, which wglGetProcAddress gives. */
+void APIENTRY glEndFragmentShaderATI(void) {
+  SGL_DISPATCH->EndFragmentShaderATI();
+}
+void APIENTRY glPassTexCoordATI(GLuint dst, GLuint coord, GLenum swizzle);
+/* glPassTexCoordATI: an extension, which wglGetProcAddress gives. */
+void APIENTRY glPassTexCoordATI(GLuint dst, GLuint coord, GLenum swizzle) {
+  SGL_DISPATCH->PassTexCoordATI(dst, coord, swizzle);
+}
+void APIENTRY glSampleMapATI(GLuint dst, GLuint interp, GLenum swizzle);
+/* glSampleMapATI: an extension, which wglGetProcAddress gives. */
+void APIENTRY glSampleMapATI(GLuint dst, GLuint interp, GLenum swizzle) {
+  SGL_DISPATCH->SampleMapATI(dst, interp, swizzle);
+}
+void APIENTRY glColorFragmentOp1ATI(GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod);
+/* glColorFragmentOp1ATI: an extension, which wglGetProcAddress gives. */
+void APIENTRY glColorFragmentOp1ATI(GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod) {
+  SGL_DISPATCH->ColorFragmentOp1ATI(op, dst, dstMask, dstMod, arg1, arg1Rep, arg1Mod);
+}
+void APIENTRY glColorFragmentOp2ATI(GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod);
+/* glColorFragmentOp2ATI: an extension, which wglGetProcAddress gives. */
+void APIENTRY glColorFragmentOp2ATI(GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod) {
+  SGL_DISPATCH->ColorFragmentOp2ATI(op, dst, dstMask, dstMod, arg1, arg1Rep, arg1Mod, arg2, arg2Rep, arg2Mod);
+}
+void APIENTRY glColorFragmentOp3ATI(GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod, GLuint arg3, GLuint arg3Rep, GLuint arg3Mod);
+/* glColorFragmentOp3ATI: an extension, which wglGetProcAddress gives. */
+void APIENTRY glColorFragmentOp3ATI(GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod, GLuint arg3, GLuint arg3Rep, GLuint arg3Mod) {
+  SGL_DISPATCH->ColorFragmentOp3ATI(op, dst, dstMask, dstMod, arg1, arg1Rep, arg1Mod, arg2, arg2Rep, arg2Mod, arg3, arg3Rep, arg3Mod);
+}
+void APIENTRY glAlphaFragmentOp1ATI(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod);
+/* glAlphaFragmentOp1ATI: an extension, which wglGetProcAddress gives. */
+void APIENTRY glAlphaFragmentOp1ATI(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod) {
+  SGL_DISPATCH->AlphaFragmentOp1ATI(op, dst, dstMod, arg1, arg1Rep, arg1Mod);
+}
+void APIENTRY glAlphaFragmentOp2ATI(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod);
+/* glAlphaFragmentOp2ATI: an extension, which wglGetProcAddress gives. */
+void APIENTRY glAlphaFragmentOp2ATI(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod) {
+  SGL_DISPATCH->AlphaFragmentOp2ATI(op, dst, dstMod, arg1, arg1Rep, arg1Mod, arg2, arg2Rep, arg2Mod);
+}
+void APIENTRY glAlphaFragmentOp3ATI(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod, GLuint arg3, GLuint arg3Rep, GLuint arg3Mod);
+/* glAlphaFragmentOp3ATI: an extension, which wglGetProcAddress gives. */
+void APIENTRY glAlphaFragmentOp3ATI(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod, GLuint arg3, GLuint arg3Rep, GLuint arg3Mod) {
+  SGL_DISPATCH->AlphaFragmentOp3ATI(op, dst, dstMod, arg1, arg1Rep, arg1Mod, arg2, arg2Rep, arg2Mod, arg3, arg3Rep, arg3Mod);
+}
+void APIENTRY glSetFragmentShaderConstantATI(GLuint dst, const GLfloat *value);
+/* glSetFragmentShaderConstantATI: an extension, which wglGetProcAddress gives. */
+void APIENTRY glSetFragmentShaderConstantATI(GLuint dst, const GLfloat *value) {
+  SGL_DISPATCH->SetFragmentShaderConstantATI(dst, value);
+}
 void APIENTRY glActiveTextureARB(GLenum texture);
 /* glActiveTextureARB: the name of glActiveTexture in an extension. */
 void APIENTRY glActiveTextureARB(GLenum texture) {
@@ -10235,6 +11305,11 @@ void APIENTRY glBindBufferARB(GLenum target, GLuint buffer);
 /* glBindBufferARB: the name of glBindBuffer in an extension. */
 void APIENTRY glBindBufferARB(GLenum target, GLuint buffer) {
   SGL_DISPATCH->BindBuffer(target, buffer);
+}
+void APIENTRY glBindProgramNV(GLenum target, GLuint program);
+/* glBindProgramNV: the name of glBindProgramARB in an extension. */
+void APIENTRY glBindProgramNV(GLenum target, GLuint program) {
+  SGL_DISPATCH->BindProgramARB(target, program);
 }
 void APIENTRY glBindTextureEXT(GLenum target, GLuint texture);
 /* glBindTextureEXT: the name of glBindTexture in an extension. */
@@ -10406,6 +11481,11 @@ void APIENTRY glDeleteBuffersARB(GLsizei n, const GLuint *buffers);
 void APIENTRY glDeleteBuffersARB(GLsizei n, const GLuint *buffers) {
   SGL_DISPATCH->DeleteBuffers(n, buffers);
 }
+void APIENTRY glDeleteProgramsNV(GLsizei n, const GLuint *programs);
+/* glDeleteProgramsNV: the name of glDeleteProgramsARB in an extension. */
+void APIENTRY glDeleteProgramsNV(GLsizei n, const GLuint *programs) {
+  SGL_DISPATCH->DeleteProgramsARB(n, programs);
+}
 void APIENTRY glDeleteQueriesARB(GLsizei n, const GLuint *ids);
 /* glDeleteQueriesARB: the name of glDeleteQueries in an extension. */
 void APIENTRY glDeleteQueriesARB(GLsizei n, const GLuint *ids) {
@@ -10455,6 +11535,11 @@ void APIENTRY glGenBuffersARB(GLsizei n, GLuint *buffers);
 /* glGenBuffersARB: the name of glGenBuffers in an extension. */
 void APIENTRY glGenBuffersARB(GLsizei n, GLuint *buffers) {
   SGL_DISPATCH->GenBuffers(n, buffers);
+}
+void APIENTRY glGenProgramsNV(GLsizei n, GLuint *programs);
+/* glGenProgramsNV: the name of glGenProgramsARB in an extension. */
+void APIENTRY glGenProgramsNV(GLsizei n, GLuint *programs) {
+  SGL_DISPATCH->GenProgramsARB(n, programs);
 }
 void APIENTRY glGenQueriesARB(GLsizei n, GLuint *ids);
 /* glGenQueriesARB: the name of glGenQueries in an extension. */
@@ -10581,6 +11666,26 @@ void APIENTRY glGetSeparableFilterEXT(GLenum target, GLenum format, GLenum type,
 void APIENTRY glGetSeparableFilterEXT(GLenum target, GLenum format, GLenum type, void *row, void *column, void *span) {
   SGL_DISPATCH->GetSeparableFilter(target, format, type, row, column, span);
 }
+void APIENTRY glGetVertexAttribPointervNV(GLuint index, GLenum pname, void **pointer);
+/* glGetVertexAttribPointervNV: the name of glGetVertexAttribPointervARB in an extension. */
+void APIENTRY glGetVertexAttribPointervNV(GLuint index, GLenum pname, void **pointer) {
+  SGL_DISPATCH->GetVertexAttribPointervARB(index, pname, pointer);
+}
+void APIENTRY glGetVertexAttribdvNV(GLuint index, GLenum pname, GLdouble *params);
+/* glGetVertexAttribdvNV: the name of glGetVertexAttribdvARB in an extension. */
+void APIENTRY glGetVertexAttribdvNV(GLuint index, GLenum pname, GLdouble *params) {
+  SGL_DISPATCH->GetVertexAttribdvARB(index, pname, params);
+}
+void APIENTRY glGetVertexAttribfvNV(GLuint index, GLenum pname, GLfloat *params);
+/* glGetVertexAttribfvNV: the name of glGetVertexAttribfvARB in an extension. */
+void APIENTRY glGetVertexAttribfvNV(GLuint index, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetVertexAttribfvARB(index, pname, params);
+}
+void APIENTRY glGetVertexAttribivNV(GLuint index, GLenum pname, GLint *params);
+/* glGetVertexAttribivNV: the name of glGetVertexAttribivARB in an extension. */
+void APIENTRY glGetVertexAttribivNV(GLuint index, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetVertexAttribivARB(index, pname, params);
+}
 void APIENTRY glHistogramEXT(GLenum target, GLsizei width, GLenum internalformat, GLboolean sink);
 /* glHistogramEXT: the name of glHistogram in an extension. */
 void APIENTRY glHistogramEXT(GLenum target, GLsizei width, GLenum internalformat, GLboolean sink) {
@@ -10590,6 +11695,11 @@ GLboolean APIENTRY glIsBufferARB(GLuint buffer);
 /* glIsBufferARB: the name of glIsBuffer in an extension. */
 GLboolean APIENTRY glIsBufferARB(GLuint buffer) {
   return SGL_DISPATCH->IsBuffer(buffer);
+}
+GLboolean APIENTRY glIsProgramNV(GLuint program);
+/* glIsProgramNV: the name of glIsProgramARB in an extension. */
+GLboolean APIENTRY glIsProgramNV(GLuint program) {
+  return SGL_DISPATCH->IsProgramARB(program);
 }
 GLboolean APIENTRY glIsQueryARB(GLuint id);
 /* glIsQueryARB: the name of glIsQuery in an extension. */
@@ -10981,6 +12091,136 @@ GLboolean APIENTRY glUnmapBufferARB(GLenum target);
 GLboolean APIENTRY glUnmapBufferARB(GLenum target) {
   return SGL_DISPATCH->UnmapBuffer(target);
 }
+void APIENTRY glVertexAttrib1dNV(GLuint index, GLdouble x);
+/* glVertexAttrib1dNV: the name of glVertexAttrib1dARB in an extension. */
+void APIENTRY glVertexAttrib1dNV(GLuint index, GLdouble x) {
+  SGL_DISPATCH->VertexAttrib1dARB(index, x);
+}
+void APIENTRY glVertexAttrib1dvNV(GLuint index, const GLdouble *v);
+/* glVertexAttrib1dvNV: the name of glVertexAttrib1dvARB in an extension. */
+void APIENTRY glVertexAttrib1dvNV(GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttrib1dvARB(index, v);
+}
+void APIENTRY glVertexAttrib1fNV(GLuint index, GLfloat x);
+/* glVertexAttrib1fNV: the name of glVertexAttrib1fARB in an extension. */
+void APIENTRY glVertexAttrib1fNV(GLuint index, GLfloat x) {
+  SGL_DISPATCH->VertexAttrib1fARB(index, x);
+}
+void APIENTRY glVertexAttrib1fvNV(GLuint index, const GLfloat *v);
+/* glVertexAttrib1fvNV: the name of glVertexAttrib1fvARB in an extension. */
+void APIENTRY glVertexAttrib1fvNV(GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttrib1fvARB(index, v);
+}
+void APIENTRY glVertexAttrib1sNV(GLuint index, GLshort x);
+/* glVertexAttrib1sNV: the name of glVertexAttrib1sARB in an extension. */
+void APIENTRY glVertexAttrib1sNV(GLuint index, GLshort x) {
+  SGL_DISPATCH->VertexAttrib1sARB(index, x);
+}
+void APIENTRY glVertexAttrib1svNV(GLuint index, const GLshort *v);
+/* glVertexAttrib1svNV: the name of glVertexAttrib1svARB in an extension. */
+void APIENTRY glVertexAttrib1svNV(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib1svARB(index, v);
+}
+void APIENTRY glVertexAttrib2dNV(GLuint index, GLdouble x, GLdouble y);
+/* glVertexAttrib2dNV: the name of glVertexAttrib2dARB in an extension. */
+void APIENTRY glVertexAttrib2dNV(GLuint index, GLdouble x, GLdouble y) {
+  SGL_DISPATCH->VertexAttrib2dARB(index, x, y);
+}
+void APIENTRY glVertexAttrib2dvNV(GLuint index, const GLdouble *v);
+/* glVertexAttrib2dvNV: the name of glVertexAttrib2dvARB in an extension. */
+void APIENTRY glVertexAttrib2dvNV(GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttrib2dvARB(index, v);
+}
+void APIENTRY glVertexAttrib2fNV(GLuint index, GLfloat x, GLfloat y);
+/* glVertexAttrib2fNV: the name of glVertexAttrib2fARB in an extension. */
+void APIENTRY glVertexAttrib2fNV(GLuint index, GLfloat x, GLfloat y) {
+  SGL_DISPATCH->VertexAttrib2fARB(index, x, y);
+}
+void APIENTRY glVertexAttrib2fvNV(GLuint index, const GLfloat *v);
+/* glVertexAttrib2fvNV: the name of glVertexAttrib2fvARB in an extension. */
+void APIENTRY glVertexAttrib2fvNV(GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttrib2fvARB(index, v);
+}
+void APIENTRY glVertexAttrib2sNV(GLuint index, GLshort x, GLshort y);
+/* glVertexAttrib2sNV: the name of glVertexAttrib2sARB in an extension. */
+void APIENTRY glVertexAttrib2sNV(GLuint index, GLshort x, GLshort y) {
+  SGL_DISPATCH->VertexAttrib2sARB(index, x, y);
+}
+void APIENTRY glVertexAttrib2svNV(GLuint index, const GLshort *v);
+/* glVertexAttrib2svNV: the name of glVertexAttrib2svARB in an extension. */
+void APIENTRY glVertexAttrib2svNV(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib2svARB(index, v);
+}
+void APIENTRY glVertexAttrib3dNV(GLuint index, GLdouble x, GLdouble y, GLdouble z);
+/* glVertexAttrib3dNV: the name of glVertexAttrib3dARB in an extension. */
+void APIENTRY glVertexAttrib3dNV(GLuint index, GLdouble x, GLdouble y, GLdouble z) {
+  SGL_DISPATCH->VertexAttrib3dARB(index, x, y, z);
+}
+void APIENTRY glVertexAttrib3dvNV(GLuint index, const GLdouble *v);
+/* glVertexAttrib3dvNV: the name of glVertexAttrib3dvARB in an extension. */
+void APIENTRY glVertexAttrib3dvNV(GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttrib3dvARB(index, v);
+}
+void APIENTRY glVertexAttrib3fNV(GLuint index, GLfloat x, GLfloat y, GLfloat z);
+/* glVertexAttrib3fNV: the name of glVertexAttrib3fARB in an extension. */
+void APIENTRY glVertexAttrib3fNV(GLuint index, GLfloat x, GLfloat y, GLfloat z) {
+  SGL_DISPATCH->VertexAttrib3fARB(index, x, y, z);
+}
+void APIENTRY glVertexAttrib3fvNV(GLuint index, const GLfloat *v);
+/* glVertexAttrib3fvNV: the name of glVertexAttrib3fvARB in an extension. */
+void APIENTRY glVertexAttrib3fvNV(GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttrib3fvARB(index, v);
+}
+void APIENTRY glVertexAttrib3sNV(GLuint index, GLshort x, GLshort y, GLshort z);
+/* glVertexAttrib3sNV: the name of glVertexAttrib3sARB in an extension. */
+void APIENTRY glVertexAttrib3sNV(GLuint index, GLshort x, GLshort y, GLshort z) {
+  SGL_DISPATCH->VertexAttrib3sARB(index, x, y, z);
+}
+void APIENTRY glVertexAttrib3svNV(GLuint index, const GLshort *v);
+/* glVertexAttrib3svNV: the name of glVertexAttrib3svARB in an extension. */
+void APIENTRY glVertexAttrib3svNV(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib3svARB(index, v);
+}
+void APIENTRY glVertexAttrib4dNV(GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w);
+/* glVertexAttrib4dNV: the name of glVertexAttrib4dARB in an extension. */
+void APIENTRY glVertexAttrib4dNV(GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w) {
+  SGL_DISPATCH->VertexAttrib4dARB(index, x, y, z, w);
+}
+void APIENTRY glVertexAttrib4dvNV(GLuint index, const GLdouble *v);
+/* glVertexAttrib4dvNV: the name of glVertexAttrib4dvARB in an extension. */
+void APIENTRY glVertexAttrib4dvNV(GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttrib4dvARB(index, v);
+}
+void APIENTRY glVertexAttrib4fNV(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+/* glVertexAttrib4fNV: the name of glVertexAttrib4fARB in an extension. */
+void APIENTRY glVertexAttrib4fNV(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, x, y, z, w);
+}
+void APIENTRY glVertexAttrib4fvNV(GLuint index, const GLfloat *v);
+/* glVertexAttrib4fvNV: the name of glVertexAttrib4fvARB in an extension. */
+void APIENTRY glVertexAttrib4fvNV(GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttrib4fvARB(index, v);
+}
+void APIENTRY glVertexAttrib4sNV(GLuint index, GLshort x, GLshort y, GLshort z, GLshort w);
+/* glVertexAttrib4sNV: the name of glVertexAttrib4sARB in an extension. */
+void APIENTRY glVertexAttrib4sNV(GLuint index, GLshort x, GLshort y, GLshort z, GLshort w) {
+  SGL_DISPATCH->VertexAttrib4sARB(index, x, y, z, w);
+}
+void APIENTRY glVertexAttrib4svNV(GLuint index, const GLshort *v);
+/* glVertexAttrib4svNV: the name of glVertexAttrib4svARB in an extension. */
+void APIENTRY glVertexAttrib4svNV(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib4svARB(index, v);
+}
+void APIENTRY glVertexAttrib4ubNV(GLuint index, GLubyte x, GLubyte y, GLubyte z, GLubyte w);
+/* glVertexAttrib4ubNV: the name of glVertexAttrib4NubARB in an extension. */
+void APIENTRY glVertexAttrib4ubNV(GLuint index, GLubyte x, GLubyte y, GLubyte z, GLubyte w) {
+  SGL_DISPATCH->VertexAttrib4NubARB(index, x, y, z, w);
+}
+void APIENTRY glVertexAttrib4ubvNV(GLuint index, const GLubyte *v);
+/* glVertexAttrib4ubvNV: the name of glVertexAttrib4NubvARB in an extension. */
+void APIENTRY glVertexAttrib4ubvNV(GLuint index, const GLubyte *v) {
+  SGL_DISPATCH->VertexAttrib4NubvARB(index, v);
+}
 void APIENTRY glWindowPos2dARB(GLdouble x, GLdouble y);
 /* glWindowPos2dARB: the name of glWindowPos2d in an extension. */
 void APIENTRY glWindowPos2dARB(GLdouble x, GLdouble y) {
@@ -11314,10 +12554,70 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glFramebufferRenderbufferEXT", (void (*)(void))glFramebufferRenderbufferEXT},
   {"glGetFramebufferAttachmentParameterivEXT", (void (*)(void))glGetFramebufferAttachmentParameterivEXT},
   {"glGenerateMipmapEXT", (void (*)(void))glGenerateMipmapEXT},
+  {"glCombinerParameterfvNV", (void (*)(void))glCombinerParameterfvNV},
+  {"glCombinerParameterfNV", (void (*)(void))glCombinerParameterfNV},
+  {"glCombinerParameterivNV", (void (*)(void))glCombinerParameterivNV},
+  {"glCombinerParameteriNV", (void (*)(void))glCombinerParameteriNV},
+  {"glCombinerInputNV", (void (*)(void))glCombinerInputNV},
+  {"glCombinerOutputNV", (void (*)(void))glCombinerOutputNV},
+  {"glFinalCombinerInputNV", (void (*)(void))glFinalCombinerInputNV},
+  {"glGetCombinerInputParameterfvNV", (void (*)(void))glGetCombinerInputParameterfvNV},
+  {"glGetCombinerInputParameterivNV", (void (*)(void))glGetCombinerInputParameterivNV},
+  {"glGetCombinerOutputParameterfvNV", (void (*)(void))glGetCombinerOutputParameterfvNV},
+  {"glGetCombinerOutputParameterivNV", (void (*)(void))glGetCombinerOutputParameterivNV},
+  {"glGetFinalCombinerInputParameterfvNV", (void (*)(void))glGetFinalCombinerInputParameterfvNV},
+  {"glGetFinalCombinerInputParameterivNV", (void (*)(void))glGetFinalCombinerInputParameterivNV},
+  {"glCombinerStageParameterfvNV", (void (*)(void))glCombinerStageParameterfvNV},
+  {"glGetCombinerStageParameterfvNV", (void (*)(void))glGetCombinerStageParameterfvNV},
+  {"glAreProgramsResidentNV", (void (*)(void))glAreProgramsResidentNV},
+  {"glExecuteProgramNV", (void (*)(void))glExecuteProgramNV},
+  {"glGetProgramParameterdvNV", (void (*)(void))glGetProgramParameterdvNV},
+  {"glGetProgramParameterfvNV", (void (*)(void))glGetProgramParameterfvNV},
+  {"glGetProgramivNV", (void (*)(void))glGetProgramivNV},
+  {"glGetProgramStringNV", (void (*)(void))glGetProgramStringNV},
+  {"glGetTrackMatrixivNV", (void (*)(void))glGetTrackMatrixivNV},
+  {"glLoadProgramNV", (void (*)(void))glLoadProgramNV},
+  {"glProgramParameter4dNV", (void (*)(void))glProgramParameter4dNV},
+  {"glProgramParameter4dvNV", (void (*)(void))glProgramParameter4dvNV},
+  {"glProgramParameter4fNV", (void (*)(void))glProgramParameter4fNV},
+  {"glProgramParameter4fvNV", (void (*)(void))glProgramParameter4fvNV},
+  {"glProgramParameters4dvNV", (void (*)(void))glProgramParameters4dvNV},
+  {"glProgramParameters4fvNV", (void (*)(void))glProgramParameters4fvNV},
+  {"glRequestResidentProgramsNV", (void (*)(void))glRequestResidentProgramsNV},
+  {"glTrackMatrixNV", (void (*)(void))glTrackMatrixNV},
+  {"glVertexAttribPointerNV", (void (*)(void))glVertexAttribPointerNV},
+  {"glVertexAttribs1dvNV", (void (*)(void))glVertexAttribs1dvNV},
+  {"glVertexAttribs1fvNV", (void (*)(void))glVertexAttribs1fvNV},
+  {"glVertexAttribs1svNV", (void (*)(void))glVertexAttribs1svNV},
+  {"glVertexAttribs2dvNV", (void (*)(void))glVertexAttribs2dvNV},
+  {"glVertexAttribs2fvNV", (void (*)(void))glVertexAttribs2fvNV},
+  {"glVertexAttribs2svNV", (void (*)(void))glVertexAttribs2svNV},
+  {"glVertexAttribs3dvNV", (void (*)(void))glVertexAttribs3dvNV},
+  {"glVertexAttribs3fvNV", (void (*)(void))glVertexAttribs3fvNV},
+  {"glVertexAttribs3svNV", (void (*)(void))glVertexAttribs3svNV},
+  {"glVertexAttribs4dvNV", (void (*)(void))glVertexAttribs4dvNV},
+  {"glVertexAttribs4fvNV", (void (*)(void))glVertexAttribs4fvNV},
+  {"glVertexAttribs4svNV", (void (*)(void))glVertexAttribs4svNV},
+  {"glVertexAttribs4ubvNV", (void (*)(void))glVertexAttribs4ubvNV},
+  {"glGenFragmentShadersATI", (void (*)(void))glGenFragmentShadersATI},
+  {"glBindFragmentShaderATI", (void (*)(void))glBindFragmentShaderATI},
+  {"glDeleteFragmentShaderATI", (void (*)(void))glDeleteFragmentShaderATI},
+  {"glBeginFragmentShaderATI", (void (*)(void))glBeginFragmentShaderATI},
+  {"glEndFragmentShaderATI", (void (*)(void))glEndFragmentShaderATI},
+  {"glPassTexCoordATI", (void (*)(void))glPassTexCoordATI},
+  {"glSampleMapATI", (void (*)(void))glSampleMapATI},
+  {"glColorFragmentOp1ATI", (void (*)(void))glColorFragmentOp1ATI},
+  {"glColorFragmentOp2ATI", (void (*)(void))glColorFragmentOp2ATI},
+  {"glColorFragmentOp3ATI", (void (*)(void))glColorFragmentOp3ATI},
+  {"glAlphaFragmentOp1ATI", (void (*)(void))glAlphaFragmentOp1ATI},
+  {"glAlphaFragmentOp2ATI", (void (*)(void))glAlphaFragmentOp2ATI},
+  {"glAlphaFragmentOp3ATI", (void (*)(void))glAlphaFragmentOp3ATI},
+  {"glSetFragmentShaderConstantATI", (void (*)(void))glSetFragmentShaderConstantATI},
   {"glActiveTextureARB", (void (*)(void))glActiveTextureARB},
   {"glAreTexturesResidentEXT", (void (*)(void))glAreTexturesResidentEXT},
   {"glBeginQueryARB", (void (*)(void))glBeginQueryARB},
   {"glBindBufferARB", (void (*)(void))glBindBufferARB},
+  {"glBindProgramNV", (void (*)(void))glBindProgramNV},
   {"glBindTextureEXT", (void (*)(void))glBindTextureEXT},
   {"glBlendColorEXT", (void (*)(void))glBlendColorEXT},
   {"glBlendEquationEXT", (void (*)(void))glBlendEquationEXT},
@@ -11352,6 +12652,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glCopyTexSubImage2DEXT", (void (*)(void))glCopyTexSubImage2DEXT},
   {"glCopyTexSubImage3DEXT", (void (*)(void))glCopyTexSubImage3DEXT},
   {"glDeleteBuffersARB", (void (*)(void))glDeleteBuffersARB},
+  {"glDeleteProgramsNV", (void (*)(void))glDeleteProgramsNV},
   {"glDeleteQueriesARB", (void (*)(void))glDeleteQueriesARB},
   {"glDeleteTexturesEXT", (void (*)(void))glDeleteTexturesEXT},
   {"glDrawRangeElementsEXT", (void (*)(void))glDrawRangeElementsEXT},
@@ -11362,6 +12663,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glFogCoordfEXT", (void (*)(void))glFogCoordfEXT},
   {"glFogCoordfvEXT", (void (*)(void))glFogCoordfvEXT},
   {"glGenBuffersARB", (void (*)(void))glGenBuffersARB},
+  {"glGenProgramsNV", (void (*)(void))glGenProgramsNV},
   {"glGenQueriesARB", (void (*)(void))glGenQueriesARB},
   {"glGenTexturesEXT", (void (*)(void))glGenTexturesEXT},
   {"glGetBufferParameterivARB", (void (*)(void))glGetBufferParameterivARB},
@@ -11387,8 +12689,13 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetQueryObjectuivARB", (void (*)(void))glGetQueryObjectuivARB},
   {"glGetQueryivARB", (void (*)(void))glGetQueryivARB},
   {"glGetSeparableFilterEXT", (void (*)(void))glGetSeparableFilterEXT},
+  {"glGetVertexAttribPointervNV", (void (*)(void))glGetVertexAttribPointervNV},
+  {"glGetVertexAttribdvNV", (void (*)(void))glGetVertexAttribdvNV},
+  {"glGetVertexAttribfvNV", (void (*)(void))glGetVertexAttribfvNV},
+  {"glGetVertexAttribivNV", (void (*)(void))glGetVertexAttribivNV},
   {"glHistogramEXT", (void (*)(void))glHistogramEXT},
   {"glIsBufferARB", (void (*)(void))glIsBufferARB},
+  {"glIsProgramNV", (void (*)(void))glIsProgramNV},
   {"glIsQueryARB", (void (*)(void))glIsQueryARB},
   {"glIsTextureEXT", (void (*)(void))glIsTextureEXT},
   {"glLoadTransposeMatrixdARB", (void (*)(void))glLoadTransposeMatrixdARB},
@@ -11467,6 +12774,32 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glTexSubImage2DEXT", (void (*)(void))glTexSubImage2DEXT},
   {"glTexSubImage3DEXT", (void (*)(void))glTexSubImage3DEXT},
   {"glUnmapBufferARB", (void (*)(void))glUnmapBufferARB},
+  {"glVertexAttrib1dNV", (void (*)(void))glVertexAttrib1dNV},
+  {"glVertexAttrib1dvNV", (void (*)(void))glVertexAttrib1dvNV},
+  {"glVertexAttrib1fNV", (void (*)(void))glVertexAttrib1fNV},
+  {"glVertexAttrib1fvNV", (void (*)(void))glVertexAttrib1fvNV},
+  {"glVertexAttrib1sNV", (void (*)(void))glVertexAttrib1sNV},
+  {"glVertexAttrib1svNV", (void (*)(void))glVertexAttrib1svNV},
+  {"glVertexAttrib2dNV", (void (*)(void))glVertexAttrib2dNV},
+  {"glVertexAttrib2dvNV", (void (*)(void))glVertexAttrib2dvNV},
+  {"glVertexAttrib2fNV", (void (*)(void))glVertexAttrib2fNV},
+  {"glVertexAttrib2fvNV", (void (*)(void))glVertexAttrib2fvNV},
+  {"glVertexAttrib2sNV", (void (*)(void))glVertexAttrib2sNV},
+  {"glVertexAttrib2svNV", (void (*)(void))glVertexAttrib2svNV},
+  {"glVertexAttrib3dNV", (void (*)(void))glVertexAttrib3dNV},
+  {"glVertexAttrib3dvNV", (void (*)(void))glVertexAttrib3dvNV},
+  {"glVertexAttrib3fNV", (void (*)(void))glVertexAttrib3fNV},
+  {"glVertexAttrib3fvNV", (void (*)(void))glVertexAttrib3fvNV},
+  {"glVertexAttrib3sNV", (void (*)(void))glVertexAttrib3sNV},
+  {"glVertexAttrib3svNV", (void (*)(void))glVertexAttrib3svNV},
+  {"glVertexAttrib4dNV", (void (*)(void))glVertexAttrib4dNV},
+  {"glVertexAttrib4dvNV", (void (*)(void))glVertexAttrib4dvNV},
+  {"glVertexAttrib4fNV", (void (*)(void))glVertexAttrib4fNV},
+  {"glVertexAttrib4fvNV", (void (*)(void))glVertexAttrib4fvNV},
+  {"glVertexAttrib4sNV", (void (*)(void))glVertexAttrib4sNV},
+  {"glVertexAttrib4svNV", (void (*)(void))glVertexAttrib4svNV},
+  {"glVertexAttrib4ubNV", (void (*)(void))glVertexAttrib4ubNV},
+  {"glVertexAttrib4ubvNV", (void (*)(void))glVertexAttrib4ubvNV},
   {"glWindowPos2dARB", (void (*)(void))glWindowPos2dARB},
   {"glWindowPos2dvARB", (void (*)(void))glWindowPos2dvARB},
   {"glWindowPos2fARB", (void (*)(void))glWindowPos2fARB},

@@ -306,6 +306,82 @@ FBO = [
 ]
 EXTENSIONS += FBO
 
+# GL_NV_register_combiners and GL_NV_register_combiners2 (combiners.c).
+COMBINERS = [
+    ("void", "CombinerParameterfvNV", "GLenum pname, const GLfloat *params"),
+    ("void", "CombinerParameterfNV", "GLenum pname, GLfloat param"),
+    ("void", "CombinerParameterivNV", "GLenum pname, const GLint *params"),
+    ("void", "CombinerParameteriNV", "GLenum pname, GLint param"),
+    ("void", "CombinerInputNV", "GLenum stage, GLenum portion, GLenum variable, GLenum input, GLenum mapping, GLenum componentUsage"),
+    ("void", "CombinerOutputNV", "GLenum stage, GLenum portion, GLenum abOutput, GLenum cdOutput, GLenum sumOutput, GLenum scale, GLenum bias, GLboolean abDotProduct, GLboolean cdDotProduct, GLboolean muxSum"),
+    ("void", "FinalCombinerInputNV", "GLenum variable, GLenum input, GLenum mapping, GLenum componentUsage"),
+    ("void", "GetCombinerInputParameterfvNV", "GLenum stage, GLenum portion, GLenum variable, GLenum pname, GLfloat *params"),
+    ("void", "GetCombinerInputParameterivNV", "GLenum stage, GLenum portion, GLenum variable, GLenum pname, GLint *params"),
+    ("void", "GetCombinerOutputParameterfvNV", "GLenum stage, GLenum portion, GLenum pname, GLfloat *params"),
+    ("void", "GetCombinerOutputParameterivNV", "GLenum stage, GLenum portion, GLenum pname, GLint *params"),
+    ("void", "GetFinalCombinerInputParameterfvNV", "GLenum variable, GLenum pname, GLfloat *params"),
+    ("void", "GetFinalCombinerInputParameterivNV", "GLenum variable, GLenum pname, GLint *params"),
+    ("void", "CombinerStageParameterfvNV", "GLenum stage, GLenum pname, const GLfloat *params"),
+    ("void", "GetCombinerStageParameterfvNV", "GLenum stage, GLenum pname, GLfloat *params"),
+]
+EXTENSIONS += COMBINERS
+
+# GL_NV_vertex_program (nvprog.c). The functions that are the same as
+# those of GL_ARB_vertex_program are in ALIASES.
+NVPROG = [
+    ("GLboolean", "AreProgramsResidentNV", "GLsizei n, const GLuint *programs, GLboolean *residences"),
+    ("void", "ExecuteProgramNV", "GLenum target, GLuint id, const GLfloat *params"),
+    ("void", "GetProgramParameterdvNV", "GLenum target, GLuint index, GLenum pname, GLdouble *params"),
+    ("void", "GetProgramParameterfvNV", "GLenum target, GLuint index, GLenum pname, GLfloat *params"),
+    ("void", "GetProgramivNV", "GLuint id, GLenum pname, GLint *params"),
+    ("void", "GetProgramStringNV", "GLuint id, GLenum pname, GLubyte *program"),
+    ("void", "GetTrackMatrixivNV", "GLenum target, GLuint address, GLenum pname, GLint *params"),
+    ("void", "LoadProgramNV", "GLenum target, GLuint id, GLsizei len, const GLubyte *program"),
+    ("void", "ProgramParameter4dNV", "GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w"),
+    ("void", "ProgramParameter4dvNV", "GLenum target, GLuint index, const GLdouble *v"),
+    ("void", "ProgramParameter4fNV", "GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w"),
+    ("void", "ProgramParameter4fvNV", "GLenum target, GLuint index, const GLfloat *v"),
+    ("void", "ProgramParameters4dvNV", "GLenum target, GLuint index, GLsizei count, const GLdouble *v"),
+    ("void", "ProgramParameters4fvNV", "GLenum target, GLuint index, GLsizei count, const GLfloat *v"),
+    ("void", "RequestResidentProgramsNV", "GLsizei n, const GLuint *programs"),
+    ("void", "TrackMatrixNV", "GLenum target, GLuint address, GLenum matrix, GLenum transform"),
+    ("void", "VertexAttribPointerNV", "GLuint index, GLint fsize, GLenum type, GLsizei stride, const void *pointer"),
+    ("void", "VertexAttribs1dvNV", "GLuint index, GLsizei count, const GLdouble *v"),
+    ("void", "VertexAttribs1fvNV", "GLuint index, GLsizei count, const GLfloat *v"),
+    ("void", "VertexAttribs1svNV", "GLuint index, GLsizei count, const GLshort *v"),
+    ("void", "VertexAttribs2dvNV", "GLuint index, GLsizei count, const GLdouble *v"),
+    ("void", "VertexAttribs2fvNV", "GLuint index, GLsizei count, const GLfloat *v"),
+    ("void", "VertexAttribs2svNV", "GLuint index, GLsizei count, const GLshort *v"),
+    ("void", "VertexAttribs3dvNV", "GLuint index, GLsizei count, const GLdouble *v"),
+    ("void", "VertexAttribs3fvNV", "GLuint index, GLsizei count, const GLfloat *v"),
+    ("void", "VertexAttribs3svNV", "GLuint index, GLsizei count, const GLshort *v"),
+    ("void", "VertexAttribs4dvNV", "GLuint index, GLsizei count, const GLdouble *v"),
+    ("void", "VertexAttribs4fvNV", "GLuint index, GLsizei count, const GLfloat *v"),
+    ("void", "VertexAttribs4svNV", "GLuint index, GLsizei count, const GLshort *v"),
+    ("void", "VertexAttribs4ubvNV", "GLuint index, GLsizei count, const GLubyte *v"),
+]
+EXTENSIONS += NVPROG
+
+# GL_ATI_fragment_shader (atifs.c). Only glBindFragmentShaderATI and
+# glSetFragmentShaderConstantATI go into a display list.
+ATIFS = [
+    ("GLuint", "GenFragmentShadersATI", "GLuint range"),
+    ("void", "BindFragmentShaderATI", "GLuint id"),
+    ("void", "DeleteFragmentShaderATI", "GLuint id"),
+    ("void", "BeginFragmentShaderATI", ""),
+    ("void", "EndFragmentShaderATI", ""),
+    ("void", "PassTexCoordATI", "GLuint dst, GLuint coord, GLenum swizzle"),
+    ("void", "SampleMapATI", "GLuint dst, GLuint interp, GLenum swizzle"),
+    ("void", "ColorFragmentOp1ATI", "GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod"),
+    ("void", "ColorFragmentOp2ATI", "GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod"),
+    ("void", "ColorFragmentOp3ATI", "GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod, GLuint arg3, GLuint arg3Rep, GLuint arg3Mod"),
+    ("void", "AlphaFragmentOp1ATI", "GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod"),
+    ("void", "AlphaFragmentOp2ATI", "GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod"),
+    ("void", "AlphaFragmentOp3ATI", "GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod, GLuint arg3, GLuint arg3Rep, GLuint arg3Mod"),
+    ("void", "SetFragmentShaderConstantATI", "GLuint dst, const GLfloat *value"),
+]
+EXTENSIONS += ATIFS
+
 # Other names of the functions: the names of the ARB and EXT extensions
 # that became part of OpenGL. Each is exported and given by
 # wglGetProcAddress, and calls the entry of the core name.
@@ -358,6 +434,41 @@ ALIASES = dict(
                                 "GetMinmaxParameteriv", "Histogram", "Minmax", "ResetHistogram",
                                 "ResetMinmax", "CopyColorSubTable")]
     + [("StencilOpSeparateATI", "StencilOpSeparate")]
+    # GL_NV_vertex_program: the functions that GL_ARB_vertex_program has.
+    + [("BindProgramNV", "BindProgramARB"),
+       ("DeleteProgramsNV", "DeleteProgramsARB"),
+       ("GenProgramsNV", "GenProgramsARB"),
+       ("GetVertexAttribdvNV", "GetVertexAttribdvARB"),
+       ("GetVertexAttribfvNV", "GetVertexAttribfvARB"),
+       ("GetVertexAttribivNV", "GetVertexAttribivARB"),
+       ("GetVertexAttribPointervNV", "GetVertexAttribPointervARB"),
+       ("IsProgramNV", "IsProgramARB"),
+       ("VertexAttrib1dNV", "VertexAttrib1dARB"),
+       ("VertexAttrib1dvNV", "VertexAttrib1dvARB"),
+       ("VertexAttrib1fNV", "VertexAttrib1fARB"),
+       ("VertexAttrib1fvNV", "VertexAttrib1fvARB"),
+       ("VertexAttrib1sNV", "VertexAttrib1sARB"),
+       ("VertexAttrib1svNV", "VertexAttrib1svARB"),
+       ("VertexAttrib2dNV", "VertexAttrib2dARB"),
+       ("VertexAttrib2dvNV", "VertexAttrib2dvARB"),
+       ("VertexAttrib2fNV", "VertexAttrib2fARB"),
+       ("VertexAttrib2fvNV", "VertexAttrib2fvARB"),
+       ("VertexAttrib2sNV", "VertexAttrib2sARB"),
+       ("VertexAttrib2svNV", "VertexAttrib2svARB"),
+       ("VertexAttrib3dNV", "VertexAttrib3dARB"),
+       ("VertexAttrib3dvNV", "VertexAttrib3dvARB"),
+       ("VertexAttrib3fNV", "VertexAttrib3fARB"),
+       ("VertexAttrib3fvNV", "VertexAttrib3fvARB"),
+       ("VertexAttrib3sNV", "VertexAttrib3sARB"),
+       ("VertexAttrib3svNV", "VertexAttrib3svARB"),
+       ("VertexAttrib4dNV", "VertexAttrib4dARB"),
+       ("VertexAttrib4dvNV", "VertexAttrib4dvARB"),
+       ("VertexAttrib4fNV", "VertexAttrib4fARB"),
+       ("VertexAttrib4fvNV", "VertexAttrib4fvARB"),
+       ("VertexAttrib4sNV", "VertexAttrib4sARB"),
+       ("VertexAttrib4svNV", "VertexAttrib4svARB"),
+       ("VertexAttrib4ubNV", "VertexAttrib4NubARB"),
+       ("VertexAttrib4ubvNV", "VertexAttrib4NubvARB")]
     # The names of the 3Dfx MiniGL for GL_SGIS_multitexture.
     + [("MTexCoord2fSGIS", "MultiTexCoord2fSGIS"), ("MTexCoord2fvSGIS", "MultiTexCoord2fvSGIS")])
 
@@ -377,7 +488,10 @@ CompressedTexImage1D CompressedTexImage3D CompressedTexSubImage1D CompressedTexS
 FogCoordPointer SecondaryColorPointer BindBuffer DeleteBuffers GenBuffers BufferData
 BufferSubData MapBuffer UnmapBuffer GenQueries DeleteQueries LockArraysEXT UnlockArraysEXT
 GenProgramsARB DeleteProgramsARB VertexAttribPointerARB EnableVertexAttribArrayARB
-DisableVertexAttribArrayARB
+DisableVertexAttribArrayARB AreProgramsResidentNV VertexAttribPointerNV
+GenFragmentShadersATI DeleteFragmentShaderATI BeginFragmentShaderATI EndFragmentShaderATI
+PassTexCoordATI SampleMapATI ColorFragmentOp1ATI ColorFragmentOp2ATI ColorFragmentOp3ATI
+AlphaFragmentOp1ATI AlphaFragmentOp2ATI AlphaFragmentOp3ATI
 """.split()) | set(n for _, n, _ in FBO)
 
 # Functions that call the canonical functions through the current table.
@@ -388,6 +502,9 @@ Map1d Map2d PixelMapuiv PixelMapusv MultiDrawArrays MultiDrawElements
 PolygonOffsetEXT SelectTextureSGIS SelectTextureCoordSetSGIS SelectTextureTransformSGIS
 MultiTexCoord2fSGIS MultiTexCoord2fvSGIS ColorTableParameteriv ConvolutionParameterf
 ConvolutionParameteri ConvolutionParameteriv StencilFuncSeparateATI
+VertexAttribs1svNV VertexAttribs1fvNV VertexAttribs1dvNV VertexAttribs2svNV VertexAttribs2fvNV
+VertexAttribs2dvNV VertexAttribs3svNV VertexAttribs3fvNV VertexAttribs3dvNV VertexAttribs4svNV
+VertexAttribs4fvNV VertexAttribs4dvNV VertexAttribs4ubvNV ProgramParameters4dvNV
 """.split())
 
 # Canonical functions whose save function is hand-written (save_NAME in
@@ -422,6 +539,13 @@ POINTER_COUNTS = {
     ("ConvolutionParameterfv", "params"): "sgl_convolution_pname_count(pname)",
     ("PrioritizeTextures", "textures"): "n",
     ("PrioritizeTextures", "priorities"): "n",
+    ("CombinerParameterfvNV", "params"): "sgl_combiner_pname_count(pname)",
+    ("CombinerStageParameterfvNV", "params"): "4",
+    ("ExecuteProgramNV", "params"): "4",
+    ("RequestResidentProgramsNV", "programs"): "n > 0 ? n : 0",
+    ("LoadProgramNV", "program"): "len > 0 ? len : 0",
+    ("ProgramParameters4fvNV", "v"): "count > 0 ? 4 * count : 0",
+    ("SetFragmentShaderConstantATI", "value"): "4",
 }
 
 # The integer types of the families, with the value that maps to 1.0
@@ -618,6 +742,25 @@ def converter(name, params):
         else:
             vals = ["(GLfloat)%s" % c for c in "xyzw"]
         return "SGL_DISPATCH->%s(target, index, %s);" % (target, ", ".join(vals))
+    m = re.match(r"^ProgramParameter4(d|f)(v?)NV$", name)
+    if m:
+        t, v = m.group(1), m.group(2)
+        if name == "ProgramParameter4fNV":
+            return None
+        if v:
+            vals = ["(GLfloat)v[%d]" % i for i in range(4)]
+        else:
+            vals = ["(GLfloat)%s" % c for c in "xyzw"]
+        return "SGL_DISPATCH->ProgramParameter4fNV(target, index, %s);" % ", ".join(vals)
+    if name == "CombinerParameterfNV":
+        return "GLfloat p[4];\n  p[0] = param;\n  p[1] = p[2] = p[3] = 0.0f;\n  SGL_DISPATCH->CombinerParameterfvNV(pname, p);"
+    if name == "CombinerParameteriNV":
+        return "GLfloat p[4];\n  p[0] = (GLfloat)param;\n  p[1] = p[2] = p[3] = 0.0f;\n  SGL_DISPATCH->CombinerParameterfvNV(pname, p);"
+    if name == "CombinerParameterivNV":
+        return ("GLfloat p[4];\n  int i, n = sgl_combiner_pname_count(pname);\n"
+                "  for (i = 0; i < 4; i++)\n"
+                "    p[i] = i >= n ? 0.0f : n == 4 ? (GLfloat)params[i] / 2147483647.0f : (GLfloat)params[i];\n"
+                "  SGL_DISPATCH->CombinerParameterfvNV(pname, p);")
     if name == "EdgeFlagv":
         return "SGL_DISPATCH->EdgeFlag(flag[0]);"
     # The parameter families: a scalar or a vector of float, int or
