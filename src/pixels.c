@@ -1247,8 +1247,8 @@ static void draw_floats(sgl_context *c, GLfloat **f, int w, int h) {
   free(px);
 }
 
-/* glDrawPixels: draws an image at the raster position. */
-void APIENTRY sgl_DrawPixels(GLsizei w, GLsizei h, GLenum format, GLenum type, const void *pixels) {
+/* Does the work of glDrawPixels: draws an image at the raster position. */
+static void drawpixels_rect(GLsizei w, GLsizei h, GLenum format, GLenum type, const void *pixels) {
   sgl_context *c = outside();
   size_t n;
   if (!c) return;
@@ -1334,6 +1334,18 @@ void APIENTRY sgl_DrawPixels(GLsizei w, GLsizei h, GLenum format, GLenum type, c
       draw_rect(c, RECT_RGBA, w, h, px, NULL);
     free(px);
   }
+}
+
+/* glDrawPixels: draws a pixel rectangle at the raster position. The fragment program, when it is on, runs for each
+ * fragment (GL_ARB_fragment_program). */
+void APIENTRY sgl_DrawPixels(GLsizei w, GLsizei h, GLenum format, GLenum type, const void *pixels) {
+  sgl_context *c = sgl_ctx;
+  if (c->prim == SGL_NO_PRIM && c->render_mode == GL_RENDER && !sgl_program_pixels(c)) {
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
+  drawpixels_rect(w, h, format, type, pixels);
+  c->fp = NULL;
 }
 
 /* Reads w x h pixels of the color buffer at x, y into 0xAARRGGBB
@@ -1472,9 +1484,9 @@ void APIENTRY sgl_ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum form
   }
 }
 
-/* glCopyPixels: copies a rectangle of the color, depth or stencil
- * buffer to the raster position. */
-void APIENTRY sgl_CopyPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum type) {
+/* Does the work of glCopyPixels: copies a rectangle of the color,
+ * depth or stencil buffer to the raster position. */
+static void copypixels_rect(GLint x, GLint y, GLsizei w, GLsizei h, GLenum type) {
   sgl_context *c = outside();
   size_t i, n;
   int32_t *v;
@@ -1568,9 +1580,21 @@ void APIENTRY sgl_CopyPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum type
   free(v);
 }
 
-/* glBitmap: draws a bitmap in the raster color at the raster position,
- * then moves the raster position. */
-void APIENTRY sgl_Bitmap(GLsizei w, GLsizei h, GLfloat xorig, GLfloat yorig, GLfloat xmove,
+/* glCopyPixels: copies a rectangle of pixels to the raster position. The fragment program, when it is on, runs for each
+ * fragment (GL_ARB_fragment_program). */
+void APIENTRY sgl_CopyPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum type) {
+  sgl_context *c = sgl_ctx;
+  if (c->prim == SGL_NO_PRIM && c->render_mode == GL_RENDER && !sgl_program_pixels(c)) {
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
+  copypixels_rect(x, y, w, h, type);
+  c->fp = NULL;
+}
+
+/* Does the work of glBitmap: draws a bitmap in the raster color at the
+ * raster position, then moves the raster position. */
+static void bitmap_rect(GLsizei w, GLsizei h, GLfloat xorig, GLfloat yorig, GLfloat xmove,
                          GLfloat ymove, const GLubyte *bitmap) {
   sgl_context *c = outside();
   if (!c) return;
@@ -1605,6 +1629,19 @@ void APIENTRY sgl_Bitmap(GLsizei w, GLsizei h, GLfloat xorig, GLfloat yorig, GLf
   }
   c->a.raster_pos[0] += xmove;
   c->a.raster_pos[1] += ymove;
+}
+
+/* glBitmap: draws a bitmap at the raster position. The fragment program, when it is on, runs for each
+ * fragment (GL_ARB_fragment_program). */
+void APIENTRY sgl_Bitmap(GLsizei w, GLsizei h, GLfloat xorig, GLfloat yorig, GLfloat xmove,
+                         GLfloat ymove, const GLubyte *bitmap) {
+  sgl_context *c = sgl_ctx;
+  if (c->prim == SGL_NO_PRIM && c->render_mode == GL_RENDER && !sgl_program_pixels(c)) {
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
+  bitmap_rect(w, h, xorig, yorig, xmove, ymove, bitmap);
+  c->fp = NULL;
 }
 
 /* glPolygonStipple: keeps the stipple pattern of the polygons. */

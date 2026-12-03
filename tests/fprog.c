@@ -372,6 +372,102 @@ static void test_perspective(void) {
   glBindTexture(GL_TEXTURE_2D, tex);
 }
 
+/* Sets a window projection and the raster position x, y. */
+static void raster_at(GLfloat x, GLfloat y) {
+  glMatrixMode(GL_PROJECTION);
+  glLoadIdentity();
+  glOrtho(0, W, 0, H, -1, 1);
+  glMatrixMode(GL_MODELVIEW);
+  glLoadIdentity();
+  glRasterPos2f(x, y);
+}
+
+/* Tests the pixel rectangles: glDrawPixels, glCopyPixels and glBitmap
+ * go through the fragment program. */
+static void test_pixels(void) {
+  static GLubyte img[8 * 8 * 4];
+  static const GLubyte bits[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  GLuint empty;
+  memset(img, 255, sizeof img);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
+  /* glDrawPixels: the color of the image is fragment.color. */
+  if (need("draw pixels", "!!ARBfp1.0\nMUL result.color, fragment.color, {0, 1, 0.5, 1};\nEND\n")) {
+    reset();
+    raster_at(8, 8);
+    glEnable(GL_FRAGMENT_PROGRAM_ARB);
+    glDrawPixels(8, 8, GL_RGBA, GL_UNSIGNED_BYTE, img);
+    glDisable(GL_FRAGMENT_PROGRAM_ARB);
+    expect("glDrawPixels through the program", 12, 12, 0x00FF80, 1);
+    expect("glDrawPixels: outside the image", 20, 20, 0x000000, 0);
+  }
+
+  /* The texture coordinates of the raster position. */
+  if (need("raster texcoord", "!!ARBfp1.0\nTEX result.color, fragment.texcoord[0], texture[0], 2D;\nEND\n")) {
+    reset();
+    glTexCoord2f(0.75f, 0.75f);
+    raster_at(8, 8);
+    glTexCoord2f(0, 0);
+    glEnable(GL_FRAGMENT_PROGRAM_ARB);
+    glDrawPixels(8, 8, GL_RGBA, GL_UNSIGNED_BYTE, img);
+    glDisable(GL_FRAGMENT_PROGRAM_ARB);
+    expect("glDrawPixels samples at the raster texture coordinates", 12, 12, 0xFFFFFF, 0);
+  }
+
+  /* KIL with fragment.position: the left half of the image is killed. */
+  if (need("pixels kil", "!!ARBfp1.0\nTEMP t;\nSUB t, fragment.position, 12;\nKIL t.x;\n"
+                         "MOV result.color, {1, 0, 0, 1};\nEND\n")) {
+    reset();
+    raster_at(8, 8);
+    glEnable(GL_FRAGMENT_PROGRAM_ARB);
+    glDrawPixels(8, 8, GL_RGBA, GL_UNSIGNED_BYTE, img);
+    glDisable(GL_FRAGMENT_PROGRAM_ARB);
+    expect("glDrawPixels with KIL: killed", 10, 12, 0x000000, 0);
+    expect("glDrawPixels with KIL: drawn", 14, 12, 0xFF0000, 0);
+  }
+
+  /* glBitmap: the color is the raster color. */
+  if (need("bitmap", "!!ARBfp1.0\nMUL result.color, fragment.color, program.env[1];\nEND\n")) {
+    glProgramEnvParameter4fARB(GL_FRAGMENT_PROGRAM_ARB, 1, 1, 0.5f, 0, 1);
+    reset();
+    glColor3f(1, 1, 1);
+    raster_at(40, 40);
+    glEnable(GL_FRAGMENT_PROGRAM_ARB);
+    glBitmap(8, 8, 0, 0, 0, 0, bits);
+    glDisable(GL_FRAGMENT_PROGRAM_ARB);
+    expect("glBitmap through the program", 44, 44, 0xFF8000, 1);
+  }
+
+  /* glCopyPixels: the copied color goes through the program. */
+  if (need("copy", "!!ARBfp1.0\nMOV result.color, fragment.color.bgra;\nEND\n")) {
+    reset();
+    raster_at(8, 8);
+    glDrawPixels(8, 8, GL_RGBA, GL_UNSIGNED_BYTE, img);
+    glColor3f(1, 0, 0);
+    glRectf(8, 8, 16, 16);
+    glColor3f(1, 1, 1);
+    raster_at(40, 8);
+    glEnable(GL_FRAGMENT_PROGRAM_ARB);
+    glCopyPixels(8, 8, 8, 8, GL_COLOR);
+    glDisable(GL_FRAGMENT_PROGRAM_ARB);
+    expect("glCopyPixels through the program", 44, 12, 0x0000FF, 0);
+  }
+
+  /* A fragment program that is not valid: GL_INVALID_OPERATION. */
+  glGenProgramsARB(1, &empty);
+  glBindProgramARB(GL_FRAGMENT_PROGRAM_ARB, empty);
+  glEnable(GL_FRAGMENT_PROGRAM_ARB);
+  glDrawPixels(8, 8, GL_RGBA, GL_UNSIGNED_BYTE, img);
+  check("glDrawPixels with no valid program gives GL_INVALID_OPERATION", glGetError() == GL_INVALID_OPERATION);
+  glBitmap(8, 8, 0, 0, 0, 0, bits);
+  check("glBitmap with no valid program gives GL_INVALID_OPERATION", glGetError() == GL_INVALID_OPERATION);
+  glDisable(GL_FRAGMENT_PROGRAM_ARB);
+  glDrawPixels(8, 8, GL_RGBA, GL_UNSIGNED_BYTE, img);
+  check("glDrawPixels with the program off", glGetError() == GL_NO_ERROR);
+  glBindProgramARB(GL_FRAGMENT_PROGRAM_ARB, prog);
+  glDeleteProgramsARB(1, &empty);
+}
+
 /* Runs the tests. */
 int main(int argc, char **argv) {
   sgl_context *ctx;
@@ -386,6 +482,7 @@ int main(int argc, char **argv) {
   test_fragments();
   test_primitives();
   test_perspective();
+  test_pixels();
   {
     GLenum e = glGetError();
     if (e != GL_NO_ERROR) {
