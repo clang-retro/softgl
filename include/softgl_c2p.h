@@ -22,6 +22,11 @@ typedef struct sgl_c2p_tables {
   uint16_t r[256], g[256], b[256]; /* the pen is (r[R] + g[G] + b[B]) >> shift */
   int shift;
   uint32_t index_mask;             /* color index mode: the pen is index & index_mask */
+  /* The dither: the level of a channel is (d[v] + threshold) >> 16. For
+   * 1 or 2 planes, dr is for the gray level. */
+  uint32_t dr[256], dg[256], db[256];
+  int gray;                        /* 1: the pen is a gray level */
+  int rshift, gshift;              /* the positions of the red and green levels */
 } sgl_c2p_tables;
 
 /* Fills the tables for depth planes (1 to 8), or for RGB 565 (16). */
@@ -38,6 +43,14 @@ void sgl_c2p_pens(const sgl_c2p_tables *t, const uint32_t *src, uint8_t *dst, in
 /* Changes n pixels of 32 bits to 16-bit pixels with the tables of depth
  * 16 (RGB 565). */
 void sgl_c2p_pens16(const sgl_c2p_tables *t, const uint32_t *src, uint16_t *dst, int n);
+
+/* As sgl_c2p_pens for RGBA mode, with an ordered dither (a 4 x 4 Bayer
+ * matrix). src is the start of row y of the frame. Use it when
+ * GL_DITHER is on. */
+void sgl_c2p_pens_dither(const sgl_c2p_tables *t, const uint32_t *src, uint8_t *dst, int n, int y);
+
+/* As sgl_c2p_pens16, with an ordered dither (see sgl_c2p_pens_dither). */
+void sgl_c2p_pens16_dither(const sgl_c2p_tables *t, const uint32_t *src, uint16_t *dst, int n, int y);
 
 /* Writes n pens (n a multiple of 8) to depth planes. planes[p] points
  * to the first byte of the row in plane p. */

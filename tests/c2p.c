@@ -140,12 +140,93 @@ static void test_565(void) {
                    out[3] == (((0x12 >> 3) << 11) | ((0x34 >> 2) << 5) | (0x56 >> 3)));
 }
 
+/* Gives the value 0 to 255 of channel c of a 16-bit RGB 565 pixel. */
+static int value565(uint16_t p, int c) {
+  if (c == 0) return ((p >> 11) & 31) * 255 / 31;
+  if (c == 1) return ((p >> 5) & 63) * 255 / 63;
+  return (p & 31) * 255 / 31;
+}
+
+/* Tests the ordered dither: black and white stay the same, and the mean
+ * of a 4 x 4 block of one color is near that color. */
+static void test_dither(void) {
+  static const uint32_t colors[4] = {0x404040u, 0x808080u, 0xC81E64u, 0x10F0A0u};
+  sgl_c2p_tables t;
+  uint8_t rgb[256][3];
+  int depth, k, x, y, c;
+  for (depth = 1; depth <= 9; depth++) {
+    int d = depth == 9 ? 16 : depth;
+    char what[64];
+    sgl_c2p_init(&t, d);
+    if (d <= 8) sgl_c2p_palette(d, rgb);
+    for (k = 0; k < 4; k++) {
+      long sum[3] = {0, 0, 0};
+      int bits[3];
+      for (y = 0; y < 4; y++) {
+        uint32_t src[4];
+        uint8_t pen[4];
+        uint16_t out[4];
+        for (x = 0; x < 4; x++) src[x] = 0xFF000000u | colors[k];
+        if (d == 16) {
+          sgl_c2p_pens16_dither(&t, src, out, 4, y);
+          for (x = 0; x < 4; x++)
+            for (c = 0; c < 3; c++) sum[c] += value565(out[x], c);
+        } else {
+          sgl_c2p_pens_dither(&t, src, pen, 4, y);
+          for (x = 0; x < 4; x++)
+            for (c = 0; c < 3; c++) sum[c] += rgb[pen[x]][c];
+        }
+      }
+      if (d == 16) {
+        bits[0] = bits[2] = 5;
+        bits[1] = 6;
+      } else if (d <= 2) {
+        bits[0] = bits[1] = bits[2] = d;
+      } else {
+        bits[0] = split[d][0];
+        bits[1] = split[d][1];
+        bits[2] = split[d][2];
+      }
+      for (c = 0; c < 3; c++) {
+        int want = (int)((colors[k] >> (16 - 8 * c)) & 0xFF), got = (int)(sum[c] / 16), err;
+        /* The gray level of 1 or 2 planes. */
+        if (d <= 2) {
+          uint32_t p = colors[k];
+          want = (int)((((p >> 16) & 0xFF) * 77u + ((p >> 8) & 0xFF) * 151u + (p & 0xFF) * 28u) >> 8);
+        }
+        err = got - want;
+        if (err < 0) err = -err;
+        /* One level is 255 / (2^bits - 1); the mean of 16 is within
+         * 1 / 16 of a level, and the palette rounds down. */
+        snprintf(what, sizeof what, "dither mean, depth %d, color %d, channel %d", d, k, c);
+        check(what, err <= 255 / ((1 << bits[c]) - 1) / 16 + 2);
+      }
+    }
+    {
+      uint32_t bw[2] = {0xFF000000u, 0xFFFFFFFFu};
+      uint8_t pen[2];
+      uint16_t out[2];
+      for (y = 0; y < 4; y++) {
+        snprintf(what, sizeof what, "dither black and white, depth %d", d);
+        if (d == 16) {
+          sgl_c2p_pens16_dither(&t, bw, out, 2, y);
+          check(what, out[0] == 0 && out[1] == 0xFFFF);
+        } else {
+          sgl_c2p_pens_dither(&t, bw, pen, 2, y);
+          check(what, pen[0] == 0 && pen[1] == (1 << d) - 1);
+        }
+      }
+    }
+  }
+}
+
 /* Runs the tests. */
 int main(void) {
   test_planes();
   test_interleaved();
   test_565();
   test_pens();
+  test_dither();
   if (failures) return 1;
   printf("PASS softgl c2p\n");
   return 0;

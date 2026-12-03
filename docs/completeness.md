@@ -23,8 +23,8 @@ The status words are:
 | 1.0 | Lighting, materials, `glColorMaterial` | Done | Eight lights. |
 | 1.0 | Texture coordinate generation | Done | Also normal map and reflection map (1.3). |
 | 1.0 | Points, lines, polygons, stipples, polygon modes | Done | |
-| 1.0 | Antialiasing (`GL_POINT_SMOOTH`, `GL_LINE_SMOOTH`, `GL_POLYGON_SMOOTH`) | State only | The specification permits aliased rasterization. |
-| 1.0 | Fog, scissor, alpha, stencil and depth tests, blending, dither | Done | Dither is state only. |
+| 1.0 | Antialiasing (`GL_POINT_SMOOTH`, `GL_LINE_SMOOTH`, `GL_POLYGON_SMOOTH`) | Done | 16 samples for each pixel. RGBA and color index mode. `tests/smooth.c` |
+| 1.0 | Fog, scissor, alpha, stencil and depth tests, blending, dither | Done | The buffer has 8 bits for each component. The Amiga and Atari back ends dither to the screen. |
 | 1.0 | Logical operation, masks | Done | |
 | 1.0 | Accumulation buffer | Done | |
 | 1.0 | Pixel operations, pixel store, pixel transfer, pixel maps | Done | |

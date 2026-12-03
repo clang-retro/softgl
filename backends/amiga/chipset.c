@@ -252,7 +252,10 @@ static void chip_present(void *user, sgl_context *c, const uint32_t *pixels, int
   }
   for (y = 0; y < height; y++) {
     int pixels_in_row = width < n ? width : n;
-    sgl_c2p_pens(&a->tables, pixels + (long)y * rowpixels, a->chunky, pixels_in_row, c->index_mode);
+    if (c->a.enabled[SGL_DITHER] && !c->index_mode)
+      sgl_c2p_pens_dither(&a->tables, pixels + (long)y * rowpixels, a->chunky, pixels_in_row, y);
+    else
+      sgl_c2p_pens(&a->tables, pixels + (long)y * rowpixels, a->chunky, pixels_in_row, c->index_mode);
     for (p = 0; p < a->depth; p++) planes[p] = (uint8_t *)bm->Planes[p] + (long)y * bm->BytesPerRow;
     x = 0;
     if (a->akiko)

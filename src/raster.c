@@ -96,6 +96,12 @@ typedef struct tunit {
 enum { SRC_CONSTANT = -1, SRC_PRIMARY = -2, SRC_PREVIOUS = -3, SRC_WHITE = -4 };
 
 /* The state of the fragment operations for one primitive. */
+/* Antialiasing uses AA_GRID x AA_GRID samples in each pixel. The
+ * coverage of a pixel is the number of samples in the primitive: 0 to
+ * AA_FULL. */
+#define AA_GRID 4
+#define AA_FULL (AA_GRID * AA_GRID)
+
 typedef struct frag {
   sgl_context *c;
   int x0, y0, x1, y1;          /* the pixels that can change: [x0, x1) x [y0, y1) */
@@ -131,6 +137,8 @@ typedef struct frag {
                                  * tests come after it */
   GLuint *count;                /* OpenGL 1.5: the counter of the active
                                  * occlusion query, or NULL */
+  int aa;                       /* antialiasing is on for the primitive */
+  int cov;                      /* the coverage of the pixel, 0 to AA_FULL */
 } frag;
 
 /* Fills the state of texture unit u (the k-th unit that is on) for a
@@ -358,6 +366,8 @@ static void setup_frag(frag *f, sgl_context *c) {
    * the alpha test, they come first: a fragment that fails them gets
    * no texture. */
   f->late_z = f->alpha_test;
+  f->aa = 0;
+  f->cov = AA_FULL;
 }
 
 /* Gives the logical operation op of the source value s and the
@@ -401,6 +411,12 @@ static inline int compare(GLenum func, uint32_t a, uint32_t b) {
 static inline int mul255(int a, int b) {
   int32_t t = SGL_MUL16(a, b) + 128;
   return (t + (t >> 8)) >> 8;
+}
+
+/* Antialiasing: multiplies the alpha (0 to 255) of a fragment by the
+ * coverage of its pixel. */
+static inline void apply_cov(const frag *f, int rgba[4]) {
+  if (f->aa) rgba[3] = (rgba[3] * f->cov + AA_FULL / 2) / AA_FULL;
 }
 
 /* Gives the texel index of x (any integer) by the wrap mode of a size
@@ -944,6 +960,8 @@ static inline void finish(const frag *f, uint32_t *px, int rgba[4], int fogf) {
 static void finish_index(const frag *f, uint32_t *px, int idx, int fogf) {
   uint32_t out;
   if (f->fog) idx += (int)(((int32_t)f->fog_index * (255 - fogf) + 127) / 255);
+  /* Antialiasing: the coverage replaces the 4 low bits of the index. */
+  if (f->aa) idx = (idx & ~15) | ((f->cov * 15 + AA_FULL / 2) / AA_FULL);
   out = (uint32_t)(idx < 0 ? 0 : idx) & f->index_max;
   if (f->logic) out = logic(f->logic_op, out, *px) & f->index_max;
   *px = ((*px & ~f->imask) | (out & f->imask)) & f->index_max;
@@ -1031,6 +1049,218 @@ static inline int32_t fplane_at(const fplane *fp, int x, int y) {
 }
 
 /* The values of a triangle that the span function reads. */
+/* Gives the edge function of the edge from a to b at p: positive on
+ * the left side. */
+static inline GLfloat edge_at(const GLfloat *a, const GLfloat *b, GLfloat px, GLfloat py) {
+  return (b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0]);
+}
+
+/* ---- Antialiasing ----
+ *
+ * A smooth point is a disc. A smooth line is a rectangle of the width
+ * of the line on the segment. A smooth polygon is its triangles. The
+ * coverage of a pixel is the number of its AA_GRID x AA_GRID samples
+ * in the shape. */
+
+/* An antialiased shape: a convex polygon of n vertices (3 or 4) that go
+ * counterclockwise, or a disc of center cx, cy and radius r. The
+ * polygon of a disc is the square around it. */
+typedef struct aa_shape {
+  GLfloat p[4][2];
+  int n;
+  int disc;
+  GLfloat cx, cy, r;
+} aa_shape;
+
+/* Makes the vertices of the polygon of s go counterclockwise. */
+static void aa_ccw(aa_shape *s) {
+  GLfloat area = 0.0f;
+  int i;
+  for (i = 0; i < s->n; i++) {
+    const GLfloat *a = s->p[i], *b = s->p[(i + 1) % s->n];
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  if (area < 0.0f)
+    for (i = 0; i < s->n / 2; i++) {
+      GLfloat t0 = s->p[i][0], t1 = s->p[i][1];
+      s->p[i][0] = s->p[s->n - 1 - i][0];
+      s->p[i][1] = s->p[s->n - 1 - i][1];
+      s->p[s->n - 1 - i][0] = t0;
+      s->p[s->n - 1 - i][1] = t1;
+    }
+}
+
+/* Makes s the disc of center cx, cy and radius r. */
+static void aa_disc(aa_shape *s, GLfloat cx, GLfloat cy, GLfloat r) {
+  s->disc = 1;
+  s->cx = cx;
+  s->cy = cy;
+  s->r = r;
+  s->n = 4;
+  s->p[0][0] = s->p[3][0] = cx - r;
+  s->p[1][0] = s->p[2][0] = cx + r;
+  s->p[0][1] = s->p[1][1] = cy - r;
+  s->p[2][1] = s->p[3][1] = cy + r;
+}
+
+/* Makes s the rectangle of width w on the segment from a to b. Gives 0
+ * when the segment has no length. */
+static int aa_rect(aa_shape *s, const GLfloat *a, const GLfloat *b, GLfloat w) {
+  GLfloat dx = b[0] - a[0], dy = b[1] - a[1], len = sqrtf(dx * dx + dy * dy), nx, ny;
+  if (len <= 0.0f) return 0;
+  nx = -dy / len * w * 0.5f;
+  ny = dx / len * w * 0.5f;
+  s->disc = 0;
+  s->n = 4;
+  s->p[0][0] = a[0] - nx;
+  s->p[0][1] = a[1] - ny;
+  s->p[1][0] = b[0] - nx;
+  s->p[1][1] = b[1] - ny;
+  s->p[2][0] = b[0] + nx;
+  s->p[2][1] = b[1] + ny;
+  s->p[3][0] = a[0] + nx;
+  s->p[3][1] = a[1] + ny;
+  aa_ccw(s);
+  return 1;
+}
+
+/* Gives the coverage (0 to AA_FULL) of pixel x, y by s. */
+static int aa_cover(const aa_shape *s, int x, int y) {
+  GLfloat x0 = (GLfloat)x, y0 = (GLfloat)y;
+  int i, j, k, n = 0;
+  if (s->disc) {
+    GLfloat r2 = s->r * s->r;
+    GLfloat fx = fabsf(x0 + 0.5f - s->cx) + 0.5f, fy = fabsf(y0 + 0.5f - s->cy) + 0.5f;
+    GLfloat nx = fx - 1.0f > 0.0f ? fx - 1.0f : 0.0f, ny = fy - 1.0f > 0.0f ? fy - 1.0f : 0.0f;
+    /* The far corner in the disc: all of the pixel; the near point out
+     * of it: none. */
+    if (fx * fx + fy * fy <= r2) return AA_FULL;
+    if (nx * nx + ny * ny > r2) return 0;
+    for (j = 0; j < AA_GRID; j++) {
+      GLfloat dy = y0 + ((GLfloat)j + 0.5f) / (GLfloat)AA_GRID - s->cy;
+      for (i = 0; i < AA_GRID; i++) {
+        GLfloat dx = x0 + ((GLfloat)i + 0.5f) / (GLfloat)AA_GRID - s->cx;
+        if (dx * dx + dy * dy <= r2) n++;
+      }
+    }
+    return n;
+  }
+  {
+    /* The pixel is in the polygon when its 4 corners are on the inner
+     * side of each edge, and out of it when its corners are all on the
+     * outer side of one edge. */
+    int inside = 1;
+    for (k = 0; k < s->n; k++) {
+      const GLfloat *a = s->p[k], *b = s->p[(k + 1) % s->n];
+      GLfloat e0 = edge_at(a, b, x0, y0), ex = b[1] - a[1], ey = b[0] - a[0];
+      GLfloat e1 = e0 - ex, e2 = e0 + ey, e3 = e0 - ex + ey;
+      GLfloat lo = e0, hi = e0;
+      if (e1 < lo) lo = e1;
+      if (e2 < lo) lo = e2;
+      if (e3 < lo) lo = e3;
+      if (e1 > hi) hi = e1;
+      if (e2 > hi) hi = e2;
+      if (e3 > hi) hi = e3;
+      if (hi < 0.0f) return 0;
+      if (lo < 0.0f) inside = 0;
+    }
+    if (inside) return AA_FULL;
+  }
+  for (j = 0; j < AA_GRID; j++) {
+    GLfloat py = y0 + ((GLfloat)j + 0.5f) / (GLfloat)AA_GRID;
+    for (i = 0; i < AA_GRID; i++) {
+      GLfloat px = x0 + ((GLfloat)i + 0.5f) / (GLfloat)AA_GRID;
+      for (k = 0; k < s->n; k++)
+        if (edge_at(s->p[k], s->p[(k + 1) % s->n], px, py) < 0.0f) break;
+      if (k == s->n) n++;
+    }
+  }
+  return n;
+}
+
+/* Gives the range of x of s in the rows y0 to y1 in lo and hi. Gives 0
+ * when s is not in the rows. */
+static int aa_extent(const aa_shape *s, GLfloat y0, GLfloat y1, GLfloat *lo, GLfloat *hi) {
+  int i, any = 0;
+  if (s->disc) {
+    GLfloat yc = s->cy < y0 ? y0 : s->cy > y1 ? y1 : s->cy, d = yc - s->cy, h;
+    d = s->r * s->r - d * d;
+    if (d < 0.0f) return 0;
+    h = sqrtf(d);
+    *lo = s->cx - h;
+    *hi = s->cx + h;
+    return 1;
+  }
+  for (i = 0; i < s->n; i++) {
+    const GLfloat *a = s->p[i], *b = s->p[(i + 1) % s->n];
+    GLfloat xa, xb, ya, yb, ca, cb, xc0, xc1;
+    if (a[1] <= b[1]) {
+      xa = a[0], ya = a[1], xb = b[0], yb = b[1];
+    } else {
+      xa = b[0], ya = b[1], xb = a[0], yb = a[1];
+    }
+    if (yb < y0 || ya > y1) continue;
+    ca = ya < y0 ? y0 : ya;
+    cb = yb > y1 ? y1 : yb;
+    if (yb == ya) {
+      xc0 = xa;
+      xc1 = xb;
+    } else {
+      xc0 = xa + (xb - xa) * (ca - ya) / (yb - ya);
+      xc1 = xa + (xb - xa) * (cb - ya) / (yb - ya);
+    }
+    if (xc1 < xc0) {
+      GLfloat t = xc0;
+      xc0 = xc1;
+      xc1 = t;
+    }
+    if (!any || xc0 < *lo) *lo = xc0;
+    if (!any || xc1 > *hi) *hi = xc1;
+    any = 1;
+  }
+  return any;
+}
+
+/* The most pixels of one call of an aa_row_fn. */
+#define AA_CHUNK 64
+
+/* Draws pixels x to x + n - 1 of row y with the coverages cov (0 for
+ * some). */
+typedef void (*aa_row_fn)(void *user, int y, int x, int n, const unsigned char *cov);
+
+/* Finds the coverage of the pixels of s in the rectangle [x0, x1) x
+ * [y0, y1) and gives them to fn in groups of a row. */
+static void aa_walk(const aa_shape *s, int x0, int y0, int x1, int y1, aa_row_fn fn, void *user) {
+  GLfloat ymin = s->p[0][1], ymax = s->p[0][1];
+  unsigned char cov[AA_CHUNK];
+  int i, y, ya, yb;
+  for (i = 1; i < s->n; i++) {
+    if (s->p[i][1] < ymin) ymin = s->p[i][1];
+    if (s->p[i][1] > ymax) ymax = s->p[i][1];
+  }
+  ya = (int)floorf(ymin);
+  yb = (int)floorf(ymax);
+  if (ya < y0) ya = y0;
+  if (yb > y1 - 1) yb = y1 - 1;
+  for (y = ya; y <= yb; y++) {
+    GLfloat lo, hi;
+    int xa, xb, x;
+    if (!aa_extent(s, (GLfloat)y, (GLfloat)y + 1.0f, &lo, &hi)) continue;
+    xa = (int)floorf(lo);
+    xb = (int)floorf(hi);
+    if (xa < x0) xa = x0;
+    if (xb > x1 - 1) xb = x1 - 1;
+    for (x = xa; x <= xb; x += AA_CHUNK) {
+      int n = xb - x + 1 < AA_CHUNK ? xb - x + 1 : AA_CHUNK, any = 0;
+      for (i = 0; i < n; i++) {
+        cov[i] = (unsigned char)aa_cover(s, x + i, y);
+        any |= cov[i];
+      }
+      if (any) fn(user, y, x, n, cov);
+    }
+  }
+}
+
 typedef struct tri {
   plane z, r, g, b, al, fog, sr, sg, sb;
   plane s[SGL_MAX_TEXTURE_UNITS], t[SGL_MAX_TEXTURE_UNITS], q[SGL_MAX_TEXTURE_UNITS];
@@ -1193,6 +1423,7 @@ static void span(const frag *f, const tri *t, int y, int xs, int xe) {
       rgba[1] = add255(rgba[1], t->flat_sec[1]);
       rgba[2] = add255(rgba[2], t->flat_sec[2]);
     }
+    apply_cov(f, rgba);
     if (f->alpha_test && !compare(f->afunc, (uint32_t)rgba[3], (uint32_t)f->aref)) goto next;
     if (f->late_z && !test_z(f, di, (uint32_t)z)) goto next;
     if (f->write_color) finish(f, cp, rgba, col(fg));
@@ -1387,6 +1618,7 @@ static void fp_fragment(fpstate *s, int x, int y, GLfloat z, GLfloat (*in)[4]) {
     fogf = (int)(sgl_fog_of(c, s->fog_mode, in[SGL_FP_IN_FOGC][0]) * 255.0f + 0.5f);
   row = (long)(c->height - 1 - y);
   di = (size_t)row * (size_t)c->width + (size_t)x;
+  apply_cov(f, rgba);
   if (f->alpha_test && !compare(f->afunc, (uint32_t)rgba[3], (uint32_t)f->aref)) return;
   if (!test_z(f, di, (uint32_t)fix(z * (GLfloat)SGL_Z_MAX))) return;
   if (f->write_color) finish(f, c->color + row * c->rowpixels + x, rgba, fogf);
@@ -1416,11 +1648,6 @@ static void fp_pixel(sgl_context *c, int x, int y, uint32_t z, const GLfloat rgb
   fp_fragment(&s, x, y, zf, in);
 }
 
-/* Gives the edge function of the edge from a to b at p: positive on
- * the left side. */
-static inline GLfloat edge_at(const GLfloat *a, const GLfloat *b, GLfloat px, GLfloat py) {
-  return (b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0]);
-}
 
 /* Tells if the edge from a to b is a top or a left edge of a triangle
  * whose vertices go counterclockwise: such an edge has its pixels. */
@@ -1438,7 +1665,9 @@ static void fp_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b
   GLfloat vin[3][SGL_FP_INPUTS][4], in[SGL_FP_INPUTS][4];
   GLfloat area, inv, zoff = 0.0f, fminx, fmaxx, fminy, fmaxy;
   int x0, x1, y0, y1, x, y, i, k, r, tl[3];
+  aa_shape sh;
   if (!fp_setup(&s, c)) return;
+  s.f.aa = c->a.enabled[SGL_POLYGON_SMOOTH];
   v[0] = a;
   v[1] = b;
   v[2] = d;
@@ -1455,6 +1684,9 @@ static void fp_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b
   tl[0] = top_left(v[1]->win, v[2]->win);
   tl[1] = top_left(v[2]->win, v[0]->win);
   tl[2] = top_left(v[0]->win, v[1]->win);
+  sh.disc = 0;
+  sh.n = 3;
+  for (i = 0; i < 3; i++) memcpy(sh.p[i], v[i]->win, sizeof sh.p[i]);
   {
     /* The gradients of z and of the texture coordinates. */
     GLfloat e1x = v[1]->win[0] - v[0]->win[0], e1y = v[1]->win[1] - v[0]->win[1];
@@ -1508,8 +1740,15 @@ static void fp_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b
       l[0] = edge_at(v[1]->win, v[2]->win, px, py);
       l[1] = edge_at(v[2]->win, v[0]->win, px, py);
       l[2] = edge_at(v[0]->win, v[1]->win, px, py);
-      if (l[0] < 0.0f || l[1] < 0.0f || l[2] < 0.0f) continue;
-      if ((l[0] == 0.0f && !tl[0]) || (l[1] == 0.0f && !tl[1]) || (l[2] == 0.0f && !tl[2])) continue;
+      if (s.f.aa) {
+        /* Antialiasing: the pixels that the triangle covers in part
+         * also have fragments. */
+        s.f.cov = aa_cover(&sh, x, y);
+        if (!s.f.cov) continue;
+      } else {
+        if (l[0] < 0.0f || l[1] < 0.0f || l[2] < 0.0f) continue;
+        if ((l[0] == 0.0f && !tl[0]) || (l[1] == 0.0f && !tl[1]) || (l[2] == 0.0f && !tl[2])) continue;
+      }
       for (i = 0; i < 3; i++) l[i] *= inv;
       z = l[0] * v[0]->win[2] + l[1] * v[1]->win[2] + l[2] * v[2]->win[2] + zoff;
       /* Perspective: the weights of the vertices by 1 / w. */
@@ -1530,39 +1769,107 @@ static void fp_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b
   }
 }
 
+/* The state of an antialiased point or line of a fragment program for
+ * fp_aa_row. For a point, a is NULL. */
+typedef struct fp_aa {
+  fpstate *s;
+  const sgl_vertex *a, *b;
+  GLfloat (*va)[4], (*vb)[4], (*in)[4];
+  GLfloat z, w;                 /* the window z and 1 / w of a point */
+  int stipple;
+  GLfloat ux, uy, len;          /* a line: the direction and the length */
+} fp_aa;
+
+/* Sets the inputs in (and z and w) of a fragment program at u (0 at a,
+ * 1 at b) on the line from a to b, whose inputs are va and vb. */
+static void fp_line_at(const fpstate *s, const sgl_vertex *a, const sgl_vertex *b, GLfloat (*va)[4],
+                       GLfloat (*vb)[4], GLfloat u, GLfloat (*in)[4], GLfloat *z, GLfloat *w) {
+  GLfloat wa = (1.0f - u) * a->win[3], wb = u * b->win[3], sum = wa + wb;
+  int r, k;
+  *z = a->win[2] + (b->win[2] - a->win[2]) * u;
+  *w = sum;
+  if (sum != 0.0f) {
+    wa /= sum;
+    wb /= sum;
+  }
+  for (r = 1; r < SGL_FP_INPUTS; r++) {
+    if (!(s->reads & (1u << r))) continue;
+    for (k = 0; k < 4; k++) in[r][k] = wa * va[r][k] + wb * vb[r][k];
+  }
+}
+
+/* Draws the pixels of a row of an antialiased point or line of a
+ * fragment program (see aa_row_fn). */
+static void fp_aa_row(void *user, int y, int x, int n, const unsigned char *cov) {
+  fp_aa *p = (fp_aa *)user;
+  sgl_context *c = p->s->f.c;
+  int i;
+  for (i = 0; i < n; i++) {
+    GLfloat z = p->z, w = p->w;
+    if (!cov[i]) continue;
+    if (p->a) {
+      const sgl_vertex *a = p->a;
+      GLfloat d = ((GLfloat)(x + i) + 0.5f - a->win[0]) * p->ux + ((GLfloat)y + 0.5f - a->win[1]) * p->uy;
+      if (d < 0.0f) d = 0.0f;
+      if (d > p->len) d = p->len;
+      if (p->stipple) {
+        int bit = ((int)d / c->a.line_repeat) & 15;
+        if (!((c->a.line_pattern >> bit) & 1)) continue;
+      }
+      fp_line_at(p->s, a, p->b, p->va, p->vb, d / p->len, p->in, &z, &w);
+    }
+    p->in[SGL_FP_IN_WPOS][0] = (GLfloat)(x + i) + 0.5f;
+    p->in[SGL_FP_IN_WPOS][1] = (GLfloat)y + 0.5f;
+    p->in[SGL_FP_IN_WPOS][2] = z;
+    p->in[SGL_FP_IN_WPOS][3] = w;
+    p->s->f.cov = cov[i];
+    fp_fragment(p->s, x + i, y, z, p->in);
+  }
+}
+
 /* Draws a line with the fragment program of c (see sgl_raster_line). */
 static void fp_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, int side, const GLfloat *flat) {
   fpstate s;
   GLfloat va[SGL_FP_INPUTS][4], vb[SGL_FP_INPUTS][4], in[SGL_FP_INPUTS][4];
   GLfloat dx = b->win[0] - a->win[0], dy = b->win[1] - a->win[1];
   GLfloat len = fabsf(dx) > fabsf(dy) ? fabsf(dx) : fabsf(dy);
-  int steps, i, w, k, r, xmajor = fabsf(dx) >= fabsf(dy);
+  int steps, i, w, k, xmajor = fabsf(dx) >= fabsf(dy);
   int stipple = c->a.enabled[SGL_LINE_STIPPLE];
   if (!fp_setup(&s, c)) return;
   s.f.stipple = 0;
   fp_vertex_inputs(c, a, side, flat, va);
   fp_vertex_inputs(c, b, side, flat, vb);
+  if (c->a.enabled[SGL_LINE_SMOOTH]) {
+    aa_shape sh;
+    fp_aa p;
+    if (!aa_rect(&sh, a->win, b->win, c->a.line_width)) return;
+    s.f.aa = 1;
+    memset(&p, 0, sizeof p);
+    p.s = &s;
+    p.a = a;
+    p.b = b;
+    p.va = va;
+    p.vb = vb;
+    p.in = in;
+    p.stipple = stipple;
+    p.len = sqrtf(dx * dx + dy * dy);
+    p.ux = dx / p.len;
+    p.uy = dy / p.len;
+    aa_walk(&sh, s.f.x0, s.f.y0, s.f.x1, s.f.y1, fp_aa_row, &p);
+    return;
+  }
   steps = (int)(len + 0.5f);
   if (steps < 1) steps = 1;
   w = (int)(c->a.line_width + 0.5f);
   if (w < 1) w = 1;
   for (i = 0; i < steps; i++) {
     GLfloat u = ((GLfloat)i + 0.5f) / (GLfloat)steps;
-    GLfloat x = a->win[0] + dx * u, y = a->win[1] + dy * u;
-    GLfloat z = a->win[2] + (b->win[2] - a->win[2]) * u;
-    GLfloat wa = (1.0f - u) * a->win[3], wb = u * b->win[3], sum = wa + wb;
+    GLfloat x = a->win[0] + dx * u, y = a->win[1] + dy * u, z, sum;
     if (stipple) {
       int bit = (i / c->a.line_repeat) & 15;
       if (!((c->a.line_pattern >> bit) & 1)) continue;
     }
-    if (sum != 0.0f) {
-      wa /= sum;
-      wb /= sum;
-    }
-    for (r = 1; r < SGL_FP_INPUTS; r++) {
-      if (!(s.reads & (1u << r))) continue;
-      for (k = 0; k < 4; k++) in[r][k] = wa * va[r][k] + wb * vb[r][k];
-    }
+    fp_line_at(&s, a, b, va, vb, u, in, &z, &sum);
     for (k = 0; k < w; k++) {
       int o = k - (w - 1) / 2;
       int px = (int)floorf(x) + (xmajor ? 0 : o), py = (int)floorf(y) + (xmajor ? o : 0);
@@ -1576,8 +1883,9 @@ static void fp_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, in
 }
 
 /* Draws a point of size sz (pixels across) at a with the fragment
- * program of c (see sgl_raster_point). */
-static void fp_point(sgl_context *c, const sgl_vertex *a, int side, int size, GLfloat sz) {
+ * program of c (see sgl_raster_point). smooth is nonzero for an
+ * antialiased point. */
+static void fp_point(sgl_context *c, const sgl_vertex *a, int side, int size, GLfloat sz, int smooth) {
   fpstate s;
   GLfloat in[SGL_FP_INPUTS][4];
   int x0, y0, x, y, u;
@@ -1585,6 +1893,19 @@ static void fp_point(sgl_context *c, const sgl_vertex *a, int side, int size, GL
   if (!fp_setup(&s, c)) return;
   s.f.stipple = 0;
   fp_vertex_inputs(c, a, side, NULL, in);
+  if (smooth) {
+    aa_shape sh;
+    fp_aa p;
+    aa_disc(&sh, a->win[0], a->win[1], sz * 0.5f);
+    s.f.aa = 1;
+    memset(&p, 0, sizeof p);
+    p.s = &s;
+    p.in = in;
+    p.z = a->win[2];
+    p.w = a->win[3];
+    aa_walk(&sh, s.f.x0, s.f.y0, s.f.x1, s.f.y1, fp_aa_row, &p);
+    return;
+  }
   x0 = (int)floorf(a->win[0] - (GLfloat)(size - 1) * 0.5f);
   y0 = (int)floorf(a->win[1] - (GLfloat)(size - 1) * 0.5f);
   for (y = y0; y < y0 + size; y++) {
@@ -1610,6 +1931,28 @@ static void fp_point(sgl_context *c, const sgl_vertex *a, int side, int size, GL
   }
 }
 
+/* The state of an antialiased triangle for tri_aa_row. */
+typedef struct tri_aa {
+  frag *f;
+  const tri *t;
+} tri_aa;
+
+/* Draws the pixels of a row of an antialiased triangle (see aa_row_fn):
+ * the spans of pixels with the same coverage. */
+static void tri_aa_row(void *user, int y, int x, int n, const unsigned char *cov) {
+  tri_aa *s = (tri_aa *)user;
+  int i = 0;
+  while (i < n) {
+    int j = i + 1;
+    while (j < n && cov[j] == cov[i]) j++;
+    if (cov[i]) {
+      s->f->cov = cov[i];
+      (s->f->index_mode ? span_index : span)(s->f, s->t, y, x + i, x + j);
+    }
+    i = j;
+  }
+}
+
 /* Gives the first pixel whose center is at or right of x (or above y). */
 static inline int first_pixel(GLfloat x) { return (int)ceilf(x - 0.5f); }
 
@@ -1631,9 +1974,12 @@ void sgl_raster_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *
     fp_triangle(c, a, b, d, side, flat, offset);
     return;
   }
-  if (c->be && c->be->triangle && sgl_be_triangle(c, a, b, d, side, flat, offset)) return;
+  if (c->be && c->be->triangle && !c->a.enabled[SGL_POLYGON_SMOOTH] &&
+      sgl_be_triangle(c, a, b, d, side, flat, offset))
+    return;
   setup_frag(&f, c);
   if (f.x0 >= f.x1 || f.y0 >= f.y1) return;
+  f.aa = c->a.enabled[SGL_POLYGON_SMOOTH];
   units = sgl_texture_units(c);
   xy[0] = b->win[0] - a->win[0];
   xy[1] = b->win[1] - a->win[1];
@@ -1833,7 +2179,7 @@ void sgl_raster_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *
   }
   /* A triangle of one color with no test and no operation on the
    * fragments is a fill of each span with one value. */
-  if (!t.smooth && !f.ntex && !f.depth_test && !f.stencil && !f.blend && !f.alpha_test && !f.fog &&
+  if (!f.aa && !t.smooth && !f.ntex && !f.depth_test && !f.stencil && !f.blend && !f.alpha_test && !f.fog &&
       !f.masked && f.write_color && !f.stipple && !f.logic &&
       (!f.index_mode || f.imask == f.index_max)) {
     if (f.index_mode) {
@@ -1851,6 +2197,20 @@ void sgl_raster_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *
    * the work of the hardware. */
   if (fill == 2 ? (c->be_pending & SGL_BE_HARDWARE) != 0 : c->be_pending != 0) sgl_be_finish_work(c);
   if (fill == 2) c->be_pending |= SGL_BE_ASYNC;
+  if (f.aa) {
+    aa_shape sh;
+    tri_aa ta;
+    sh.disc = 0;
+    sh.n = 3;
+    memcpy(sh.p[0], a->win, sizeof sh.p[0]);
+    memcpy(sh.p[1], b->win, sizeof sh.p[1]);
+    memcpy(sh.p[2], d->win, sizeof sh.p[2]);
+    aa_ccw(&sh);
+    ta.f = &f;
+    ta.t = &t;
+    aa_walk(&sh, f.x0, f.y0, f.x1, f.y1, tri_aa_row, &ta);
+    return;
+  }
   /* Sort by y, bottom first. */
   v[0] = a;
   v[1] = b;
@@ -1961,6 +2321,7 @@ static void plot(const frag *f, const tri *t, int x, int y, uint32_t z, const in
     rgba[1] = add255(rgba[1], t->flat_sec[1]);
     rgba[2] = add255(rgba[2], t->flat_sec[2]);
   }
+  apply_cov(f, rgba);
   if (f->alpha_test && !compare(f->afunc, (uint32_t)rgba[3], (uint32_t)f->aref)) return;
   if (f->late_z && !test_z(f, di, z)) return;
   if (f->write_color) finish(f, c->color + row * c->rowpixels + x, rgba, fogf);
@@ -1988,26 +2349,129 @@ static void setup_simple_texture(frag *f, tri *t) {
 /* Gives a color 0 to 1 as an integer 0 to 255. */
 static inline int byte(GLfloat v) { return (int)(sgl_clamp01(v) * 255.0f + 0.5f); }
 
+/* The state of a line for line_at and line_aa_row. */
+typedef struct line_state {
+  sgl_context *c;
+  frag *f;
+  tri *t;
+  const sgl_vertex *a, *b;
+  int side;
+  const GLfloat *flat;
+  int stipple;
+  GLfloat ux, uy, len;          /* the direction (length 1) and the length */
+} line_state;
+
+/* Gives the color (rgba), the fog factor (fogf) and the texture
+ * coordinates (tc) of line l at u (0 at a, 1 at b). It also sets the
+ * secondary color of the tri of l. */
+static void line_at(const line_state *l, GLfloat u, int rgba[4], int *fogf, GLfloat (*tc)[4]) {
+  sgl_context *c = l->c;
+  const sgl_vertex *a = l->a, *b = l->b;
+  const GLfloat *flat = l->flat;
+  int side = l->side, k;
+  if (c->index_mode) {
+    const GLfloat *ca = a->color[side], *cb = b->color[side];
+    rgba[0] = (int)((flat ? flat[0] : ca[0] + (cb[0] - ca[0]) * u) + 0.5f);
+  } else if (flat) {
+    rgba[0] = byte(flat[0]);
+    rgba[1] = byte(flat[1]);
+    rgba[2] = byte(flat[2]);
+    rgba[3] = byte(flat[3]);
+  } else {
+    const GLfloat *ca = a->color[side], *cb = b->color[side];
+    rgba[0] = byte(ca[0] + (cb[0] - ca[0]) * u);
+    rgba[1] = byte(ca[1] + (cb[1] - ca[1]) * u);
+    rgba[2] = byte(ca[2] + (cb[2] - ca[2]) * u);
+    rgba[3] = byte(ca[3] + (cb[3] - ca[3]) * u);
+  }
+  *fogf = byte(a->fog + (b->fog - a->fog) * u);
+  if (l->t->sec)
+    for (k = 0; k < 3; k++)
+      l->t->flat_sec[k] =
+          byte(flat ? c->flat_spec[k] : a->spec[side][k] + (b->spec[side][k] - a->spec[side][k]) * u);
+  for (k = 0; k < l->f->ntex; k++) {
+    const GLfloat *ta = a->tex[l->f->unit[k]], *tb = b->tex[l->f->unit[k]];
+    tc[k][0] = ta[0] + (tb[0] - ta[0]) * u;
+    tc[k][1] = ta[1] + (tb[1] - ta[1]) * u;
+    tc[k][2] = ta[3] + (tb[3] - ta[3]) * u;
+    tc[k][3] = ta[2] + (tb[2] - ta[2]) * u;
+  }
+}
+
+/* Gives the parameter u (0 to 1) of the point of line l nearest to the
+ * center of pixel x, y. Gives -1 when the line stipple removes the
+ * pixel: the stipple counts the pixels along the line. */
+static GLfloat line_param(const line_state *l, int x, int y) {
+  sgl_context *c = l->c;
+  GLfloat d = ((GLfloat)x + 0.5f - l->a->win[0]) * l->ux + ((GLfloat)y + 0.5f - l->a->win[1]) * l->uy;
+  if (d < 0.0f) d = 0.0f;
+  if (d > l->len) d = l->len;
+  if (l->stipple) {
+    int bit = ((int)d / c->a.line_repeat) & 15;
+    if (!((c->a.line_pattern >> bit) & 1)) return -1.0f;
+  }
+  return d / l->len;
+}
+
+/* Draws the pixels of a row of an antialiased line (see aa_row_fn). */
+static void line_aa_row(void *user, int y, int x, int n, const unsigned char *cov) {
+  line_state *l = (line_state *)user;
+  int i, rgba[4], fogf;
+  GLfloat tc[SGL_MAX_TEXTURE_UNITS][4];
+  for (i = 0; i < n; i++) {
+    GLfloat u, z;
+    if (!cov[i]) continue;
+    u = line_param(l, x + i, y);
+    if (u < 0.0f) continue;
+    z = l->a->win[2] + (l->b->win[2] - l->a->win[2]) * u;
+    line_at(l, u, rgba, &fogf, tc);
+    l->f->cov = cov[i];
+    plot(l->f, l->t, x + i, y, (uint32_t)fix(sgl_clamp01(z) * (GLfloat)SGL_Z_MAX), rgba, fogf,
+         (const GLfloat(*)[4])tc);
+  }
+}
+
 /* Draws a line (see sgl.h). */
 void sgl_raster_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, int side,
                      const GLfloat *flat, GLfloat offset) {
   frag f;
   tri t;
+  line_state l;
   GLfloat dx = b->win[0] - a->win[0], dy = b->win[1] - a->win[1];
   GLfloat len = fabsf(dx) > fabsf(dy) ? fabsf(dx) : fabsf(dy);
   int steps, i, w, k, xmajor = fabsf(dx) >= fabsf(dy);
-  int stipple = c->a.enabled[SGL_LINE_STIPPLE];
+  int smooth = c->a.enabled[SGL_LINE_SMOOTH];
   (void)offset;
   if (c->fp) {
     fp_line(c, a, b, side, flat);
     return;
   }
-  if (c->be && c->be->line && sgl_be_line(c, a, b, side, flat)) return;
+  if (!smooth && c->be && c->be->line && sgl_be_line(c, a, b, side, flat)) return;
   sgl_be_wait(c);
   setup_frag(&f, c);
   if (f.x0 >= f.x1 || f.y0 >= f.y1) return;
   setup_simple_texture(&f, &t);
   t.sec = c->sec_on ? 2 : 0;
+  l.c = c;
+  l.f = &f;
+  l.t = &t;
+  l.a = a;
+  l.b = b;
+  l.side = side;
+  l.flat = flat;
+  l.stipple = c->a.enabled[SGL_LINE_STIPPLE];
+  if (smooth) {
+    /* Antialiasing: a rectangle of the width of the line (not rounded)
+     * on the segment, with no extension at the ends. */
+    aa_shape sh;
+    if (!aa_rect(&sh, a->win, b->win, c->a.line_width)) return;
+    l.len = sqrtf(dx * dx + dy * dy);
+    l.ux = dx / l.len;
+    l.uy = dy / l.len;
+    f.aa = 1;
+    aa_walk(&sh, f.x0, f.y0, f.x1, f.y1, line_aa_row, &l);
+    return;
+  }
   steps = (int)(len + 0.5f);
   if (steps < 1) steps = 1;
   w = (int)(c->a.line_width + 0.5f);
@@ -2018,43 +2482,38 @@ void sgl_raster_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, i
     GLfloat z = a->win[2] + (b->win[2] - a->win[2]) * u;
     int rgba[4], fogf;
     GLfloat tc[SGL_MAX_TEXTURE_UNITS][4];
-    if (stipple) {
+    if (l.stipple) {
       int bit = (i / c->a.line_repeat) & 15;
       if (!((c->a.line_pattern >> bit) & 1)) continue;
     }
-    if (c->index_mode) {
-      const GLfloat *ca = a->color[side], *cb = b->color[side];
-      rgba[0] = (int)((flat ? flat[0] : ca[0] + (cb[0] - ca[0]) * u) + 0.5f);
-    } else if (flat) {
-      rgba[0] = byte(flat[0]);
-      rgba[1] = byte(flat[1]);
-      rgba[2] = byte(flat[2]);
-      rgba[3] = byte(flat[3]);
-    } else {
-      const GLfloat *ca = a->color[side], *cb = b->color[side];
-      rgba[0] = byte(ca[0] + (cb[0] - ca[0]) * u);
-      rgba[1] = byte(ca[1] + (cb[1] - ca[1]) * u);
-      rgba[2] = byte(ca[2] + (cb[2] - ca[2]) * u);
-      rgba[3] = byte(ca[3] + (cb[3] - ca[3]) * u);
-    }
-    fogf = byte(a->fog + (b->fog - a->fog) * u);
-    if (t.sec) {
-      int i2;
-      for (i2 = 0; i2 < 3; i2++)
-        t.flat_sec[i2] = byte(flat ? c->flat_spec[i2] : a->spec[side][i2] + (b->spec[side][i2] - a->spec[side][i2]) * u);
-    }
-    for (k = 0; k < f.ntex; k++) {
-      const GLfloat *ta = a->tex[f.unit[k]], *tb = b->tex[f.unit[k]];
-      tc[k][0] = ta[0] + (tb[0] - ta[0]) * u;
-      tc[k][1] = ta[1] + (tb[1] - ta[1]) * u;
-      tc[k][2] = ta[3] + (tb[3] - ta[3]) * u;
-      tc[k][3] = ta[2] + (tb[2] - ta[2]) * u;
-    }
+    line_at(&l, u, rgba, &fogf, tc);
     for (k = 0; k < w; k++) {
       int o = k - (w - 1) / 2;
       int px = (int)floorf(x) + (xmajor ? 0 : o), py = (int)floorf(y) + (xmajor ? o : 0);
-      plot(&f, &t, px, py, (uint32_t)fix(sgl_clamp01(z) * (GLfloat)SGL_Z_MAX), rgba, fogf, tc);
+      plot(&f, &t, px, py, (uint32_t)fix(sgl_clamp01(z) * (GLfloat)SGL_Z_MAX), rgba, fogf,
+           (const GLfloat(*)[4])tc);
     }
+  }
+}
+
+/* The state of an antialiased point for point_aa_row. */
+typedef struct point_aa {
+  frag *f;
+  const tri *t;
+  uint32_t z;
+  const int *rgba;
+  int fogf;
+  const GLfloat (*tc)[4];
+} point_aa;
+
+/* Draws the pixels of a row of an antialiased point (see aa_row_fn). */
+static void point_aa_row(void *user, int y, int x, int n, const unsigned char *cov) {
+  point_aa *p = (point_aa *)user;
+  int i;
+  for (i = 0; i < n; i++) {
+    if (!cov[i]) continue;
+    p->f->cov = cov[i];
+    plot(p->f, p->t, x + i, y, p->z, p->rgba, p->fogf, p->tc);
   }
 }
 
@@ -2067,11 +2526,13 @@ void sgl_raster_point(sgl_context *c, const sgl_vertex *a, int side, GLfloat off
   GLfloat tc[SGL_MAX_TEXTURE_UNITS][4];
   uint32_t z = (uint32_t)fix(sgl_clamp01(a->win[2]) * (GLfloat)SGL_Z_MAX);
   int sprite = c->a.enabled[SGL_POINT_SPRITE], replace = 0;
+  /* With point sprites, the point is a square: no antialiasing. */
+  int smooth = c->a.enabled[SGL_POINT_SMOOTH] && !sprite;
   (void)offset;
   if (sprite)
     for (k = 0; k < SGL_MAX_TEXTURE_UNITS; k++) replace |= c->a.coord_replace[k];
   /* A back end does not make the point sprite coordinates. */
-  if (!replace && !c->fp && c->be && c->be->point && sgl_be_point(c, a, side)) return;
+  if (!replace && !smooth && !c->fp && c->be && c->be->point && sgl_be_point(c, a, side)) return;
   sgl_be_wait(c);
   setup_frag(&f, c);
   if (f.x0 >= f.x1 || f.y0 >= f.y1) return;
@@ -2096,7 +2557,7 @@ void sgl_raster_point(sgl_context *c, const sgl_vertex *a, int side, GLfloat off
   size = (int)(sz + 0.5f);
   if (size < 1) size = 1;
   if (c->fp) {
-    fp_point(c, a, side, size, sz);
+    fp_point(c, a, side, size, sz, smooth);
     return;
   }
   x0 = (int)floorf(a->win[0] - (GLfloat)(size - 1) * 0.5f);
@@ -2111,6 +2572,21 @@ void sgl_raster_point(sgl_context *c, const sgl_vertex *a, int side, GLfloat off
     tc[k][1] = a->tex[f.unit[k]][1];
     tc[k][2] = a->tex[f.unit[k]][3];
     tc[k][3] = a->tex[f.unit[k]][2];
+  }
+  if (smooth) {
+    /* Antialiasing: a disc of diameter sz (not rounded). */
+    aa_shape sh;
+    point_aa p;
+    aa_disc(&sh, a->win[0], a->win[1], sz * 0.5f);
+    f.aa = 1;
+    p.f = &f;
+    p.t = &t;
+    p.z = z;
+    p.rgba = rgba;
+    p.fogf = byte(a->fog);
+    p.tc = (const GLfloat(*)[4])tc;
+    aa_walk(&sh, f.x0, f.y0, f.x1, f.y1, point_aa_row, &p);
+    return;
   }
   if (!replace) {
     for (y = y0; y < y0 + size; y++)

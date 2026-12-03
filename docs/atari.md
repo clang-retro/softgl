@@ -97,7 +97,9 @@ the job can use `-O2` again.
   the CPU.
 - **No hardware tests.** Hatari is the only test. A test on a real
   machine is necessary.
-- **No dithering.** With bit planes, each pixel goes to the nearest pen.
+- **Dithering.** With `GL_DITHER` on (the initial value), the pens and
+  the RGB 565 pixels get an ordered dither (a 4 x 4 Bayer matrix). With
+  `GL_DITHER` off, each pixel goes to the nearest lower pen.
 - **The screen** must be in ST RAM, because the video hardware reads
   only ST RAM.
 - **One context at a time.** TOS has no thread-local storage.
