@@ -305,6 +305,7 @@ typedef struct sgl_shared {
   sgl_buffer *buffers[64];   /* a hash table by name (OpenGL 1.5) */
   struct sgl_program *programs[64]; /* a hash table by name (program.c) */
   struct sgl_renderbuffer *renderbuffers[64]; /* a hash table by name (fbo.c) */
+  struct sgl_atifs *ati_shaders;    /* a list (atifs.c) */
   GLuint next_list, next_texture, next_buffer, next_program, next_renderbuffer;
 } sgl_shared;
 
@@ -364,6 +365,9 @@ enum sgl_cap {
   /* GL_ARB_vertex_program and GL_ARB_fragment_program. */
   SGL_VERTEX_PROGRAM, SGL_FRAGMENT_PROGRAM, SGL_VERTEX_PROGRAM_POINT_SIZE,
   SGL_VERTEX_PROGRAM_TWO_SIDE,
+  /* GL_NV_register_combiners, GL_NV_register_combiners2 and
+   * GL_ATI_fragment_shader. */
+  SGL_REGISTER_COMBINERS, SGL_PER_STAGE_CONSTANTS, SGL_FRAGMENT_SHADER_ATI,
   /* The imaging subset (GL_ARB_imaging). */
   SGL_COLOR_TABLE, SGL_POST_CONVOLUTION_COLOR_TABLE, SGL_POST_COLOR_MATRIX_COLOR_TABLE,
   SGL_CONVOLUTION_1D, SGL_CONVOLUTION_2D, SGL_SEPARABLE_2D, SGL_HISTOGRAM, SGL_MINMAX,
@@ -376,6 +380,33 @@ enum sgl_cap {
 /* Gives the index in sgl_attrib.enabled of capability k of texture
  * unit u. */
 #define SGL_UCAP(u, k) (SGL_UNIT_CAPS + (u) * SGL_UNIT_CAP_COUNT + (k))
+
+/* The number of general combiner stages (GL_NV_register_combiners). */
+#define SGL_MAX_COMBINERS 8
+
+/* An input variable of a combiner: the register, the mapping and the
+ * component usage. */
+typedef struct sgl_rc_var {
+  GLenum input, mapping, usage;
+} sgl_rc_var;
+
+/* A general combiner stage. Index p is the portion: 0 for RGB, 1 for
+ * alpha. */
+typedef struct sgl_rc_stage {
+  sgl_rc_var var[2][4];            /* the variables A to D */
+  GLenum ab[2], cd[2], sum[2];     /* the output registers */
+  GLenum scale[2], bias[2];
+  GLint abdot[2], cddot[2], mux[2];
+  GLfloat constant[2][4];          /* GL_NV_register_combiners2 */
+} sgl_rc_stage;
+
+/* The state of the register combiners (in the group GL_TEXTURE_BIT). */
+typedef struct sgl_rc {
+  sgl_rc_stage stage[SGL_MAX_COMBINERS];
+  sgl_rc_var final[7];             /* the variables A to G */
+  GLfloat constant[2][4];
+  GLint ngc, clamp;
+} sgl_rc;
 
 /* The state of one texture unit that glPushAttrib saves with
  * GL_TEXTURE_BIT. */
@@ -498,6 +529,8 @@ typedef struct sgl_attrib {
   GLuint list_base;
   /* GL_ACCUM_BUFFER_BIT */
   GLfloat clear_accum[4];
+  /* GL_TEXTURE_BIT: the register combiners */
+  sgl_rc rc;
 } sgl_attrib;
 
 /* A vertex array. */
@@ -667,6 +700,20 @@ struct sgl_context {
   struct sgl_progstate *prog;
   struct sgl_program *vp, *fp;
   sgl_stack program_matrix[SGL_MAX_PROGRAM_MATRICES];
+
+  /* The fragment programs that softgl makes for the register combiners
+   * (combiners.c) and the ATI fragment shaders (atifs.c), with the
+   * state that made them. The bound ATI fragment shader, the shader
+   * that glBeginFragmentShaderATI started, and the global constants. */
+  struct sgl_rc_cache *rc_cache;
+  struct sgl_atifs *ati_bound, *ati_open;
+  GLfloat ati_const[8][4];
+
+  /* GL_NV_vertex_program (nvprog.c): the matrix and the transform that
+   * each group of four program parameters tracks (GL_NONE: none), and
+   * the number of groups that track a matrix. */
+  GLenum nv_track[SGL_MAX_PROGRAM_ENV / 4][2];
+  int nv_tracks;
 
   /* The back end (backend.c), or NULL, and the work that it has not
    * finished (SGL_BE_ASYNC, SGL_BE_HARDWARE). */
@@ -902,6 +949,52 @@ int sgl_program_get(sgl_context *c, GLenum pname, GLfloat *v);
 const char *sgl_program_error_string(sgl_context *c);
 void sgl_program_free(sgl_context *c);
 void sgl_program_free_shared(sgl_shared *s);
+int sgl_program_run_temps(const sgl_program *p, const GLfloat (*in)[4], GLfloat (*out)[4],
+                          sgl_sampler sample, void *user, GLfloat (*tmp)[4]);
+
+/* program.c: the programs that softgl makes from the text of an ARB
+ * program, for the vendor extensions. */
+/* A string that grows. fail is set when there is no memory. */
+typedef struct sgl_strbuf {
+  char *s;
+  size_t n, cap;
+  int fail;
+} sgl_strbuf;
+void sgl_strbuf_printf(sgl_strbuf *b, const char *fmt, ...);
+sgl_program *sgl_program_make(sgl_context *c, GLenum target, const char *text);
+void sgl_program_unref(sgl_program *p);
+void sgl_program_set_local(sgl_program *p, int i, const GLfloat v[4]);
+int sgl_program_temps(const sgl_program *p);
+sgl_program *sgl_program_find(sgl_context *c, GLuint id);
+GLenum sgl_program_target(const sgl_program *p);
+int sgl_program_valid(const sgl_program *p);
+const char *sgl_program_string(const sgl_program *p, GLsizei *len);
+void sgl_program_error(sgl_context *c, GLint pos, const char *msg);
+int sgl_program_load(sgl_context *c, GLuint id, GLenum target, const char *text, GLsizei len,
+                     const char *arb);
+GLfloat *sgl_program_env(sgl_context *c, int t, int i);
+void sgl_program_load_params(sgl_context *c, sgl_program *p, int t);
+/* The kinds of the values of the get functions of the vendor
+ * extensions. */
+enum { SGL_GET_INT, SGL_GET_FLOAT, SGL_GET_BOOL, SGL_GET_ENUM };
+
+/* combiners.c: GL_NV_register_combiners and GL_NV_register_combiners2. */
+void sgl_rc_init(sgl_rc *rc);
+int sgl_combiner_pname_count(GLenum pname);
+sgl_program *sgl_rc_program(sgl_context *c);
+void sgl_rc_free(sgl_context *c);
+int sgl_rc_get(sgl_context *c, GLenum pname, GLfloat *v, int *kind);
+int sgl_unit_tt(sgl_context *c, int u);
+
+/* atifs.c: GL_ATI_fragment_shader. */
+sgl_program *sgl_atifs_program(sgl_context *c);
+void sgl_atifs_free(sgl_context *c);
+void sgl_atifs_free_shared(sgl_shared *s);
+int sgl_atifs_get(sgl_context *c, GLenum pname, GLfloat *v, int *kind);
+
+/* nvprog.c: GL_NV_vertex_program. */
+void sgl_nv_track(sgl_context *c);
+int sgl_nv_get(sgl_context *c, GLenum pname, GLfloat *v, int *kind);
 
 /* extension.c: the extension procedures by name. */
 extern const struct sgl_proc sgl_extension_procs[];

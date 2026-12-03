@@ -115,6 +115,9 @@ These extensions are in the extension string.
 | `GL_ARB_fragment_program` | Done | `tests/fprog.c`. All the instructions, `KIL`, `result.depth` and the fog options. Also for `glDrawPixels`, `glCopyPixels` and `glBitmap`. |
 | `GL_EXT_framebuffer_object` | Done | `tests/fbo.c`. One color attachment. Textures and renderbuffers. Refer to "Framebuffer objects" in `software-opengl.md`. |
 | `GL_ARB_pixel_buffer_object` | Done | `tests/pbo.c`. All the pixel commands that read or write an image. |
+| `GL_NV_register_combiners`, `GL_NV_register_combiners2` | Done | `tests/combiners.c`. 8 general stages and the constants of each stage. Refer to "Vendor shader extensions" in `software-opengl.md`. |
+| `GL_NV_vertex_program`, `GL_NV_vertex_program1_1` | Partial | `tests/nvvp.c`. The programs, the vertex state programs, the tracked matrices and the attribute arrays. There are no evaluator maps of the vertex attributes. |
+| `GL_ATI_fragment_shader` | Done | `tests/atifs.c`. 6 registers, 8 constants, 2 passes. 2 texture units. |
 
 softgl does not have GLSL (`GL_ARB_shader_objects` and the shading
 language of OpenGL 2.0).

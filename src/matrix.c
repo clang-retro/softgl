@@ -176,6 +176,9 @@ sgl_stack *sgl_mode_stack(sgl_context *c, GLenum mode) {
       /* GL_ARB_vertex_program: the matrices of the programs. */
       if (mode >= GL_MATRIX0_ARB && mode < GL_MATRIX0_ARB + SGL_MAX_PROGRAM_MATRICES)
         return &c->program_matrix[mode - GL_MATRIX0_ARB];
+      /* GL_NV_vertex_program: the same matrices. */
+      if (mode >= GL_MATRIX0_NV && mode < GL_MATRIX0_NV + SGL_MAX_PROGRAM_MATRICES)
+        return &c->program_matrix[mode - GL_MATRIX0_NV];
       return NULL;
   }
 }

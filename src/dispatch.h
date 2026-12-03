@@ -596,6 +596,65 @@ struct sgl_dispatch {
   void (APIENTRY *FramebufferRenderbufferEXT)(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer);
   void (APIENTRY *GetFramebufferAttachmentParameterivEXT)(GLenum target, GLenum attachment, GLenum pname, GLint *params);
   void (APIENTRY *GenerateMipmapEXT)(GLenum target);
+  void (APIENTRY *CombinerParameterfvNV)(GLenum pname, const GLfloat *params);
+  void (APIENTRY *CombinerParameterfNV)(GLenum pname, GLfloat param);
+  void (APIENTRY *CombinerParameterivNV)(GLenum pname, const GLint *params);
+  void (APIENTRY *CombinerParameteriNV)(GLenum pname, GLint param);
+  void (APIENTRY *CombinerInputNV)(GLenum stage, GLenum portion, GLenum variable, GLenum input, GLenum mapping, GLenum componentUsage);
+  void (APIENTRY *CombinerOutputNV)(GLenum stage, GLenum portion, GLenum abOutput, GLenum cdOutput, GLenum sumOutput, GLenum scale, GLenum bias, GLboolean abDotProduct, GLboolean cdDotProduct, GLboolean muxSum);
+  void (APIENTRY *FinalCombinerInputNV)(GLenum variable, GLenum input, GLenum mapping, GLenum componentUsage);
+  void (APIENTRY *GetCombinerInputParameterfvNV)(GLenum stage, GLenum portion, GLenum variable, GLenum pname, GLfloat *params);
+  void (APIENTRY *GetCombinerInputParameterivNV)(GLenum stage, GLenum portion, GLenum variable, GLenum pname, GLint *params);
+  void (APIENTRY *GetCombinerOutputParameterfvNV)(GLenum stage, GLenum portion, GLenum pname, GLfloat *params);
+  void (APIENTRY *GetCombinerOutputParameterivNV)(GLenum stage, GLenum portion, GLenum pname, GLint *params);
+  void (APIENTRY *GetFinalCombinerInputParameterfvNV)(GLenum variable, GLenum pname, GLfloat *params);
+  void (APIENTRY *GetFinalCombinerInputParameterivNV)(GLenum variable, GLenum pname, GLint *params);
+  void (APIENTRY *CombinerStageParameterfvNV)(GLenum stage, GLenum pname, const GLfloat *params);
+  void (APIENTRY *GetCombinerStageParameterfvNV)(GLenum stage, GLenum pname, GLfloat *params);
+  GLboolean (APIENTRY *AreProgramsResidentNV)(GLsizei n, const GLuint *programs, GLboolean *residences);
+  void (APIENTRY *ExecuteProgramNV)(GLenum target, GLuint id, const GLfloat *params);
+  void (APIENTRY *GetProgramParameterdvNV)(GLenum target, GLuint index, GLenum pname, GLdouble *params);
+  void (APIENTRY *GetProgramParameterfvNV)(GLenum target, GLuint index, GLenum pname, GLfloat *params);
+  void (APIENTRY *GetProgramivNV)(GLuint id, GLenum pname, GLint *params);
+  void (APIENTRY *GetProgramStringNV)(GLuint id, GLenum pname, GLubyte *program);
+  void (APIENTRY *GetTrackMatrixivNV)(GLenum target, GLuint address, GLenum pname, GLint *params);
+  void (APIENTRY *LoadProgramNV)(GLenum target, GLuint id, GLsizei len, const GLubyte *program);
+  void (APIENTRY *ProgramParameter4dNV)(GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w);
+  void (APIENTRY *ProgramParameter4dvNV)(GLenum target, GLuint index, const GLdouble *v);
+  void (APIENTRY *ProgramParameter4fNV)(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+  void (APIENTRY *ProgramParameter4fvNV)(GLenum target, GLuint index, const GLfloat *v);
+  void (APIENTRY *ProgramParameters4dvNV)(GLenum target, GLuint index, GLsizei count, const GLdouble *v);
+  void (APIENTRY *ProgramParameters4fvNV)(GLenum target, GLuint index, GLsizei count, const GLfloat *v);
+  void (APIENTRY *RequestResidentProgramsNV)(GLsizei n, const GLuint *programs);
+  void (APIENTRY *TrackMatrixNV)(GLenum target, GLuint address, GLenum matrix, GLenum transform);
+  void (APIENTRY *VertexAttribPointerNV)(GLuint index, GLint fsize, GLenum type, GLsizei stride, const void *pointer);
+  void (APIENTRY *VertexAttribs1dvNV)(GLuint index, GLsizei count, const GLdouble *v);
+  void (APIENTRY *VertexAttribs1fvNV)(GLuint index, GLsizei count, const GLfloat *v);
+  void (APIENTRY *VertexAttribs1svNV)(GLuint index, GLsizei count, const GLshort *v);
+  void (APIENTRY *VertexAttribs2dvNV)(GLuint index, GLsizei count, const GLdouble *v);
+  void (APIENTRY *VertexAttribs2fvNV)(GLuint index, GLsizei count, const GLfloat *v);
+  void (APIENTRY *VertexAttribs2svNV)(GLuint index, GLsizei count, const GLshort *v);
+  void (APIENTRY *VertexAttribs3dvNV)(GLuint index, GLsizei count, const GLdouble *v);
+  void (APIENTRY *VertexAttribs3fvNV)(GLuint index, GLsizei count, const GLfloat *v);
+  void (APIENTRY *VertexAttribs3svNV)(GLuint index, GLsizei count, const GLshort *v);
+  void (APIENTRY *VertexAttribs4dvNV)(GLuint index, GLsizei count, const GLdouble *v);
+  void (APIENTRY *VertexAttribs4fvNV)(GLuint index, GLsizei count, const GLfloat *v);
+  void (APIENTRY *VertexAttribs4svNV)(GLuint index, GLsizei count, const GLshort *v);
+  void (APIENTRY *VertexAttribs4ubvNV)(GLuint index, GLsizei count, const GLubyte *v);
+  GLuint (APIENTRY *GenFragmentShadersATI)(GLuint range);
+  void (APIENTRY *BindFragmentShaderATI)(GLuint id);
+  void (APIENTRY *DeleteFragmentShaderATI)(GLuint id);
+  void (APIENTRY *BeginFragmentShaderATI)(void);
+  void (APIENTRY *EndFragmentShaderATI)(void);
+  void (APIENTRY *PassTexCoordATI)(GLuint dst, GLuint coord, GLenum swizzle);
+  void (APIENTRY *SampleMapATI)(GLuint dst, GLuint interp, GLenum swizzle);
+  void (APIENTRY *ColorFragmentOp1ATI)(GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod);
+  void (APIENTRY *ColorFragmentOp2ATI)(GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod);
+  void (APIENTRY *ColorFragmentOp3ATI)(GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod, GLuint arg3, GLuint arg3Rep, GLuint arg3Mod);
+  void (APIENTRY *AlphaFragmentOp1ATI)(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod);
+  void (APIENTRY *AlphaFragmentOp2ATI)(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod);
+  void (APIENTRY *AlphaFragmentOp3ATI)(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod, GLuint arg3, GLuint arg3Rep, GLuint arg3Mod);
+  void (APIENTRY *SetFragmentShaderConstantATI)(GLuint dst, const GLfloat *value);
 };
 
 /* The operation codes of the commands in a display list. */
@@ -724,6 +783,19 @@ enum sgl_op {
   SGL_OP_BindProgramARB,
   SGL_OP_ProgramEnvParameter4fARB,
   SGL_OP_ProgramLocalParameter4fARB,
+  SGL_OP_CombinerParameterfvNV,
+  SGL_OP_CombinerInputNV,
+  SGL_OP_CombinerOutputNV,
+  SGL_OP_FinalCombinerInputNV,
+  SGL_OP_CombinerStageParameterfvNV,
+  SGL_OP_ExecuteProgramNV,
+  SGL_OP_LoadProgramNV,
+  SGL_OP_ProgramParameter4fNV,
+  SGL_OP_ProgramParameters4fvNV,
+  SGL_OP_RequestResidentProgramsNV,
+  SGL_OP_TrackMatrixNV,
+  SGL_OP_BindFragmentShaderATI,
+  SGL_OP_SetFragmentShaderConstantATI,
   SGL_OP_COUNT
 };
 
@@ -1039,6 +1111,59 @@ void APIENTRY sgl_FramebufferTexture3DEXT(GLenum target, GLenum attachment, GLen
 void APIENTRY sgl_FramebufferRenderbufferEXT(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer);
 void APIENTRY sgl_GetFramebufferAttachmentParameterivEXT(GLenum target, GLenum attachment, GLenum pname, GLint *params);
 void APIENTRY sgl_GenerateMipmapEXT(GLenum target);
+void APIENTRY sgl_CombinerParameterfvNV(GLenum pname, const GLfloat *params);
+void APIENTRY sgl_CombinerInputNV(GLenum stage, GLenum portion, GLenum variable, GLenum input, GLenum mapping, GLenum componentUsage);
+void APIENTRY sgl_CombinerOutputNV(GLenum stage, GLenum portion, GLenum abOutput, GLenum cdOutput, GLenum sumOutput, GLenum scale, GLenum bias, GLboolean abDotProduct, GLboolean cdDotProduct, GLboolean muxSum);
+void APIENTRY sgl_FinalCombinerInputNV(GLenum variable, GLenum input, GLenum mapping, GLenum componentUsage);
+void APIENTRY sgl_GetCombinerInputParameterfvNV(GLenum stage, GLenum portion, GLenum variable, GLenum pname, GLfloat *params);
+void APIENTRY sgl_GetCombinerInputParameterivNV(GLenum stage, GLenum portion, GLenum variable, GLenum pname, GLint *params);
+void APIENTRY sgl_GetCombinerOutputParameterfvNV(GLenum stage, GLenum portion, GLenum pname, GLfloat *params);
+void APIENTRY sgl_GetCombinerOutputParameterivNV(GLenum stage, GLenum portion, GLenum pname, GLint *params);
+void APIENTRY sgl_GetFinalCombinerInputParameterfvNV(GLenum variable, GLenum pname, GLfloat *params);
+void APIENTRY sgl_GetFinalCombinerInputParameterivNV(GLenum variable, GLenum pname, GLint *params);
+void APIENTRY sgl_CombinerStageParameterfvNV(GLenum stage, GLenum pname, const GLfloat *params);
+void APIENTRY sgl_GetCombinerStageParameterfvNV(GLenum stage, GLenum pname, GLfloat *params);
+GLboolean APIENTRY sgl_AreProgramsResidentNV(GLsizei n, const GLuint *programs, GLboolean *residences);
+void APIENTRY sgl_ExecuteProgramNV(GLenum target, GLuint id, const GLfloat *params);
+void APIENTRY sgl_GetProgramParameterdvNV(GLenum target, GLuint index, GLenum pname, GLdouble *params);
+void APIENTRY sgl_GetProgramParameterfvNV(GLenum target, GLuint index, GLenum pname, GLfloat *params);
+void APIENTRY sgl_GetProgramivNV(GLuint id, GLenum pname, GLint *params);
+void APIENTRY sgl_GetProgramStringNV(GLuint id, GLenum pname, GLubyte *program);
+void APIENTRY sgl_GetTrackMatrixivNV(GLenum target, GLuint address, GLenum pname, GLint *params);
+void APIENTRY sgl_LoadProgramNV(GLenum target, GLuint id, GLsizei len, const GLubyte *program);
+void APIENTRY sgl_ProgramParameter4fNV(GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+void APIENTRY sgl_ProgramParameters4dvNV(GLenum target, GLuint index, GLsizei count, const GLdouble *v);
+void APIENTRY sgl_ProgramParameters4fvNV(GLenum target, GLuint index, GLsizei count, const GLfloat *v);
+void APIENTRY sgl_RequestResidentProgramsNV(GLsizei n, const GLuint *programs);
+void APIENTRY sgl_TrackMatrixNV(GLenum target, GLuint address, GLenum matrix, GLenum transform);
+void APIENTRY sgl_VertexAttribPointerNV(GLuint index, GLint fsize, GLenum type, GLsizei stride, const void *pointer);
+void APIENTRY sgl_VertexAttribs1dvNV(GLuint index, GLsizei count, const GLdouble *v);
+void APIENTRY sgl_VertexAttribs1fvNV(GLuint index, GLsizei count, const GLfloat *v);
+void APIENTRY sgl_VertexAttribs1svNV(GLuint index, GLsizei count, const GLshort *v);
+void APIENTRY sgl_VertexAttribs2dvNV(GLuint index, GLsizei count, const GLdouble *v);
+void APIENTRY sgl_VertexAttribs2fvNV(GLuint index, GLsizei count, const GLfloat *v);
+void APIENTRY sgl_VertexAttribs2svNV(GLuint index, GLsizei count, const GLshort *v);
+void APIENTRY sgl_VertexAttribs3dvNV(GLuint index, GLsizei count, const GLdouble *v);
+void APIENTRY sgl_VertexAttribs3fvNV(GLuint index, GLsizei count, const GLfloat *v);
+void APIENTRY sgl_VertexAttribs3svNV(GLuint index, GLsizei count, const GLshort *v);
+void APIENTRY sgl_VertexAttribs4dvNV(GLuint index, GLsizei count, const GLdouble *v);
+void APIENTRY sgl_VertexAttribs4fvNV(GLuint index, GLsizei count, const GLfloat *v);
+void APIENTRY sgl_VertexAttribs4svNV(GLuint index, GLsizei count, const GLshort *v);
+void APIENTRY sgl_VertexAttribs4ubvNV(GLuint index, GLsizei count, const GLubyte *v);
+GLuint APIENTRY sgl_GenFragmentShadersATI(GLuint range);
+void APIENTRY sgl_BindFragmentShaderATI(GLuint id);
+void APIENTRY sgl_DeleteFragmentShaderATI(GLuint id);
+void APIENTRY sgl_BeginFragmentShaderATI(void);
+void APIENTRY sgl_EndFragmentShaderATI(void);
+void APIENTRY sgl_PassTexCoordATI(GLuint dst, GLuint coord, GLenum swizzle);
+void APIENTRY sgl_SampleMapATI(GLuint dst, GLuint interp, GLenum swizzle);
+void APIENTRY sgl_ColorFragmentOp1ATI(GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod);
+void APIENTRY sgl_ColorFragmentOp2ATI(GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod);
+void APIENTRY sgl_ColorFragmentOp3ATI(GLenum op, GLuint dst, GLuint dstMask, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod, GLuint arg3, GLuint arg3Rep, GLuint arg3Mod);
+void APIENTRY sgl_AlphaFragmentOp1ATI(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod);
+void APIENTRY sgl_AlphaFragmentOp2ATI(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod);
+void APIENTRY sgl_AlphaFragmentOp3ATI(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod, GLuint arg3, GLuint arg3Rep, GLuint arg3Mod);
+void APIENTRY sgl_SetFragmentShaderConstantATI(GLuint dst, const GLfloat *value);
 
 /* The hand-written save functions (list.c). */
 void APIENTRY save_TexImage1D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLint border, GLenum format, GLenum type, const void *pixels);

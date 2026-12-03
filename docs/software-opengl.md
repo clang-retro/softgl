@@ -115,6 +115,9 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
     functions, see "ARB programs" below)
   - `GL_EXT_framebuffer_object` and `GL_ARB_pixel_buffer_object` (see
     "Framebuffer objects" and "Pixel buffer objects" below)
+  - `GL_NV_register_combiners`, `GL_NV_register_combiners2`,
+    `GL_NV_vertex_program`, `GL_NV_vertex_program1_1` and
+    `GL_ATI_fragment_shader` (see "Vendor shader extensions" below)
   - `GL_EXT_texture_filter_anisotropic`
   - `GL_ARB_texture_non_power_of_two`: the width, the height and the
     depth of a texture image can be any size from 1 to the maximum.
@@ -381,6 +384,82 @@ The fragment program:
 - The hardware back ends do not draw a primitive while a fragment
   program is on. softgl draws it.
 - Color index mode has no programs.
+
+### Vendor shader extensions
+
+softgl has the shader extensions of the GeForce and the Radeon 8500.
+It changes each of them into the text of an ARB program, and the
+parser and the interpreter of the ARB programs (see "ARB programs"
+above) do the work. Refer to `src/combiners.c`, `src/nvprog.c` and
+`src/atifs.c`.
+
+An ARB fragment program has priority. If no ARB fragment program is
+on, an ATI fragment shader that is on and valid is used. If there is
+no ATI fragment shader, the register combiners are used when they are
+on. Color index mode has none of them.
+
+The register combiners (`GL_NV_register_combiners` and
+`GL_NV_register_combiners2`):
+
+- There are 8 general combiner stages and the final combiner. All the
+  registers, mappings, component usages, dot products, the mux, the
+  scale and the bias operate as the specifications tell.
+- Before a primitive, softgl writes a fragment program for the state
+  of the combiners. It writes a new program only when that state, the
+  enabled texture targets or the fog mode change. The constant colors
+  go to the local parameters of the program, thus a change of a
+  constant color does not make a new program.
+- `GL_TEXTUREi_ARB` is the texture of unit i, sampled with the enabled
+  target of the unit. A unit with no enabled texture gives 0.
+- The alpha of `GL_FOG` is the fog factor when the fog is on, else 1.
+  The final combiner applies the fog. The fixed fog does not.
+- `GL_PER_STAGE_CONSTANTS_NV` gives each general stage its own two
+  constant colors (`glCombinerStageParameterfvNV`). The final combiner
+  always uses the global constant colors.
+- The state is in the group `GL_TEXTURE_BIT` of `glPushAttrib`.
+- The combiners also operate on `glDrawPixels`, `glCopyPixels` and
+  `glBitmap`.
+
+The vertex programs of NVIDIA (`GL_NV_vertex_program` and
+`GL_NV_vertex_program1_1`):
+
+- `glLoadProgramNV` reads a program of `!!VP1.0`, `!!VP1.1` or
+  `!!VSP1.0` and changes it into an ARB vertex program. A program that
+  is not valid gives `GL_INVALID_OPERATION`, and
+  `GL_PROGRAM_ERROR_POSITION_NV` gives the byte of the error.
+- The program parameters `c[0]` to `c[95]` are the environment
+  parameters of `GL_ARB_vertex_program`. The program objects and
+  `glBindProgramNV` are those of the ARB programs.
+- `glTrackMatrixNV` makes four parameters track the modelview, the
+  projection, the texture, the color, the modelview-projection or a
+  program matrix (`GL_MATRIX0_NV` to `GL_MATRIX7_NV`, which are the
+  matrices `GL_MATRIX0_ARB` to `GL_MATRIX7_ARB`), with the identity,
+  the inverse, the transpose or the inverse transpose. softgl writes
+  the tracked parameters before each primitive and before each query.
+- `glExecuteProgramNV` runs a vertex state program with `v[0]` set to
+  its parameters. A parameter that the program writes with an absolute
+  address keeps its new value for the instructions after the write.
+- The attribute arrays of `glVertexAttribPointerNV` are those of the
+  ARB programs. `glEnableClientState(GL_VERTEX_ATTRIB_ARRAYi_NV)`
+  enables them. An unsigned byte array is normalized.
+- `RCC` of `!!VP1.1` is the same as `RCP`.
+
+The fragment shaders of ATI (`GL_ATI_fragment_shader`):
+
+- There are 6 registers, 8 constants and 2 passes of 8 instruction
+  pairs. The texture units are 2, thus `glSampleMapATI` and
+  `glPassTexCoordATI` can write only `GL_REG_0_ATI` and
+  `GL_REG_1_ATI`. The color instruction and the alpha instruction of a
+  pair read the registers before the pair writes them.
+- softgl writes a fragment program for the shader at the first
+  primitive after `glEndFragmentShaderATI`, and again when the enabled
+  texture targets or the fog mode change.
+- The fixed fog is applied after the shader. The shader replaces the
+  texture environment and the color sum.
+- A shader with an error in its definition is not valid, and the
+  fixed functions draw while it is bound.
+- The shaders are shared objects. Only `glBindFragmentShaderATI` and
+  `glSetFragmentShaderConstantATI` go into a display list.
 
 ### Shared palette and SGIS multitexture
 
@@ -793,6 +872,20 @@ values that OpenGL gives back:
 - `tests/pbo.c`: the pixel buffer objects: the images from the unpack
   buffer and into the pack buffer, the errors, display lists and the
   client attribute stack. The output is `PASS softgl pbo`.
+- `tests/combiners.c`: the register combiners: the first state, the
+  texture registers, the input mappings, a dot product, the scale and
+  the bias, the mux, the final combiner, the color sum, the fog, the
+  constants of each stage, the pixel rectangles, the errors,
+  `glPushAttrib` and display lists. The output is
+  `PASS softgl combiners`.
+- `tests/nvvp.c`: the vertex programs of NVIDIA: the loads and their
+  errors, the tracked matrices, the program parameters, `!!VP1.1`, a
+  relative address, the vertex state programs, the attribute arrays
+  and display lists. The output is `PASS softgl nvvp`.
+- `tests/atifs.c`: the ATI fragment shaders: the objects, the texture
+  samples, the constants, the argument and destination modifiers, all
+  the instructions, the pairs, two passes, the fog, the errors and
+  display lists. The output is `PASS softgl atifs`.
 - `tests/backend.c`: the back-end interface. A back end in the test
   records each call. The test makes sure that the picture is the same
   with and without the back end, that the entries get the correct
@@ -840,6 +933,15 @@ In clang-retro MFC:
   format is not permitted, as in OpenGL 1.4.
 - Pixel rectangles (`glDrawPixels`, `glBitmap`) are not textured by
   the fixed function. A fragment program can sample a texture for them.
+- `GL_NV_vertex_program` has no evaluator maps of the vertex
+  attributes (`GL_MAP1_VERTEX_ATTRIBi_4_NV` and
+  `GL_MAP2_VERTEX_ATTRIBi_4_NV`).
+- An ATI fragment shader uses the texture compare mode of a depth
+  texture. The specification tells that the compare mode is off while
+  a shader is on.
+- A vertex state program can write at most 19 different parameters
+  with absolute addresses. A relative read gets the value that the
+  parameter had before the program.
 - The pixel format tells 32 depth bits. On the 68k, the depth buffer
   has 16 bits (`glGetIntegerv(GL_DEPTH_BITS)` gives 16).
 
