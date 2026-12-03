@@ -1214,6 +1214,376 @@ static void span(const frag *f, const tri *t, int y, int xs, int xe) {
   }
 }
 
+/* ---- Fragment programs (GL_ARB_fragment_program) ----
+ *
+ * A fragment program replaces the texture environment, the color sum
+ * and the fog. The rasterizer below interpolates the inputs of the
+ * program in floating point, with perspective correction, and runs the
+ * program for each fragment. Then the alpha test, the stencil and
+ * depth tests, blending, the logical operation and the masks follow as
+ * for the other fragments. */
+
+/* The texture of a unit and a target for a fragment program, set up at
+ * its first sample in a primitive. */
+typedef struct fptex {
+  tunit tu;
+  GLfloat ss, ts, ps;          /* the scales of set_scales */
+  const sgl_texture *t;
+  GLfloat rho;                 /* the scale of the level of detail */
+  int state;                   /* 0: not set up, 1: ready, 2: no texture */
+} fptex;
+
+/* The state of a fragment program for one primitive. */
+typedef struct fpstate {
+  frag f;
+  const sgl_program *p;
+  int depth_out;               /* the program writes result.depth */
+  GLenum fog_mode;             /* the fog option, or 0 */
+  unsigned reads;              /* the inputs that the program reads (bits) */
+  /* The changes of the texture coordinates (s / q, t / q and r / q) of
+   * each unit for one pixel in x and in y, for the level of detail. */
+  GLfloat grad[SGL_MAX_TEXTURE_UNITS][6];
+  fptex tex[SGL_MAX_TEXTURE_UNITS][5];
+} fpstate;
+
+/* Gives the texture object of unit u for a texture target (SGL_TT_) of
+ * a program. */
+static const sgl_texture *fp_texture(const sgl_context *c, int u, int target) {
+  switch (target) {
+    case SGL_TT_1D: return c->tex_1d[u];
+    case SGL_TT_2D: return c->tex_2d[u];
+    case SGL_TT_3D: return c->tex_3d[u];
+    case SGL_TT_CUBE: return c->tex_cube[u];
+    default: return c->tex_rect[u];
+  }
+}
+
+/* Gives the scale of the level of detail (texels for each pixel) of
+ * texture t with the coordinates of unit u of s. */
+static GLfloat fp_rho(const fpstate *s, int u, const sgl_texture *t) {
+  const GLfloat *g = s->grad[u];
+  const sgl_level *bl = sgl_base_level(t);
+  int rect = t->target == GL_TEXTURE_RECTANGLE_ARB;
+  GLfloat w = rect ? 1.0f : (GLfloat)bl->width, h = rect ? 1.0f : (GLfloat)bl->height;
+  GLfloat rx = g[0] * g[0] * w * w + g[2] * g[2] * h * h;
+  GLfloat ry = g[1] * g[1] * w * w + g[3] * g[3] * h * h;
+  if (t->target == GL_TEXTURE_3D) {
+    GLfloat d = (GLfloat)bl->depth;
+    rx += g[4] * g[4] * d * d;
+    ry += g[5] * g[5] * d * d;
+  } else if (t->target == GL_TEXTURE_CUBE_MAP) {
+    GLfloat q = w * w * 0.25f;
+    rx = (g[0] * g[0] + g[2] * g[2] + g[4] * g[4]) * q;
+    ry = (g[1] * g[1] + g[3] * g[3] + g[5] * g[5]) * q;
+  }
+  return sqrtf(rx > ry ? rx : ry);
+}
+
+/* Samples a texture for a fragment program (see sgl_sampler in sgl.h).
+ * user is the fpstate of the primitive. */
+static void fp_sample(void *user, int unit, int target, int op, const GLfloat coord[4], GLfloat out[4]) {
+  fpstate *s = (fpstate *)user;
+  fptex *x = &s->tex[unit][target];
+  const tunit *tu = &x->tu;
+  tunit biased;
+  GLfloat cs = coord[0], ct = coord[1], cr = coord[2];
+  uint32_t texel;
+  if (x->state == 0) {
+    const sgl_texture *t = fp_texture(s->f.c, unit, target);
+    x->state = 2;
+    if (t && sgl_base_level(t)) {
+      x->t = t;
+      x->rho = fp_rho(s, unit, t);
+      setup_texture(&s->f, 0, unit, t, x->rho);
+      x->tu = s->f.tu[0];
+      set_scales(&x->ss, &x->ts, &x->ps, &x->tu);
+      x->state = 1;
+    }
+  }
+  if (x->state == 2) {
+    /* A unit with no complete texture gives (0, 0, 0, 1). */
+    out[0] = out[1] = out[2] = 0.0f;
+    out[3] = 1.0f;
+    return;
+  }
+  if (op == 1 && coord[3] != 0.0f) {
+    /* TXB: the bias of the level of detail is in w. */
+    setup_texture(&s->f, 0, unit, x->t, x->rho * (GLfloat)pow(2.0, (double)coord[3]));
+    biased = s->f.tu[0];
+    tu = &biased;
+  } else if (op == 2 && coord[3] != 0.0f) {
+    /* TXP: divide by q. */
+    GLfloat q = 1.0f / coord[3];
+    cs *= q;
+    ct *= q;
+    cr *= q;
+  }
+  texel = fetch(tu, fix(cs * x->ss), fix(ct * x->ts), fix(cr * x->ps));
+  out[0] = (GLfloat)((texel >> 16) & 0xFF) * (1.0f / 255.0f);
+  out[1] = (GLfloat)((texel >> 8) & 0xFF) * (1.0f / 255.0f);
+  out[2] = (GLfloat)(texel & 0xFF) * (1.0f / 255.0f);
+  out[3] = (GLfloat)(texel >> 24) * (1.0f / 255.0f);
+  /* An alpha texture has no color. */
+  if (tu->base == GL_ALPHA) out[0] = out[1] = out[2] = 0.0f;
+}
+
+/* Sets up the state of the fragment program of c for a primitive.
+ * Gives 0 when no pixel can change. */
+static int fp_setup(fpstate *s, sgl_context *c) {
+  int u, k;
+  sgl_be_wait(c);
+  setup_frag(&s->f, c);
+  if (s->f.x0 >= s->f.x1 || s->f.y0 >= s->f.y1) return 0;
+  s->p = c->fp;
+  s->depth_out = sgl_program_writes(c->fp, SGL_FP_OUT_DEPTH);
+  s->fog_mode = sgl_program_fog(c->fp);
+  s->f.fog = s->fog_mode != 0;
+  s->reads = 0;
+  for (k = 0; k < SGL_FP_INPUTS; k++)
+    if (sgl_program_reads(c->fp, k)) s->reads |= 1u << k;
+  if (s->fog_mode) s->reads |= 1u << SGL_FP_IN_FOGC;
+  for (u = 0; u < SGL_MAX_TEXTURE_UNITS; u++) {
+    for (k = 0; k < 5; k++) s->tex[u][k].state = 0;
+    for (k = 0; k < 6; k++) s->grad[u][k] = 0.0f;
+  }
+  return 1;
+}
+
+/* Fills the inputs of a fragment program at vertex v: the colors of
+ * side (or flat, the color of flat shading), the fog coordinate and the
+ * texture coordinates. */
+static void fp_vertex_inputs(const sgl_context *c, const sgl_vertex *v, int side, const GLfloat *flat,
+                             GLfloat (*in)[4]) {
+  int u;
+  memcpy(in[SGL_FP_IN_COL0], flat ? flat : v->color[side], 16);
+  memcpy(in[SGL_FP_IN_COL1], flat ? c->flat_spec : v->spec[side], 12);
+  in[SGL_FP_IN_COL1][3] = 1.0f;
+  in[SGL_FP_IN_FOGC][0] = v->fogc;
+  in[SGL_FP_IN_FOGC][1] = in[SGL_FP_IN_FOGC][2] = 0.0f;
+  in[SGL_FP_IN_FOGC][3] = 1.0f;
+  for (u = 0; u < SGL_MAX_TEXTURE_UNITS; u++) memcpy(in[SGL_FP_IN_TEX0 + u], v->tex[u], 16);
+}
+
+/* Runs the fragment program for the fragment at x, y with window z z
+ * (0 to 1) and inputs in, and writes the result. */
+static void fp_fragment(fpstate *s, int x, int y, GLfloat z, GLfloat (*in)[4]) {
+  const frag *f = &s->f;
+  sgl_context *c = f->c;
+  GLfloat out[SGL_FP_OUTPUTS][4];
+  long row;
+  size_t di;
+  int rgba[4], fogf = 255, i;
+  if (x < f->x0 || x >= f->x1 || y < f->y0 || y >= f->y1) return;
+  if (f->stipple && !((c->a.stipple[y & 31] >> (x & 31)) & 1)) return;
+  memset(out, 0, sizeof out);
+  out[SGL_FP_OUT_COLOR][3] = 1.0f;
+  if (!sgl_program_run(s->p, (const GLfloat(*)[4])in, out, fp_sample, s)) return; /* KIL */
+  if (s->depth_out) z = out[SGL_FP_OUT_DEPTH][2];
+  z = sgl_clamp01(z);
+  for (i = 0; i < 4; i++) rgba[i] = (int)(sgl_clamp01(out[SGL_FP_OUT_COLOR][i]) * 255.0f + 0.5f);
+  if (s->fog_mode)
+    fogf = (int)(sgl_fog_of(c, s->fog_mode, in[SGL_FP_IN_FOGC][0]) * 255.0f + 0.5f);
+  row = (long)(c->height - 1 - y);
+  di = (size_t)row * (size_t)c->width + (size_t)x;
+  if (f->alpha_test && !compare(f->afunc, (uint32_t)rgba[3], (uint32_t)f->aref)) return;
+  if (!test_z(f, di, (uint32_t)fix(z * (GLfloat)SGL_Z_MAX))) return;
+  if (f->write_color) finish(f, c->color + row * c->rowpixels + x, rgba, fogf);
+}
+
+/* Gives the edge function of the edge from a to b at p: positive on
+ * the left side. */
+static inline GLfloat edge_at(const GLfloat *a, const GLfloat *b, GLfloat px, GLfloat py) {
+  return (b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0]);
+}
+
+/* Tells if the edge from a to b is a top or a left edge of a triangle
+ * whose vertices go counterclockwise: such an edge has its pixels. */
+static inline int top_left(const GLfloat *a, const GLfloat *b) {
+  GLfloat dx = b[0] - a[0], dy = b[1] - a[1];
+  return dy < 0.0f || (dy == 0.0f && dx > 0.0f);
+}
+
+/* Draws a triangle with the fragment program of c (see
+ * sgl_raster_triangle). */
+static void fp_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, const sgl_vertex *d,
+                        int side, const GLfloat *flat, GLfloat offset) {
+  fpstate s;
+  const sgl_vertex *v[3];
+  GLfloat vin[3][SGL_FP_INPUTS][4], in[SGL_FP_INPUTS][4];
+  GLfloat area, inv, zoff = 0.0f, fminx, fmaxx, fminy, fmaxy;
+  int x0, x1, y0, y1, x, y, i, k, r, tl[3];
+  if (!fp_setup(&s, c)) return;
+  v[0] = a;
+  v[1] = b;
+  v[2] = d;
+  area = (b->win[0] - a->win[0]) * (d->win[1] - a->win[1]) - (d->win[0] - a->win[0]) * (b->win[1] - a->win[1]);
+  if (area == 0.0f) return;
+  if (area < 0.0f) {
+    /* Make the vertices go counterclockwise. */
+    v[1] = d;
+    v[2] = b;
+    area = -area;
+  }
+  inv = 1.0f / area;
+  for (i = 0; i < 3; i++) fp_vertex_inputs(c, v[i], side, flat, vin[i]);
+  tl[0] = top_left(v[1]->win, v[2]->win);
+  tl[1] = top_left(v[2]->win, v[0]->win);
+  tl[2] = top_left(v[0]->win, v[1]->win);
+  {
+    /* The gradients of z and of the texture coordinates. */
+    GLfloat e1x = v[1]->win[0] - v[0]->win[0], e1y = v[1]->win[1] - v[0]->win[1];
+    GLfloat e2x = v[2]->win[0] - v[0]->win[0], e2y = v[2]->win[1] - v[0]->win[1];
+    GLfloat det = e1x * e2y - e2x * e1y, idet = 1.0f / det;
+#define GRAD_X(va, vb, vd) ((((vb) - (va)) * e2y - ((vd) - (va)) * e1y) * idet)
+#define GRAD_Y(va, vb, vd) ((((vd) - (va)) * e1x - ((vb) - (va)) * e2x) * idet)
+    if (offset != 0.0f) {
+      GLfloat dzx = GRAD_X(v[0]->win[2], v[1]->win[2], v[2]->win[2]);
+      GLfloat dzy = GRAD_Y(v[0]->win[2], v[1]->win[2], v[2]->win[2]);
+      GLfloat m = fabsf(dzx) > fabsf(dzy) ? fabsf(dzx) : fabsf(dzy);
+      zoff = c->a.offset_factor * m + c->a.offset_units / sgl_depth_units();
+    }
+    for (k = 0; k < SGL_MAX_TEXTURE_UNITS; k++) {
+      GLfloat q[3], tc[3][3];
+      if (!(s.reads & (1u << (SGL_FP_IN_TEX0 + k)))) continue;
+      for (i = 0; i < 3; i++) {
+        q[i] = v[i]->tex[k][3] != 0.0f ? 1.0f / v[i]->tex[k][3] : 1.0f;
+        tc[i][0] = v[i]->tex[k][0] * q[i];
+        tc[i][1] = v[i]->tex[k][1] * q[i];
+        tc[i][2] = v[i]->tex[k][2] * q[i];
+      }
+      for (i = 0; i < 3; i++) {
+        s.grad[k][i * 2] = GRAD_X(tc[0][i], tc[1][i], tc[2][i]);
+        s.grad[k][i * 2 + 1] = GRAD_Y(tc[0][i], tc[1][i], tc[2][i]);
+      }
+    }
+#undef GRAD_X
+#undef GRAD_Y
+  }
+  fminx = fmaxx = v[0]->win[0];
+  fminy = fmaxy = v[0]->win[1];
+  for (i = 1; i < 3; i++) {
+    if (v[i]->win[0] < fminx) fminx = v[i]->win[0];
+    if (v[i]->win[0] > fmaxx) fmaxx = v[i]->win[0];
+    if (v[i]->win[1] < fminy) fminy = v[i]->win[1];
+    if (v[i]->win[1] > fmaxy) fmaxy = v[i]->win[1];
+  }
+  x0 = (int)floorf(fminx);
+  x1 = (int)ceilf(fmaxx);
+  y0 = (int)floorf(fminy);
+  y1 = (int)ceilf(fmaxy);
+  if (x0 < s.f.x0) x0 = s.f.x0;
+  if (y0 < s.f.y0) y0 = s.f.y0;
+  if (x1 > s.f.x1) x1 = s.f.x1;
+  if (y1 > s.f.y1) y1 = s.f.y1;
+  for (y = y0; y < y1; y++) {
+    GLfloat py = (GLfloat)y + 0.5f;
+    for (x = x0; x < x1; x++) {
+      GLfloat px = (GLfloat)x + 0.5f, l[3], w[3], sum, z;
+      l[0] = edge_at(v[1]->win, v[2]->win, px, py);
+      l[1] = edge_at(v[2]->win, v[0]->win, px, py);
+      l[2] = edge_at(v[0]->win, v[1]->win, px, py);
+      if (l[0] < 0.0f || l[1] < 0.0f || l[2] < 0.0f) continue;
+      if ((l[0] == 0.0f && !tl[0]) || (l[1] == 0.0f && !tl[1]) || (l[2] == 0.0f && !tl[2])) continue;
+      for (i = 0; i < 3; i++) l[i] *= inv;
+      z = l[0] * v[0]->win[2] + l[1] * v[1]->win[2] + l[2] * v[2]->win[2] + zoff;
+      /* Perspective: the weights of the vertices by 1 / w. */
+      for (i = 0; i < 3; i++) w[i] = l[i] * v[i]->win[3];
+      sum = w[0] + w[1] + w[2];
+      if (sum != 0.0f)
+        for (i = 0; i < 3; i++) w[i] /= sum;
+      in[SGL_FP_IN_WPOS][0] = px;
+      in[SGL_FP_IN_WPOS][1] = py;
+      in[SGL_FP_IN_WPOS][2] = z;
+      in[SGL_FP_IN_WPOS][3] = sum;
+      for (r = 1; r < SGL_FP_INPUTS; r++) {
+        if (!(s.reads & (1u << r))) continue;
+        for (k = 0; k < 4; k++) in[r][k] = w[0] * vin[0][r][k] + w[1] * vin[1][r][k] + w[2] * vin[2][r][k];
+      }
+      fp_fragment(&s, x, y, z, in);
+    }
+  }
+}
+
+/* Draws a line with the fragment program of c (see sgl_raster_line). */
+static void fp_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, int side, const GLfloat *flat) {
+  fpstate s;
+  GLfloat va[SGL_FP_INPUTS][4], vb[SGL_FP_INPUTS][4], in[SGL_FP_INPUTS][4];
+  GLfloat dx = b->win[0] - a->win[0], dy = b->win[1] - a->win[1];
+  GLfloat len = fabsf(dx) > fabsf(dy) ? fabsf(dx) : fabsf(dy);
+  int steps, i, w, k, r, xmajor = fabsf(dx) >= fabsf(dy);
+  int stipple = c->a.enabled[SGL_LINE_STIPPLE];
+  if (!fp_setup(&s, c)) return;
+  s.f.stipple = 0;
+  fp_vertex_inputs(c, a, side, flat, va);
+  fp_vertex_inputs(c, b, side, flat, vb);
+  steps = (int)(len + 0.5f);
+  if (steps < 1) steps = 1;
+  w = (int)(c->a.line_width + 0.5f);
+  if (w < 1) w = 1;
+  for (i = 0; i < steps; i++) {
+    GLfloat u = ((GLfloat)i + 0.5f) / (GLfloat)steps;
+    GLfloat x = a->win[0] + dx * u, y = a->win[1] + dy * u;
+    GLfloat z = a->win[2] + (b->win[2] - a->win[2]) * u;
+    GLfloat wa = (1.0f - u) * a->win[3], wb = u * b->win[3], sum = wa + wb;
+    if (stipple) {
+      int bit = (i / c->a.line_repeat) & 15;
+      if (!((c->a.line_pattern >> bit) & 1)) continue;
+    }
+    if (sum != 0.0f) {
+      wa /= sum;
+      wb /= sum;
+    }
+    for (r = 1; r < SGL_FP_INPUTS; r++) {
+      if (!(s.reads & (1u << r))) continue;
+      for (k = 0; k < 4; k++) in[r][k] = wa * va[r][k] + wb * vb[r][k];
+    }
+    for (k = 0; k < w; k++) {
+      int o = k - (w - 1) / 2;
+      int px = (int)floorf(x) + (xmajor ? 0 : o), py = (int)floorf(y) + (xmajor ? o : 0);
+      in[SGL_FP_IN_WPOS][0] = (GLfloat)px + 0.5f;
+      in[SGL_FP_IN_WPOS][1] = (GLfloat)py + 0.5f;
+      in[SGL_FP_IN_WPOS][2] = z;
+      in[SGL_FP_IN_WPOS][3] = sum;
+      fp_fragment(&s, px, py, z, in);
+    }
+  }
+}
+
+/* Draws a point of size sz (pixels across) at a with the fragment
+ * program of c (see sgl_raster_point). */
+static void fp_point(sgl_context *c, const sgl_vertex *a, int side, int size, GLfloat sz) {
+  fpstate s;
+  GLfloat in[SGL_FP_INPUTS][4];
+  int x0, y0, x, y, u;
+  int sprite = c->a.enabled[SGL_POINT_SPRITE];
+  if (!fp_setup(&s, c)) return;
+  s.f.stipple = 0;
+  fp_vertex_inputs(c, a, side, NULL, in);
+  x0 = (int)floorf(a->win[0] - (GLfloat)(size - 1) * 0.5f);
+  y0 = (int)floorf(a->win[1] - (GLfloat)(size - 1) * 0.5f);
+  for (y = y0; y < y0 + size; y++) {
+    GLfloat ty = ((GLfloat)y + 0.5f - a->win[1]) / sz;
+    ty = c->a.sprite_origin == GL_LOWER_LEFT ? 0.5f + ty : 0.5f - ty;
+    for (x = x0; x < x0 + size; x++) {
+      GLfloat sx = 0.5f + ((GLfloat)x + 0.5f - a->win[0]) / sz;
+      if (sprite)
+        for (u = 0; u < SGL_MAX_TEXTURE_UNITS; u++) {
+          GLfloat *tc = in[SGL_FP_IN_TEX0 + u];
+          if (!c->a.coord_replace[u]) continue;
+          tc[0] = sx;
+          tc[1] = ty;
+          tc[2] = c->a.sprite_r_mode == GL_ZERO ? 0.0f : c->a.sprite_r_mode == GL_S ? sx : a->tex[u][2];
+          tc[3] = 1.0f;
+        }
+      in[SGL_FP_IN_WPOS][0] = (GLfloat)x + 0.5f;
+      in[SGL_FP_IN_WPOS][1] = (GLfloat)y + 0.5f;
+      in[SGL_FP_IN_WPOS][2] = a->win[2];
+      in[SGL_FP_IN_WPOS][3] = a->win[3];
+      fp_fragment(&s, x, y, a->win[2], in);
+    }
+  }
+}
+
 /* Gives the first pixel whose center is at or right of x (or above y). */
 static inline int first_pixel(GLfloat x) { return (int)ceilf(x - 0.5f); }
 
@@ -1231,6 +1601,10 @@ void sgl_raster_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *
   int flat_shade = flat != NULL; /* before a one-color triangle is made flat */
   int fill = 0;                  /* 1: a flat fill; 2: a flat fill by the back end */
   uint32_t value = 0;            /* the pixel value of a flat fill */
+  if (c->fp) {
+    fp_triangle(c, a, b, d, side, flat, offset);
+    return;
+  }
   if (c->be && c->be->triangle && sgl_be_triangle(c, a, b, d, side, flat, offset)) return;
   setup_frag(&f, c);
   if (f.x0 >= f.x1 || f.y0 >= f.y1) return;
@@ -1598,6 +1972,10 @@ void sgl_raster_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, i
   int steps, i, w, k, xmajor = fabsf(dx) >= fabsf(dy);
   int stipple = c->a.enabled[SGL_LINE_STIPPLE];
   (void)offset;
+  if (c->fp) {
+    fp_line(c, a, b, side, flat);
+    return;
+  }
   if (c->be && c->be->line && sgl_be_line(c, a, b, side, flat)) return;
   sgl_be_wait(c);
   setup_frag(&f, c);
@@ -1667,7 +2045,7 @@ void sgl_raster_point(sgl_context *c, const sgl_vertex *a, int side, GLfloat off
   if (sprite)
     for (k = 0; k < SGL_MAX_TEXTURE_UNITS; k++) replace |= c->a.coord_replace[k];
   /* A back end does not make the point sprite coordinates. */
-  if (!replace && c->be && c->be->point && sgl_be_point(c, a, side)) return;
+  if (!replace && !c->fp && c->be && c->be->point && sgl_be_point(c, a, side)) return;
   sgl_be_wait(c);
   setup_frag(&f, c);
   if (f.x0 >= f.x1 || f.y0 >= f.y1) return;
@@ -1691,6 +2069,10 @@ void sgl_raster_point(sgl_context *c, const sgl_vertex *a, int side, GLfloat off
   if (sz > SGL_MAX_POINT_SIZE) sz = SGL_MAX_POINT_SIZE;
   size = (int)(sz + 0.5f);
   if (size < 1) size = 1;
+  if (c->fp) {
+    fp_point(c, a, side, size, sz);
+    return;
+  }
   x0 = (int)floorf(a->win[0] - (GLfloat)(size - 1) * 0.5f);
   y0 = (int)floorf(a->win[1] - (GLfloat)(size - 1) * 0.5f);
   rgba[0] = byte(a->color[side][0]);

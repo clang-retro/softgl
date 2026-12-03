@@ -337,8 +337,12 @@ static int next(parser *ps) {
     while (p < ps->end && (name_start(*p) || digit(*p))) p++;
   } else if (digit(*p) || (*p == '.' && p + 1 < ps->end && digit(p[1]))) {
     while (p < ps->end && digit(*p)) p++;
-    /* A fraction, but not the ".." of a range. */
-    if (p < ps->end && *p == '.' && !(p + 1 < ps->end && p[1] == '.')) {
+    if (p < ps->end && *p == 'D' && digit(*ps->pos) &&
+        !(p + 1 < ps->end && (name_start(p[1]) || digit(p[1])))) {
+      /* A texture target: 1D, 2D or 3D. */
+      p++;
+    } else if (p < ps->end && *p == '.' && !(p + 1 < ps->end && p[1] == '.')) {
+      /* A fraction, but not the ".." of a range. */
       p++;
       while (p < ps->end && digit(*p)) p++;
     }
