@@ -61,7 +61,8 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
   - `GL_ARB_texture_env_combine`, `GL_ARB_texture_env_dot3` and
     `GL_ARB_texture_env_crossbar` (also the `EXT` names of the first
     two)
-  - `GL_ARB_texture_compression` and `GL_EXT_texture_compression_s3tc`
+  - `GL_ARB_texture_compression`, `GL_EXT_texture_compression_s3tc`
+    and `GL_3DFX_texture_compression_FXT1`
     (`glCompressedTexImage2DARB` and the related functions)
   - `GL_ARB_multisample` (`glSampleCoverageARB`)
   - `GL_EXT_blend_color`, `GL_EXT_blend_minmax`,
@@ -107,6 +108,11 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
     `glStencilOp` and `glStencilMask` set the front and the back state,
     or only the back state of `GL_EXT_stencil_two_side` when
     `glActiveStencilFaceEXT(GL_BACK)` selects it.
+  - `GL_ARB_point_sprite` and `GL_NV_point_sprite`
+    (`glPointParameteriNV` and `glPointParameterivNV`, see below)
+  - `GL_ARB_vertex_program` and `GL_ARB_fragment_program`
+    (`glProgramStringARB`, `glVertexAttrib*ARB` and the related
+    functions, see "ARB programs" below)
   - `GL_EXT_texture_filter_anisotropic`
   - `GL_ARB_texture_non_power_of_two`: the width, the height and the
     depth of a texture image can be any size from 1 to the maximum.
@@ -153,10 +159,19 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
   `GL_ADD_SIGNED`, `GL_INTERPOLATE`, `GL_SUBTRACT`, `GL_DOT3_RGB` and
   `GL_DOT3_RGBA`, the scales, and the sources of OpenGL 1.4
   (`GL_TEXTUREn` gives the texel of an other unit).
-- Compressed textures: the four S3TC formats (DXT1, DXT3 and DXT5).
-  The renderer decodes the blocks when it gets the image. It keeps the
-  blocks for `glGetCompressedTexImage`. The generic formats (for
-  example `GL_COMPRESSED_RGB`) are kept without compression.
+- Compressed textures: the four S3TC formats (DXT1, DXT3 and DXT5)
+  and the two FXT1 formats of 3dfx (`GL_COMPRESSED_RGB_FXT1_3DFX` and
+  `GL_COMPRESSED_RGBA_FXT1_3DFX`). The renderer decodes the blocks
+  when it gets the image. It keeps the blocks for
+  `glGetCompressedTexImage`. The generic formats (for example
+  `GL_COMPRESSED_RGB`) are kept without compression. The pixel
+  transfer does not apply to a compressed image.
+- An S3TC block is 4 x 4 texels. An FXT1 block is 128 bits for 8 x 4
+  texels. It has four modes: `CC_HI` (7 colors and transparent black),
+  `CC_CHROMA` (4 colors), `CC_MIXED` (2 colors for each 4 x 4 half)
+  and `CC_ALPHA` (3 colors with alpha). Refer to `fxt1_texel` in
+  `src/texture.c`. With `glCompressedTexSubImage2D`, x and the width
+  must be on the edges of the blocks: multiples of 8 for FXT1.
 - Multisample: the state of OpenGL 1.3 (`GL_MULTISAMPLE`,
   `glSampleCoverage`). There is no multisample buffer:
   `GL_SAMPLE_BUFFERS` is 0, and the state has no effect.
@@ -213,13 +228,19 @@ histogram and the minmax. Refer to `src/imaging.c`.
 - The stages operate on floats. `glDrawPixels`, `glCopyPixels`,
   `glReadPixels`, the texture image functions and `glCopyTexImage` use
   them. `glReadPixels` and `glCopyTexImage` also use the scale, the
-  bias and the color maps of the pixel transfer.
+  bias and the color maps of the pixel transfer. The pixel transfer
+  applies one time to a copy. It does not apply to a compressed image.
 - A filter is not larger than 7 x 7. A table and a histogram have not
   more than 256 entries.
 - The 1D filter applies to the 1D texture images only. The 2D filters
-  do not apply to 3D texture images.
-- For a texture image, the convolution keeps the size of the image:
-  `GL_REDUCE` operates as `GL_REPLICATE_BORDER`.
+  apply to the 2D texture images, to the cube map faces and to
+  `glCopyTexSubImage3D`. They do not apply to `glTexImage3D` and
+  `glTexSubImage3D`.
+- With `GL_REDUCE`, a texture image becomes smaller: a filter of
+  fw x fh makes an image of w x h into a texture of
+  (w - fw + 1) x (h - fh + 1). The size rules of the texture apply to
+  the smaller size. `glTexSubImage` and `glCopyTexSubImage` change a
+  rectangle of the smaller size.
 - `glColorTable` also sets the palette of a texture
   (`GL_EXT_paletted_texture`) when the target is a texture target.
 - The state is made at the first use: a program that does not use the
@@ -260,6 +281,96 @@ does not use the anisotropic filter. The maximum value
 - The filter applies to 1D and 2D textures in triangles. It does not
   apply to 3D textures, cube maps, depth textures, points and lines.
 - The hardware back ends do not use the filter.
+
+### Point sprites
+
+`GL_ARB_point_sprite` and `GL_NV_point_sprite` change a point into a
+square with texture coordinates that go across it. Refer to
+`sgl_raster_point` in `src/raster.c`.
+
+- `glEnable(GL_POINT_SPRITE_ARB)` sets the sprite mode.
+- `glTexEnvi(GL_POINT_SPRITE_ARB, GL_COORD_REPLACE_ARB, GL_TRUE)` sets
+  the replacement for the active texture unit. Only the units with
+  this value get the sprite coordinates.
+- For each pixel, s goes from 0 at the left edge to 1 at the right
+  edge. t goes from 0 at the top edge to 1 at the bottom edge. The
+  formula uses the size of the point before softgl rounds it.
+- `glPointParameteri(GL_POINT_SPRITE_COORD_ORIGIN, GL_LOWER_LEFT)`
+  (OpenGL 2.0) makes t go from 0 at the bottom edge to 1 at the top
+  edge. The default value is `GL_UPPER_LEFT`.
+- q is 1. r is 0, or as `GL_POINT_SPRITE_R_MODE_NV` gives: `GL_ZERO`
+  (the default), `GL_S` (r is s) or `GL_R` (r does not change).
+- `GL_POINT_BIT` saves the enable, the replacement of each unit, the
+  origin and the r mode.
+- A sprite uses level 0 of the texture.
+- When a unit replaces its coordinates, the hardware back ends do not
+  draw the point. softgl draws it.
+
+### ARB programs
+
+`GL_ARB_vertex_program` and `GL_ARB_fragment_program` replace parts of
+the fixed-function pipeline with programs in an assembly language.
+Refer to `src/program.c` (the objects, the parser and the
+interpreter), `program_vertex` in `src/vertex.c` and the fragment
+program part of `src/raster.c`.
+
+How the programs operate:
+
+- `glProgramStringARB` reads the text of the program into a list of
+  instructions. If the text has an error, the call gives
+  `GL_INVALID_OPERATION`. `GL_PROGRAM_ERROR_POSITION_ARB` gives the
+  byte of the error and `glGetString(GL_PROGRAM_ERROR_STRING_ARB)`
+  gives the line and the cause. The program object keeps its last
+  valid program.
+- `glBegin` reads the values of all the parameters of the programs
+  one time: the constants, `program.env`, `program.local` and the
+  OpenGL state (`state.*`). If a program target is on and its program
+  is not valid, `glBegin` and `glRasterPos` give
+  `GL_INVALID_OPERATION`.
+- An interpreter runs the instructions in floating point.
+
+The vertex program:
+
+- The program runs for each vertex. It replaces the transformation,
+  the lighting, the texture coordinate generation and the texture
+  matrices.
+- Generic attribute 0 is the position. Attributes 2, 3, 4, 5 and 8 to
+  15 are the normal, the colors, the fog coordinate and the texture
+  coordinates. The other attributes have their own values. There are
+  16 attributes.
+- `glMatrixMode(GL_MATRIX0_ARB)` to `GL_MATRIX7_ARB` select the
+  program matrices. Each matrix has a stack of 4.
+- The clip planes of the user operate only with
+  `OPTION ARB_position_invariant`.
+- `GL_VERTEX_PROGRAM_TWO_SIDE_ARB` selects the back colors for the
+  back faces. `GL_VERTEX_PROGRAM_POINT_SIZE_ARB` sets the size of a
+  point from `result.pointsize`. Without it, the size is the size of
+  `glPointSize`, without the attenuation.
+- The fixed fog uses `result.fogcoord` as the distance.
+
+The fragment program:
+
+- The program runs for each fragment of a triangle, a line or a point.
+  It replaces the texture environment, the color sum and the fog.
+- The rasterizer of the fragment programs interpolates all the inputs
+  in floating point, with perspective correction. It is slower than
+  the fixed-function rasterizer.
+- `TEX`, `TXB` and `TXP` sample the texture of the unit and the target
+  that the instruction names. The texture does not have to be on. A
+  unit without a complete texture gives (0, 0, 0, 1). An alpha texture
+  gives (0, 0, 0, A).
+- The level of detail comes from the change of the texture coordinates
+  of the same unit across the primitive. `TXB` adds its bias to the
+  level.
+- `KIL` removes the fragment. `result.depth` replaces the depth of the
+  fragment.
+- `OPTION ARB_fog_linear`, `ARB_fog_exp` and `ARB_fog_exp2` apply the
+  fog after the program. Without an option, there is no fog.
+- The alpha test, the stencil and depth tests, blending, the logical
+  operation and the masks occur after the program.
+- The hardware back ends do not draw a primitive while a fragment
+  program is on. softgl draws it.
+- Color index mode has no programs.
 
 ### Shared palette and SGIS multitexture
 
@@ -562,6 +673,17 @@ values that OpenGL gives back:
   a shared context), the occlusion queries (also with the depth test,
   the alpha test and in a display list) and the eight shadow
   functions. The output is `PASS softgl gl15`.
+- `tests/vprog.c`: the vertex programs: the parser and its errors,
+  each instruction, the parameters and the state bindings, the
+  program matrices, the generic attributes and their arrays, two-sided
+  color, the point size, the fog coordinate, the position-invariant
+  option and display lists. The output is `PASS softgl vprog`.
+- `tests/fprog.c`: the fragment programs: the instructions of the
+  fragment programs, the texture samples, `KIL`, `result.depth`, the
+  alpha test, the fog options, a vertex program with a fragment
+  program, points and lines. It also makes sure that a textured quad
+  in perspective is the same as with the fixed function. The output
+  is `PASS softgl fprog`.
 - `tests/backend.c`: the back-end interface. A back end in the test
   records each call. The test makes sure that the picture is the same
   with and without the back end, that the entries get the correct
@@ -605,7 +727,8 @@ In clang-retro MFC:
 - There is no compressed format for 1D and 3D textures.
 - A depth texture is 1D or 2D: a 3D texture or a cube map with a depth
   format is not permitted, as in OpenGL 1.4.
-- Pixel rectangles (`glDrawPixels`, `glBitmap`) are not textured.
+- Pixel rectangles (`glDrawPixels`, `glBitmap`) are not textured. A
+  fragment program does not operate on them.
 - The pixel format tells 32 depth bits. On the 68k, the depth buffer
   has 16 bits (`glGetIntegerv(GL_DEPTH_BITS)` gives 16).
 

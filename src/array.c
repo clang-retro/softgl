@@ -236,7 +236,23 @@ void APIENTRY sgl_ArrayElement(GLint i) {
     fetch(&c->c.normal, i, 3, 1, v);
     d->Normal3f(v[0], v[1], v[2]);
   }
-  if (c->c.vertex.enabled) {
+  /* GL_ARB_vertex_program: the generic attributes. Array 0 is the
+   * position: it takes the place of the vertex array. */
+  for (u = 1; u < SGL_MAX_VERTEX_ATTRIBS; u++) {
+    const sgl_array *g = &c->c.attrib[u];
+    if (!g->enabled) continue;
+    v[1] = v[2] = 0.0f;
+    v[3] = 1.0f;
+    fetch(g, i, g->size, g->normalized, v);
+    d->VertexAttrib4fARB((GLuint)u, v[0], v[1], v[2], v[3]);
+  }
+  if (c->c.attrib[0].enabled) {
+    const sgl_array *g = &c->c.attrib[0];
+    v[1] = v[2] = 0.0f;
+    v[3] = 1.0f;
+    fetch(g, i, g->size, g->normalized, v);
+    d->Vertex4f(v[0], v[1], v[2], v[3]);
+  } else if (c->c.vertex.enabled) {
     v[2] = 0.0f;
     v[3] = 1.0f;
     fetch(&c->c.vertex, i, c->c.vertex.size, 0, v);

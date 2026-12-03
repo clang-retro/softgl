@@ -227,7 +227,9 @@ static GLenum base_format(GLint internal) {
     case GL_COMPRESSED_LUMINANCE: return GL_LUMINANCE;
     case GL_COMPRESSED_LUMINANCE_ALPHA: return GL_LUMINANCE_ALPHA;
     case GL_COMPRESSED_INTENSITY: return GL_INTENSITY;
-    case GL_COMPRESSED_RGB: case GL_COMPRESSED_RGB_S3TC_DXT1_EXT: return GL_RGB;
+    case GL_COMPRESSED_RGB: case GL_COMPRESSED_RGB_S3TC_DXT1_EXT: case GL_COMPRESSED_RGB_FXT1_3DFX:
+      return GL_RGB;
+    case GL_COMPRESSED_RGBA_FXT1_3DFX: return GL_RGBA;
     case GL_COMPRESSED_RGBA: case GL_COMPRESSED_RGBA_S3TC_DXT1_EXT: case GL_COMPRESSED_RGBA_S3TC_DXT3_EXT:
     case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT:
       return GL_RGBA;
@@ -347,19 +349,45 @@ static sgl_pixelstore image_store(const sgl_pixelstore *ps, int three, int h, in
   return p;
 }
 
-/* Unpacks d images of W x H pixels to RGBA bytes rgba (W * H * 4 bytes
- * for each image). Gives 0 for an invalid format or type. */
-static int unpack_images(const sgl_pixelstore *ps, int three, int W, int H, int d, GLenum format,
+/* Tells if target is a target of glTexImage3D. */
+static int is_3d(GLenum target) { return target == GL_TEXTURE_3D || target == GL_PROXY_TEXTURE_3D; }
+
+/* The dimensions of the convolution for a copy to a 3D texture: 2 in
+ * glCopyTexSubImage3D, else 0. */
+static int copy_dims;
+
+/* Gives the dimensions of the convolution of the imaging subset for an
+ * image of target: 1D for a 1D texture, none (3) for a 3D texture, else
+ * 2D. */
+static int image_dims(GLenum target) {
+  if (copy_dims) return copy_dims;
+  if (target == GL_TEXTURE_1D || target == GL_PROXY_TEXTURE_1D) return 1;
+  return is_3d(target) ? 3 : 2;
+}
+
+/* Gives in *w and *h the size of a color image of target after the
+ * convolution: smaller with GL_REDUCE. */
+static void reduced_size(sgl_context *c, GLenum target, GLenum format, int *w, int *h) {
+  if (format == GL_COLOR_INDEX || format == GL_DEPTH_COMPONENT || format == GL_STENCIL_INDEX ||
+      sgl_pixel_raw)
+    return;
+  sgl_imaging_reduced_size(c, image_dims(target), w, h);
+}
+
+/* Unpacks d images of W x H pixels of target to RGBA bytes rgba (W * H
+ * * 4 bytes for each image). With GL_REDUCE, the images become smaller
+ * (see reduced_size). Gives 0 for an invalid format or type. */
+static int unpack_images(const sgl_pixelstore *ps, GLenum target, int W, int H, int d, GLenum format,
                          GLenum type, const void *pixels, uint8_t *rgba) {
-  int z, ok = 1;
-  /* The convolution of the imaging subset: 1D for a 1D image, none for
-   * a 3D image. */
-  sgl_pixel_dims = three ? 3 : (H == 1 ? 1 : 2);
+  int z, ok = 1, three = is_3d(target);
+  sgl_pixel_dims = image_dims(target);
+  sgl_pixel_reduce = 1;
   for (z = 0; z < d && ok; z++) {
     sgl_pixelstore p = image_store(ps, three, H, z);
     if (!sgl_unpack_rgba8(&p, W, H, format, type, pixels, rgba + (size_t)z * W * H * 4)) ok = 0;
   }
   sgl_pixel_dims = 2;
+  sgl_pixel_reduce = 0;
   return ok;
 }
 
@@ -450,9 +478,6 @@ static void changed_level(sgl_texture *t, int face, int level) {
   if (t->generate_mipmap && level == t->base_level) generate_mipmaps(t, face);
 }
 
-/* Tells if target is a target of glTexImage3D. */
-static int is_3d(GLenum target) { return target == GL_TEXTURE_3D || target == GL_PROXY_TEXTURE_3D; }
-
 /* Sets level lv of the bound texture of target to an image of w x h x d
  * pixels (d is 1 for a 1D or 2D texture). The border is in w, h and,
  * for a 3D texture, in d. Gives 1 on success. */
@@ -467,8 +492,17 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
   int tb = target == GL_TEXTURE_1D || target == GL_PROXY_TEXTURE_1D ? 0 : border;
   int wl = log2_exact(w - 2 * border), hl = log2_exact(h - 2 * tb), dl = log2_exact(d - 2 * db);
   int max = three ? SGL_MAX_3D_TEXTURE_SIZE : SGL_MAX_TEXTURE_SIZE;
-  int W = w, H = h, D = d, x, y, z;
+  int W, H, D = d, x, y, z, iw = w, ih = h;
   size_t n;
+  /* The imaging subset: with GL_REDUCE, the image after the convolution
+   * is smaller, and that size is the size of the texture. */
+  if (base != GL_COLOR_INDEX && base != GL_DEPTH_COMPONENT) {
+    reduced_size(c, target, format, &w, &h);
+    wl = log2_exact(w - 2 * border);
+    hl = log2_exact(h - 2 * tb);
+  }
+  W = w;
+  H = h;
   /* GL_ARB_texture_non_power_of_two: a size is not always a power of
    * two (then its log is -1). */
   if (level < 0 || level >= SGL_MAX_TEXTURE_LEVELS || border < 0 || border > 1 || w - 2 * border < 1 ||
@@ -590,12 +624,12 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
   } else {
     lv->base = base;
     if (pixels) {
-      uint8_t *rgba = (uint8_t *)malloc((size_t)W * H * D * 4);
+      uint8_t *rgba = (uint8_t *)malloc((size_t)iw * ih * D * 4);
       if (!rgba) {
         sgl_error(GL_OUT_OF_MEMORY);
         return 0;
       }
-      if (!unpack_images(ps, three, W, H, D, format, type, pixels, rgba)) {
+      if (!unpack_images(ps, target, iw, ih, D, format, type, pixels, rgba)) {
         free(rgba);
         sgl_error(GL_INVALID_ENUM);
         return 0;
@@ -656,7 +690,7 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
   sgl_texture *t = bound(c, target);
   sgl_level *lv;
   if (t) sgl_texture_touch(t);
-  int i, j, k, bx, by, three = is_3d(target);
+  int i, j, k, bx, by, three = is_3d(target), iw = w, ih = h;
   if (!t) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -670,6 +704,10 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
     return;
   }
   lv = &sgl_face_levels(t, face_of(target))[level];
+  /* The imaging subset: with GL_REDUCE, the rectangle is the size of the
+   * image after the convolution. */
+  if (lv->base != GL_DEPTH_COMPONENT && !(lv->indices && format == GL_COLOR_INDEX))
+    reduced_size(c, target, format, &w, &h);
   /* A level that keeps its border texels takes offsets from -border. */
   bx = lv->bordered ? lv->border : 0;
   by = lv->bordered && target != GL_TEXTURE_1D ? lv->border : 0;
@@ -710,12 +748,12 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
     free(idx);
     expand_palette(t, lv);
   } else {
-    uint8_t *rgba = (uint8_t *)malloc((size_t)w * h * d * 4);
+    uint8_t *rgba = (uint8_t *)malloc((size_t)iw * ih * d * 4);
     if (!rgba) {
       sgl_error(GL_OUT_OF_MEMORY);
       return;
     }
-    if (!unpack_images(ps, three, w, h, d, format, type, pixels, rgba)) {
+    if (!unpack_images(ps, target, iw, ih, d, format, type, pixels, rgba)) {
       free(rgba);
       sgl_error(GL_INVALID_ENUM);
       return;
@@ -756,7 +794,8 @@ void APIENTRY sgl_TexSubImage1D(GLenum target, GLint level, GLint x, GLsizei w, 
 }
 
 /* Reads w x h pixels of the color buffer at x, y as RGBA bytes, rows
- * bottom first. */
+ * bottom first. The pixel transfer does not apply here: set_image and
+ * sub_image apply it one time. */
 static uint8_t *read_color(sgl_context *c, int x, int y, int w, int h) {
   uint8_t *p = (uint8_t *)malloc((size_t)w * h * 4 + 4);
   int i, j;
@@ -774,10 +813,6 @@ static uint8_t *read_color(sgl_context *c, int x, int y, int w, int h) {
       o[2] = (uint8_t)v;
       o[3] = (uint8_t)(v >> 24);
     }
-  /* The pixel transfer applies, as for glDrawPixels. */
-  sgl_pixel_dims = h == 1 ? 1 : 2;
-  sgl_imaging_bytes(c, p, w, h);
-  sgl_pixel_dims = 2;
   return p;
 }
 
@@ -952,7 +987,10 @@ void APIENTRY sgl_CopyTexSubImage3D(GLenum target, GLint level, GLint xoff, GLin
     sgl_error(GL_OUT_OF_MEMORY);
     return;
   }
+  /* The 2D convolution applies to the copy. */
+  copy_dims = 2;
   sub_image(c, target, level, xoff, yoff, zoff, w, h, 1, GL_RGBA, GL_UNSIGNED_BYTE, p, &sgl_tight_store);
+  copy_dims = 0;
   free(p);
 }
 
@@ -1247,6 +1285,16 @@ void APIENTRY sgl_TexEnvfv(GLenum target, GLenum pname, const GLfloat *params) {
     u->lod_bias = params[0];
     return;
   }
+  if (target == GL_POINT_SPRITE_ARB) {
+    /* GL_ARB_point_sprite: the point sprite replaces the coordinates of
+     * the unit. */
+    if (pname != GL_COORD_REPLACE_ARB) {
+      sgl_error(GL_INVALID_ENUM);
+      return;
+    }
+    c->a.coord_replace[c->a.active_texture] = params[0] != 0.0f;
+    return;
+  }
   if (target != GL_TEXTURE_ENV) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -1299,6 +1347,13 @@ void APIENTRY sgl_GetTexEnvfv(GLenum target, GLenum pname, GLfloat *params) {
   int alpha;
   if (target == GL_TEXTURE_FILTER_CONTROL && pname == GL_TEXTURE_LOD_BIAS) {
     params[0] = u->lod_bias;
+    return;
+  }
+  if (target == GL_POINT_SPRITE_ARB) {
+    if (pname == GL_COORD_REPLACE_ARB)
+      params[0] = c->a.coord_replace[c->a.active_texture] ? 1.0f : 0.0f;
+    else
+      sgl_error(GL_INVALID_ENUM);
     return;
   }
   if (target != GL_TEXTURE_ENV) {
@@ -1734,19 +1789,125 @@ void APIENTRY sgl_MultiTexCoord4f(GLenum target, GLfloat s, GLfloat t, GLfloat r
   v[3] = q;
 }
 
-/* Gives the number of bytes of a 4 x 4 block of an S3TC format, or 0
- * for a format that is not S3TC. */
+/* Gives the number of bytes of a block of a compressed format, or 0 for
+ * a format that is not compressed. An S3TC block is 4 x 4 texels, an
+ * FXT1 block is 8 x 4 texels. */
 static int s3tc_block_bytes(GLenum format) {
   switch (format) {
     case GL_COMPRESSED_RGB_S3TC_DXT1_EXT: case GL_COMPRESSED_RGBA_S3TC_DXT1_EXT: return 8;
     case GL_COMPRESSED_RGBA_S3TC_DXT3_EXT: case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT: return 16;
+    case GL_COMPRESSED_RGB_FXT1_3DFX: case GL_COMPRESSED_RGBA_FXT1_3DFX: return 16;
     default: return 0;
   }
 }
 
-/* Gives the number of bytes of an S3TC image of w x h pixels. */
+/* Gives the width in texels of a block of a compressed format: 8 for
+ * FXT1, else 4. */
+static int block_width(GLenum format) {
+  return format == GL_COMPRESSED_RGB_FXT1_3DFX || format == GL_COMPRESSED_RGBA_FXT1_3DFX ? 8 : 4;
+}
+
+/* Gives the number of bytes of a compressed image of w x h pixels. */
 static size_t s3tc_size(GLenum format, int w, int h) {
-  return (size_t)((w + 3) / 4) * (size_t)((h + 3) / 4) * (size_t)s3tc_block_bytes(format);
+  int bw = block_width(format);
+  return (size_t)((w + bw - 1) / bw) * (size_t)((h + 3) / 4) * (size_t)s3tc_block_bytes(format);
+}
+
+/* Gives n bits (n is not more than 16) of the 128-bit FXT1 block p from
+ * bit pos. Bit 0 is bit 0 of byte 0. */
+static unsigned fxt1_bits(const uint8_t *p, int pos, int n) {
+  uint32_t v = (uint32_t)p[pos >> 3];
+  if ((pos >> 3) + 1 < 16) v |= (uint32_t)p[(pos >> 3) + 1] << 8;
+  if ((pos >> 3) + 2 < 16) v |= (uint32_t)p[(pos >> 3) + 2] << 16;
+  return (unsigned)(v >> (pos & 7)) & ((1u << n) - 1);
+}
+
+/* Gives a 5-bit value as 0 to 255, rounded (as the FXT1 hardware does). */
+static unsigned up5(unsigned v) { return (v * 255u + 15u) / 31u; }
+
+/* Gives a 6-bit value as 0 to 255, rounded. */
+static unsigned up6(unsigned v) { return (v * 255u + 31u) / 63u; }
+
+/* Gives the value at step t of n from a to b, rounded. */
+static unsigned fxt1_lerp(int n, int t, unsigned a, unsigned b) {
+  return ((unsigned)(n - t) * a + (unsigned)t * b + (unsigned)n / 2) / (unsigned)n;
+}
+
+/* Gives in out the RGB of the 15-bit color (5 bits each of blue, green
+ * and red) at bit pos of the FXT1 block p. */
+static void fxt1_color(const uint8_t *p, int pos, unsigned out[3]) {
+  out[2] = up5(fxt1_bits(p, pos, 5));
+  out[1] = up5(fxt1_bits(p, pos + 5, 5));
+  out[0] = up5(fxt1_bits(p, pos + 10, 5));
+}
+
+/* Decodes texel t (0 to 31) of the FXT1 block p into out (RGBA). Texels
+ * 0 to 15 are the left 4 x 4 half, row by row; texels 16 to 31 are the
+ * right half. The three high bits of the block select the mode:
+ * 00x is CC_HI, 010 is CC_CHROMA, 011 is CC_ALPHA, 1xx is CC_MIXED. */
+static void fxt1_texel(const uint8_t *p, int t, uint8_t out[4]) {
+  unsigned mode = fxt1_bits(p, 125, 3), c0[3], c1[3], a0 = 255, a1 = 255, rgba[4] = {0, 0, 0, 0};
+  int k;
+  if (mode < 2) {
+    /* CC_HI: 3-bit indices to 7 colors from two 15-bit colors; index 7
+     * is transparent black. */
+    unsigned i = fxt1_bits(p, t * 3, 3);
+    if (i != 7) {
+      fxt1_color(p, 96, c0);
+      fxt1_color(p, 111, c1);
+      for (k = 0; k < 3; k++) rgba[k] = fxt1_lerp(6, (int)i, c0[k], c1[k]);
+      rgba[3] = 255;
+    }
+  } else if (mode == 2) {
+    /* CC_CHROMA: 2-bit indices to four 15-bit colors. */
+    fxt1_color(p, 64 + (int)fxt1_bits(p, t * 2, 2) * 15, c0);
+    for (k = 0; k < 3; k++) rgba[k] = c0[k];
+    rgba[3] = 255;
+  } else if (mode == 3) {
+    /* CC_ALPHA: three colors with alpha (5 bits each). */
+    unsigned i = fxt1_bits(p, t * 2, 2);
+    if (fxt1_bits(p, 124, 1)) {
+      /* Interpolation between color 0 (left half) or color 2 (right
+       * half) and color 1. */
+      int first = t & 16 ? 2 : 0;
+      fxt1_color(p, 64 + first * 15, c0);
+      fxt1_color(p, 79, c1);
+      a0 = up5(fxt1_bits(p, 109 + first * 5, 5));
+      a1 = up5(fxt1_bits(p, 114, 5));
+      for (k = 0; k < 3; k++) rgba[k] = fxt1_lerp(3, (int)i, c0[k], c1[k]);
+      rgba[3] = fxt1_lerp(3, (int)i, a0, a1);
+    } else if (i != 3) {
+      /* The index selects one of the three colors; index 3 is
+       * transparent black. */
+      fxt1_color(p, 64 + (int)i * 15, c0);
+      for (k = 0; k < 3; k++) rgba[k] = c0[k];
+      rgba[3] = up5(fxt1_bits(p, 109 + (int)i * 5, 5));
+    }
+  } else {
+    /* CC_MIXED: each half has two colors with a 6-bit green. The low
+     * bit of the green of the second color is glsb; for the first color
+     * it is glsb XOR the high bit of the index of the first texel. */
+    unsigned i = fxt1_bits(p, t * 2, 2);
+    int right = (t & 16) != 0, base = right ? 94 : 64;
+    unsigned glsb = fxt1_bits(p, right ? 126 : 125, 1), selb = fxt1_bits(p, right ? 33 : 1, 1);
+    unsigned g0 = fxt1_bits(p, base + 5, 5), g1 = fxt1_bits(p, base + 20, 5);
+    fxt1_color(p, base, c0);
+    fxt1_color(p, base + 15, c1);
+    if (fxt1_bits(p, 124, 1)) {
+      /* Three colors and transparent black (index 3). */
+      c1[1] = up6((g1 << 1) | glsb);
+      if (i != 3) {
+        for (k = 0; k < 3; k++) rgba[k] = i == 0 ? c0[k] : i == 2 ? c1[k] : (c0[k] + c1[k]) / 2;
+        rgba[3] = 255;
+      }
+    } else {
+      c0[1] = up6((g0 << 1) | (glsb ^ selb));
+      c1[1] = up6((g1 << 1) | glsb);
+      for (k = 0; k < 3; k++) rgba[k] = fxt1_lerp(3, (int)i, c0[k], c1[k]);
+      rgba[3] = 255;
+    }
+  }
+  for (k = 0; k < 4; k++) out[k] = (uint8_t)rgba[k];
 }
 
 /* Gives the RGB bytes of a 5-6-5 color of S3TC. */
@@ -1810,6 +1971,16 @@ static void decode_dxt5_alpha(const uint8_t *p, uint8_t out[16][4]) {
  * first, as the blocks are). */
 static void s3tc_decode(GLenum format, int w, int h, const uint8_t *src, uint8_t *rgba) {
   int bx, by, i, bytes = s3tc_block_bytes(format);
+  if (block_width(format) == 8) {
+    /* FXT1: blocks of 8 x 4 texels. */
+    for (by = 0; by < (h + 3) / 4; by++)
+      for (bx = 0; bx < (w + 7) / 8; bx++, src += bytes)
+        for (i = 0; i < 32; i++) {
+          int x = bx * 8 + (i & 3) + (i & 16 ? 4 : 0), y = by * 4 + ((i >> 2) & 3);
+          if (x < w && y < h) fxt1_texel(src, i, rgba + ((size_t)y * w + x) * 4);
+        }
+    return;
+  }
   for (by = 0; by < (h + 3) / 4; by++)
     for (bx = 0; bx < (w + 3) / 4; bx++, src += bytes) {
       uint8_t px[16][4];
@@ -1841,6 +2012,7 @@ void APIENTRY sgl_CompressedTexImage2D(GLenum target, GLint level, GLenum intern
   uint8_t *rgba;
   sgl_texture *t;
   sgl_level *lv;
+  int ok;
   if (target != GL_TEXTURE_2D && target != GL_PROXY_TEXTURE_2D && !is_face(target) &&
       target != GL_PROXY_TEXTURE_CUBE_MAP) {
     sgl_error(GL_INVALID_ENUM);
@@ -1868,8 +2040,12 @@ void APIENTRY sgl_CompressedTexImage2D(GLenum target, GLint level, GLenum intern
     return;
   }
   s3tc_decode(internal, w, h, (const uint8_t *)data, rgba);
-  if (set_image(c, target, level, (GLint)internal, w, h, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba,
-                &sgl_tight_store)) {
+  /* The pixel transfer does not apply to a compressed image. */
+  sgl_pixel_raw = 1;
+  ok = set_image(c, target, level, (GLint)internal, w, h, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba,
+                 &sgl_tight_store);
+  sgl_pixel_raw = 0;
+  if (ok) {
     t = bound(c, target);
     lv = &sgl_face_levels(t, face_of(target))[level];
     lv->compressed = (uint8_t *)malloc((size_t)size);
@@ -1890,7 +2066,7 @@ void APIENTRY sgl_CompressedTexSubImage2D(GLenum target, GLint level, GLint x, G
   sgl_texture *t;
   sgl_level *lv;
   uint8_t *rgba;
-  int bytes = s3tc_block_bytes(format), j;
+  int bytes = s3tc_block_bytes(format), j, bw;
   if (target != GL_TEXTURE_2D && !is_face(target)) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -1905,8 +2081,9 @@ void APIENTRY sgl_CompressedTexSubImage2D(GLenum target, GLint level, GLint x, G
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
-  if (x < 0 || y < 0 || w < 0 || h < 0 || x + w > lv->width || y + h > lv->height || (x & 3) || (y & 3) ||
-      ((w & 3) && x + w != lv->width) || ((h & 3) && y + h != lv->height)) {
+  bw = block_width(format);
+  if (x < 0 || y < 0 || w < 0 || h < 0 || x + w > lv->width || y + h > lv->height || (x % bw) || (y & 3) ||
+      ((w % bw) && x + w != lv->width) || ((h & 3) && y + h != lv->height)) {
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
@@ -1921,13 +2098,15 @@ void APIENTRY sgl_CompressedTexSubImage2D(GLenum target, GLint level, GLint x, G
     return;
   }
   s3tc_decode(format, w, h, (const uint8_t *)data, rgba);
+  sgl_pixel_raw = 1;
   sub_image(c, target, level, x, y, 0, w, h, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba, &sgl_tight_store);
+  sgl_pixel_raw = 0;
   free(rgba);
   /* The kept blocks: each row of blocks of the rectangle. */
   {
-    int bw = (lv->width + 3) / 4, rw = (w + 3) / 4;
+    int nb = (lv->width + bw - 1) / bw, rw = (w + bw - 1) / bw;
     for (j = 0; j < (h + 3) / 4; j++)
-      memcpy(lv->compressed + ((size_t)(y / 4 + j) * bw + x / 4) * bytes,
+      memcpy(lv->compressed + ((size_t)(y / 4 + j) * nb + x / bw) * bytes,
              (const uint8_t *)data + (size_t)j * rw * bytes, (size_t)rw * bytes);
   }
 }

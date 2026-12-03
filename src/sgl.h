@@ -109,6 +109,15 @@ typedef uint32_t sgl_depth_t;
 #define SGL_MAX_POINT_SIZE 64.0f
 /* The largest depth of a texel of a depth texture (30 bits). */
 #define SGL_TEX_DEPTH_MAX 0x3FFFFFFFu
+/* The ARB vertex and fragment programs (program.c). */
+#define SGL_MAX_VERTEX_ATTRIBS 16
+#define SGL_MAX_PROGRAM_ENV 96
+#define SGL_MAX_PROGRAM_LOCAL 96
+#define SGL_MAX_PROGRAM_TEMPS 32
+#define SGL_MAX_PROGRAM_PARAMS 256
+#define SGL_MAX_PROGRAM_INSTRUCTIONS 1024
+#define SGL_MAX_PROGRAM_MATRICES 8
+#define SGL_PROGRAM_MATRIX_DEPTH 4
 #define SGL_SHINE_TABLE 256
 #define SGL_SHINE_CACHE 4
 /* The texture units (GL_ARB_multitexture). Each unit costs memory in
@@ -161,6 +170,8 @@ typedef struct sgl_vertex {
   GLfloat spec[2][3];  /* front and back secondary color (the separate
                         * specular color), 0 to 1 */
   GLfloat fog;         /* fog factor: 1 is no fog */
+  GLfloat fogc;        /* a fragment program: the fog coordinate (result.fogcoord) */
+  GLfloat psize;       /* a vertex program: the point size (result.pointsize) */
   GLfloat eye[4];      /* eye coordinates (for clipping by the user planes) */
   unsigned clipmask;   /* the planes that it is outside of */
   GLboolean edge;      /* the edge flag */
@@ -290,7 +301,8 @@ typedef struct sgl_shared {
   sgl_list *lists[64];       /* a hash table by name */
   sgl_texture *textures[64]; /* a hash table by name */
   sgl_buffer *buffers[64];   /* a hash table by name (OpenGL 1.5) */
-  GLuint next_list, next_texture, next_buffer;
+  struct sgl_program *programs[64]; /* a hash table by name (program.c) */
+  GLuint next_list, next_texture, next_buffer, next_program;
 } sgl_shared;
 
 /* A map of an evaluator. */
@@ -326,6 +338,10 @@ enum sgl_cap {
   SGL_COLOR_SUM,
   SGL_SHARED_TEXTURE_PALETTE, /* GL_EXT_shared_texture_palette */
   SGL_STENCIL_TEST_TWO_SIDE, /* GL_EXT_stencil_two_side */
+  SGL_POINT_SPRITE, /* GL_ARB_point_sprite */
+  /* GL_ARB_vertex_program and GL_ARB_fragment_program. */
+  SGL_VERTEX_PROGRAM, SGL_FRAGMENT_PROGRAM, SGL_VERTEX_PROGRAM_POINT_SIZE,
+  SGL_VERTEX_PROGRAM_TWO_SIDE,
   /* The imaging subset (GL_ARB_imaging). */
   SGL_COLOR_TABLE, SGL_POST_CONVOLUTION_COLOR_TABLE, SGL_POST_COLOR_MATRIX_COLOR_TABLE,
   SGL_CONVOLUTION_1D, SGL_CONVOLUTION_2D, SGL_SEPARABLE_2D, SGL_HISTOGRAM, SGL_MINMAX,
@@ -367,6 +383,7 @@ typedef struct sgl_attrib {
   GLfloat color2[4];       /* OpenGL 1.4: the secondary color */
   GLfloat fog_coord;       /* OpenGL 1.4: the fog coordinate */
   GLfloat tex[SGL_MAX_TEXTURE_UNITS][4];
+  GLfloat vattrib[SGL_MAX_VERTEX_ATTRIBS][4]; /* the generic attributes of the programs */
   GLfloat raster_pos[4], raster_color[4];
   GLfloat raster_tex[SGL_MAX_TEXTURE_UNITS][4];
   GLfloat raster_distance, raster_index;
@@ -375,6 +392,10 @@ typedef struct sgl_attrib {
   GLfloat point_size, line_width;
   /* OpenGL 1.4: the point parameters. */
   GLfloat point_min, point_max, point_fade, point_atten[3];
+  /* GL_ARB_point_sprite: GL_COORD_REPLACE of each texture unit, the
+   * GL_POINT_SPRITE_R_MODE_NV and (OpenGL 2.0) the origin of t. */
+  GLboolean coord_replace[SGL_MAX_TEXTURE_UNITS];
+  GLenum sprite_r_mode, sprite_origin;
   GLint line_repeat;
   GLushort line_pattern;
   /* GL_POLYGON_BIT */
@@ -465,6 +486,7 @@ typedef struct sgl_array {
   GLsizei stride;
   const void *pointer;     /* with a buffer: the offset in the buffer */
   sgl_buffer *buf;         /* OpenGL 1.5: the buffer of the array, or NULL */
+  GLboolean normalized;    /* a generic attribute: integers map to [0, 1] or [-1, 1] */
 } sgl_array;
 
 /* The pixel store of packing or unpacking. */
@@ -481,6 +503,7 @@ typedef struct sgl_client {
   sgl_array vertex, normal, color, index, edge;
   sgl_array color2, fog;   /* OpenGL 1.4: the secondary color and fog coordinate */
   sgl_array tex[SGL_MAX_TEXTURE_UNITS];
+  sgl_array attrib[SGL_MAX_VERTEX_ATTRIBS]; /* the generic attributes of the programs */
   int client_active;       /* the unit of glClientActiveTexture, from 0 */
   sgl_buffer *array_buffer, *element_buffer; /* OpenGL 1.5: the bound buffers */
   sgl_pixelstore pack, unpack;
@@ -532,6 +555,7 @@ struct sgl_context {
   unsigned tex_coords;     /* the units whose coordinates the vertices have */
   int sec_on;              /* the vertices have a secondary color to add */
   int point_atten;         /* the point size changes with the distance */
+  int two_sided;           /* the vertices have a back color */
   const GLfloat *flat_spec;/* the secondary color of flat shading */
   sgl_vertex *clipverts;   /* the vertices that clipping makes */
   int nclip, maxclip;
@@ -613,6 +637,13 @@ struct sgl_context {
   GLint lock_first;
   GLsizei lock_count;
 
+  /* The ARB programs (program.c): their state, made at the first use,
+   * the programs of the primitive (NULL when off) and the matrices
+   * GL_MATRIXi_ARB. */
+  struct sgl_progstate *prog;
+  struct sgl_program *vp, *fp;
+  sgl_stack program_matrix[SGL_MAX_PROGRAM_MATRICES];
+
   /* The back end (backend.c), or NULL, and the work that it has not
    * finished (SGL_BE_ASYNC, SGL_BE_HARDWARE). */
   const sgl_backend *be;
@@ -645,6 +676,7 @@ void sgl_stack_init(sgl_stack *s, int max);
 void sgl_stack_free(sgl_stack *s);
 void sgl_update_matrices(sgl_context *c);
 void sgl_update_inverse(sgl_context *c);
+sgl_stack *sgl_mode_stack(sgl_context *c, GLenum mode);
 
 /* vertex.c */
 void sgl_vertex_init(sgl_context *c);
@@ -655,6 +687,7 @@ void sgl_draw_polygon(sgl_context *c, sgl_vertex **v, int n, int provoking);
 void sgl_draw_line(sgl_context *c, sgl_vertex *a, sgl_vertex *b, int provoking);
 void sgl_draw_point(sgl_context *c, sgl_vertex *a);
 void sgl_compute_window(sgl_context *c, sgl_vertex *v);
+GLfloat sgl_fog_of(const sgl_context *c, GLenum mode, GLfloat z);
 
 /* raster.c */
 void sgl_raster_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b,
@@ -739,7 +772,6 @@ void sgl_palette_sync(sgl_context *c);
 int sgl_imaging_on(const sgl_context *c);
 int sgl_imaging_apply(sgl_context *c, GLfloat **px, int *w, int *h, int dims);
 void sgl_imaging_keep_size(sgl_context *c, GLfloat *px, int w, int h);
-void sgl_imaging_bytes(sgl_context *c, uint8_t *rgba, int w, int h);
 int sgl_imaging_target(GLenum target);
 void sgl_imaging_free(sgl_context *c);
 void sgl_imaging_color_table(GLenum target, GLenum internal, GLsizei width, GLenum format,
@@ -749,6 +781,11 @@ void sgl_imaging_color_sub_table(GLenum target, GLsizei start, GLsizei count, GL
 void sgl_imaging_get_color_table(GLenum target, GLenum format, GLenum type, void *data);
 void sgl_imaging_get_color_table_parameter(GLenum target, GLenum pname, GLfloat *params);
 extern int sgl_pixel_dims;
+/* The texture image modes of sgl_unpack_rgba8: sgl_pixel_raw stops the
+ * pixel transfer (for the decoded blocks of a compressed image), and
+ * sgl_pixel_reduce lets GL_REDUCE make the image smaller. */
+extern int sgl_pixel_raw, sgl_pixel_reduce;
+void sgl_imaging_reduced_size(const sgl_context *c, int dims, int *w, int *h);
 void sgl_color_matrix_changed(sgl_context *c);
 int sgl_convolution_pname_count(GLenum pname);
 #define SGL_COLOR_MATRIX_DEPTH 4
@@ -765,6 +802,44 @@ void sgl_pack_rgbaf(sgl_context *c, int w, int h, const GLfloat *src, GLenum for
 void sgl_eval_init(sgl_context *c);
 void sgl_eval_free(sgl_context *c);
 int sgl_map_k(GLenum target);
+
+/* program.c: the ARB vertex and fragment programs. */
+typedef struct sgl_program sgl_program;
+/* The registers of the inputs and outputs of the programs. */
+enum {
+  SGL_VP_IN_POS = 0, SGL_VP_IN_WEIGHT = 1, SGL_VP_IN_NORMAL = 2, SGL_VP_IN_COLOR0 = 3,
+  SGL_VP_IN_COLOR1 = 4, SGL_VP_IN_FOG = 5, SGL_VP_IN_TEX0 = 8
+};
+enum {
+  SGL_VP_OUT_HPOS, SGL_VP_OUT_COL0, SGL_VP_OUT_COL1, SGL_VP_OUT_BFC0, SGL_VP_OUT_BFC1,
+  SGL_VP_OUT_FOGC, SGL_VP_OUT_PSIZ, SGL_VP_OUT_TEX0,
+  SGL_VP_OUTPUTS = SGL_VP_OUT_TEX0 + SGL_MAX_TEXTURE_UNITS
+};
+enum {
+  SGL_FP_IN_WPOS, SGL_FP_IN_COL0, SGL_FP_IN_COL1, SGL_FP_IN_FOGC, SGL_FP_IN_TEX0,
+  SGL_FP_INPUTS = SGL_FP_IN_TEX0 + SGL_MAX_TEXTURE_UNITS
+};
+enum { SGL_FP_OUT_COLOR, SGL_FP_OUT_DEPTH, SGL_FP_OUTPUTS };
+/* The texture targets of a texture instruction. */
+enum { SGL_TT_1D, SGL_TT_2D, SGL_TT_3D, SGL_TT_CUBE, SGL_TT_RECT };
+/* Samples the texture of unit with target (SGL_TT_) at coord into out.
+ * op is 0 for TEX, 1 for TXB (coord[3] is the bias) and 2 for TXP
+ * (coord is divided by coord[3]). */
+typedef void (*sgl_sampler)(void *user, int unit, int target, int op, const GLfloat coord[4],
+                            GLfloat out[4]);
+int sgl_program_begin(sgl_context *c);
+int sgl_program_run(const sgl_program *p, const GLfloat (*in)[4], GLfloat (*out)[4],
+                    sgl_sampler sample, void *user);
+void sgl_program_inputs(sgl_context *c, const GLfloat obj[4], GLfloat (*in)[4]);
+int sgl_program_invariant(const sgl_program *p);
+GLenum sgl_program_fog(const sgl_program *p);
+int sgl_program_writes(const sgl_program *p, int r);
+int sgl_program_reads(const sgl_program *p, int r);
+sgl_program *sgl_program_bound(const sgl_context *c, int t);
+int sgl_program_get(sgl_context *c, GLenum pname, GLfloat *v);
+const char *sgl_program_error_string(sgl_context *c);
+void sgl_program_free(sgl_context *c);
+void sgl_program_free_shared(sgl_shared *s);
 
 /* extension.c: the extension procedures by name. */
 extern const struct sgl_proc sgl_extension_procs[];

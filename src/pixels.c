@@ -441,9 +441,13 @@ void sgl_rgbaf_to_bytes(const GLfloat *v, size_t n, uint8_t *out) {
   for (i = 0; i < n * 4; i++) out[i] = to_byte(v[i]);
 }
 
+int sgl_pixel_raw, sgl_pixel_reduce;
+
 /* Unpacks an image through the full pixel transfer, with the stages of
  * the imaging subset, into RGBA bytes. The size of the image does not
- * change. Gives 0 for an invalid format or type. */
+ * change, unless sgl_pixel_reduce is 1: then the image in out has the
+ * size that sgl_imaging_reduced_size gives. Gives 0 for an invalid
+ * format or type, or when there is no memory. */
 static int unpack_imaging(sgl_context *c, const sgl_pixelstore *ps, int w, int h, GLenum format,
                           GLenum type, const void *pixels, uint8_t *out) {
   size_t n = (size_t)w * h;
@@ -453,7 +457,19 @@ static int unpack_imaging(sgl_context *c, const sgl_pixelstore *ps, int w, int h
   ok = sgl_unpack_rgbaf(ps, w, h, format, type, pixels, f);
   if (ok) {
     if (format != GL_COLOR_INDEX) sgl_transfer_rgba(c, f, n);
-    sgl_imaging_keep_size(c, f, w, h);
+    if (sgl_pixel_reduce) {
+      int rw = w, rh = h, ew = w, eh = h;
+      sgl_imaging_reduced_size(c, sgl_pixel_dims, &ew, &eh);
+      /* A histogram or minmax sink does not stop a texture image. */
+      sgl_imaging_apply(c, &f, &rw, &rh, sgl_pixel_dims);
+      if (rw != ew || rh != eh) {
+        free(f);
+        return 0;
+      }
+      n = (size_t)rw * rh;
+    } else {
+      sgl_imaging_keep_size(c, f, w, h);
+    }
     sgl_rgbaf_to_bytes(f, n, out);
   }
   free(f);
@@ -469,8 +485,9 @@ int sgl_unpack_rgba8(const sgl_pixelstore *ps, int w, int h, GLenum format, GLen
   int comps = sgl_format_components(format), size = type_size(type), x, y;
   const uint8_t *base = (const uint8_t *)pixels;
   size_t rb;
-  int transfer = sgl_ctx && (transfer_on(sgl_ctx) || sgl_ctx->a.map_color) && format != GL_COLOR_INDEX;
-  if (sgl_ctx && sgl_imaging_on(sgl_ctx)) return unpack_imaging(sgl_ctx, ps, w, h, format, type, pixels, out);
+  int transfer = sgl_ctx && !sgl_pixel_raw && (transfer_on(sgl_ctx) || sgl_ctx->a.map_color) &&
+                 format != GL_COLOR_INDEX;
+  if (sgl_ctx && !sgl_pixel_raw && sgl_imaging_on(sgl_ctx)) return unpack_imaging(sgl_ctx, ps, w, h, format, type, pixels, out);
   if (format == GL_COLOR_INDEX) {
     /* Color indices become colors through the pixel maps. */
     int32_t *idx = (int32_t *)malloc((size_t)w * h * sizeof(int32_t) + 1);

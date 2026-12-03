@@ -407,9 +407,15 @@ static void tex_coords(sgl_context *c, int u, const GLfloat obj[4], const GLfloa
  * is the eye z, or the current fog coordinate when GL_FOG_COORDINATE_SOURCE
  * is GL_FOG_COORDINATE (OpenGL 1.4). */
 static GLfloat fog_factor(const sgl_context *c, const GLfloat eye[4]) {
-  GLfloat z = c->a.fog_source == GL_FOG_COORDINATE ? c->a.fog_coord : eye[2], f;
+  return sgl_fog_of(c, c->a.fog_mode, c->a.fog_source == GL_FOG_COORDINATE ? c->a.fog_coord : eye[2]);
+}
+
+/* Gives the fog factor of fog mode mode (GL_LINEAR, GL_EXP or GL_EXP2)
+ * at distance z, with the fog parameters of c: 1 is no fog. */
+GLfloat sgl_fog_of(const sgl_context *c, GLenum mode, GLfloat z) {
+  GLfloat f;
   if (z < 0.0f) z = -z;
-  switch (c->a.fog_mode) {
+  switch (mode) {
     case GL_LINEAR:
       if (c->a.fog_end == c->a.fog_start) return 1.0f;
       f = (c->a.fog_end - z) / (c->a.fog_end - c->a.fog_start);
@@ -450,10 +456,58 @@ static unsigned clip_mask(const sgl_context *c, const sgl_vertex *v) {
   return m;
 }
 
+/* Copies the color v (n values) to out, clamped to [0, 1]. */
+static void clamp_color(GLfloat *out, const GLfloat *v, int n) {
+  int i;
+  for (i = 0; i < n; i++) out[i] = sgl_clamp01(v[i]);
+}
+
+/* Runs the vertex program of the primitive on a vertex at object
+ * position obj with the current attributes (GL_ARB_vertex_program). The
+ * program replaces the transformation, the lighting, the texture
+ * coordinate generation and the texture matrices. */
+static void program_vertex(sgl_context *c, const GLfloat obj[4], sgl_vertex *v) {
+  GLfloat in[SGL_MAX_VERTEX_ATTRIBS][4], out[SGL_VP_OUTPUTS][4];
+  int i;
+  sgl_program_inputs(c, obj, in);
+  memset(out, 0, sizeof out);
+  for (i = 0; i < SGL_MAX_TEXTURE_UNITS; i++) out[SGL_VP_OUT_TEX0 + i][3] = 1.0f;
+  out[SGL_VP_OUT_COL0][3] = out[SGL_VP_OUT_BFC0][3] = 1.0f;
+  out[SGL_VP_OUT_PSIZ][0] = c->a.point_size;
+  sgl_program_run(c->vp, (const GLfloat(*)[4])in, out, NULL, NULL);
+  if (sgl_program_invariant(c->vp))
+    sgl_matrix_apply(&c->mvp, obj, v->clip);
+  else
+    memcpy(v->clip, out[SGL_VP_OUT_HPOS], sizeof v->clip);
+  /* The user clip planes are on only with ARB_position_invariant. */
+  if (c->need_eye) sgl_matrix_apply(c->modelview.top, obj, v->eye);
+  clamp_color(v->color[0], out[SGL_VP_OUT_COL0], 4);
+  clamp_color(v->spec[0], out[SGL_VP_OUT_COL1], 3);
+  if (c->two_sided) {
+    clamp_color(v->color[1], out[SGL_VP_OUT_BFC0], 4);
+    clamp_color(v->spec[1], out[SGL_VP_OUT_BFC1], 3);
+  }
+  for (i = 0; i < SGL_MAX_TEXTURE_UNITS; i++) memcpy(v->tex[i], out[SGL_VP_OUT_TEX0 + i], sizeof v->tex[i]);
+  v->fogc = fabsf(out[SGL_VP_OUT_FOGC][0]);
+  if (c->fp) {
+    GLenum mode = sgl_program_fog(c->fp);
+    v->fog = mode ? sgl_fog_of(c, mode, v->fogc) : 1.0f;
+  } else {
+    v->fog = c->a.enabled[SGL_FOG] ? sgl_fog_of(c, c->a.fog_mode, v->fogc) : 1.0f;
+  }
+  v->psize = out[SGL_VP_OUT_PSIZ][0];
+  v->edge = c->a.edge;
+  v->clipmask = clip_mask(c, v);
+}
+
 /* Transforms and lights a vertex at object position obj, with the
  * current normal, color and texture coordinates (see sgl.h). */
 void sgl_transform_vertex(sgl_context *c, const GLfloat obj[4], sgl_vertex *v) {
   GLfloat n[3];
+  if (c->vp) {
+    program_vertex(c, obj, v);
+    return;
+  }
   sgl_matrix_apply(&c->mvp, obj, v->clip);
   if (c->need_eye) sgl_matrix_apply(c->modelview.top, obj, v->eye);
   if (c->lit || c->need_normal) eye_normal(c, n);
@@ -470,14 +524,18 @@ void sgl_transform_vertex(sgl_context *c, const GLfloat obj[4], sgl_vertex *v) {
   } else if (c->index_mode) {
     v->color[0][0] = c->a.index;
   } else if (c->lit) {
+    /* A fragment program reads the secondary color also when it is
+     * not separate: then it is 0. */
+    int sep = c->sec_on && c->a.color_control == GL_SEPARATE_SPECULAR_COLOR;
     if (c->light_dirty) update_lighting(c);
-    light_vertex(c, 0, v->eye, n, v->color[0], c->sec_on ? v->spec[0] : NULL);
+    if (c->sec_on && !sep) memset(v->spec, 0, sizeof v->spec);
+    light_vertex(c, 0, v->eye, n, v->color[0], sep ? v->spec[0] : NULL);
     if (c->a.two_side) {
       GLfloat back[3];
       back[0] = -n[0];
       back[1] = -n[1];
       back[2] = -n[2];
-      light_vertex(c, 1, v->eye, back, v->color[1], c->sec_on ? v->spec[1] : NULL);
+      light_vertex(c, 1, v->eye, back, v->color[1], sep ? v->spec[1] : NULL);
     }
   } else {
     memcpy(v->color[0], c->a.color, sizeof v->color[0]);
@@ -493,7 +551,16 @@ void sgl_transform_vertex(sgl_context *c, const GLfloat obj[4], sgl_vertex *v) {
     for (u = 0; m; u++, m >>= 1)
       if (m & 1) tex_coords(c, u, obj, v->eye, n, v->tex[u]);
   }
-  v->fog = c->a.enabled[SGL_FOG] ? fog_factor(c, v->eye) : 1.0f;
+  if (c->fp) {
+    /* The fog coordinate of a fragment program, and the fog of its
+     * fog option. */
+    GLenum mode = sgl_program_fog(c->fp);
+    v->fogc = c->a.fog_source == GL_FOG_COORDINATE ? c->a.fog_coord : v->eye[2];
+    if (v->fogc < 0.0f) v->fogc = -v->fogc;
+    v->fog = mode ? sgl_fog_of(c, mode, v->fogc) : 1.0f;
+  } else {
+    v->fog = c->a.enabled[SGL_FOG] ? fog_factor(c, v->eye) : 1.0f;
+  }
   v->edge = c->a.edge;
   v->clipmask = clip_mask(c, v);
 }
@@ -563,14 +630,16 @@ static void lerp_vertex(const sgl_context *c, const sgl_vertex *a, const sgl_ver
   for (u = 0, m = c->tex_coords; m; u++, m >>= 1)
     if (m & 1)
       for (i = 0; i < 4; i++) out->tex[u][i] = a->tex[u][i] + (b->tex[u][i] - a->tex[u][i]) * t;
-  if (c->lit && c->a.two_side)
+  if (c->two_sided)
     for (i = 0; i < 4; i++) out->color[1][i] = a->color[1][i] + (b->color[1][i] - a->color[1][i]) * t;
   if (c->sec_on)
     for (i = 0; i < 3; i++) {
       out->spec[0][i] = a->spec[0][i] + (b->spec[0][i] - a->spec[0][i]) * t;
-      if (c->a.two_side) out->spec[1][i] = a->spec[1][i] + (b->spec[1][i] - a->spec[1][i]) * t;
+      if (c->two_sided) out->spec[1][i] = a->spec[1][i] + (b->spec[1][i] - a->spec[1][i]) * t;
     }
   out->fog = a->fog + (b->fog - a->fog) * t;
+  out->fogc = a->fogc + (b->fogc - a->fogc) * t;
+  out->psize = a->psize + (b->psize - a->psize) * t;
   out->edge = a->edge;
   out->clipmask = clip_mask(c, out);
 }
@@ -664,7 +733,7 @@ void sgl_draw_polygon(sgl_context *c, sgl_vertex **v, int n, int provoking) {
     if (front && c->a.cull_face == GL_FRONT) goto done;
     if (!front && c->a.cull_face == GL_BACK) goto done;
   }
-  side = (!front && c->lit && c->a.two_side) ? 1 : 0;
+  side = (!front && c->two_sided) ? 1 : 0;
   if (c->a.shade_model == GL_FLAT) {
     flat = prov->color[side];
     c->flat_spec = prov->spec[side];
@@ -754,6 +823,11 @@ void APIENTRY sgl_Begin(GLenum mode) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
+  if (!sgl_program_begin(c)) {
+    /* A program is on, but it is not valid. */
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
   sgl_update_matrices(c);
   c->lit = c->a.enabled[SGL_LIGHTING];
   /* The secondary color: of the lighting with GL_SEPARATE_SPECULAR_COLOR,
@@ -784,6 +858,27 @@ void APIENTRY sgl_Begin(GLenum mode) {
         if (gm == GL_SPHERE_MAP || gm == GL_NORMAL_MAP || gm == GL_REFLECTION_MAP) c->need_normal = 1;
       }
     }
+  }
+  c->two_sided = c->lit && c->a.two_side;
+  if (c->vp) {
+    /* The vertex program replaces the lighting and the texture
+     * coordinates: the vertices have all the outputs. The user clip
+     * planes are on only with ARB_position_invariant. */
+    c->lit = 0;
+    c->need_normal = 0;
+    c->sec_on = !c->index_mode;
+    c->tex_coords = (1u << SGL_MAX_TEXTURE_UNITS) - 1u;
+    if (!sgl_program_invariant(c->vp)) c->clip_user = 0;
+    c->need_eye = c->clip_user != 0;
+    c->point_atten = 0;
+    c->two_sided = c->a.enabled[SGL_VERTEX_PROGRAM_TWO_SIDE];
+  }
+  if (c->fp) {
+    /* The fragment program can read all the texture coordinates, the
+     * secondary color and the fog coordinate. */
+    c->tex_coords = (1u << SGL_MAX_TEXTURE_UNITS) - 1u;
+    c->sec_on = !c->index_mode;
+    if (!c->vp) c->need_eye = 1;
   }
   if (c->lit || c->need_normal) sgl_update_inverse(c);
   if (c->lit) {
@@ -991,12 +1086,13 @@ void APIENTRY sgl_RasterPos4f(GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
   sgl_context *c = sgl_ctx;
   sgl_vertex v;
   GLfloat obj[4];
-  int i;
+  int i, vp_on;
   if (c->prim != SGL_NO_PRIM) {
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
   sgl_Begin(GL_POINTS);
+  if (c->prim == SGL_NO_PRIM) return; /* a program that is not valid */
   c->prim = SGL_NO_PRIM;
   obj[0] = x;
   obj[1] = y;
@@ -1004,6 +1100,7 @@ void APIENTRY sgl_RasterPos4f(GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
   obj[3] = w;
   c->need_eye = 1;
   sgl_transform_vertex(c, obj, &v);
+  vp_on = c->vp != NULL;
   if (v.clipmask & 0x3F) {
     c->a.raster_valid = GL_FALSE;
     return;
@@ -1016,7 +1113,11 @@ void APIENTRY sgl_RasterPos4f(GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
     c->a.raster_index = v.color[0][0];
   else
     memcpy(c->a.raster_color, v.color[0], sizeof c->a.raster_color);
-  memcpy(c->a.raster_tex, c->a.tex, sizeof c->a.raster_tex);
+  /* A vertex program gives the texture coordinates. */
+  if (vp_on)
+    memcpy(c->a.raster_tex, v.tex, sizeof c->a.raster_tex);
+  else
+    memcpy(c->a.raster_tex, c->a.tex, sizeof c->a.raster_tex);
   c->a.raster_distance = sqrtf(v.eye[0] * v.eye[0] + v.eye[1] * v.eye[1] + v.eye[2] * v.eye[2]);
 }
 

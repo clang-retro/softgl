@@ -38,7 +38,7 @@ The status words are:
 | 1.2 | 3D textures, BGRA, packed pixels | Done | `tests/gl12.c` |
 | 1.2 | Separate specular color, rescale normal | Done | |
 | 1.2 | Edge clamp, LOD control, `glDrawRangeElements` | Done | |
-| 1.2 | Imaging subset (`GL_ARB_imaging`) | Partial | `tests/imaging.c`. All the stages and functions are done. For a texture image, the convolution keeps the size of the image: `GL_REDUCE` operates as `GL_REPLICATE_BORDER`. |
+| 1.2 | Imaging subset (`GL_ARB_imaging`) | Done | `tests/imaging.c`. All the stages and functions. `GL_REDUCE` makes a texture image smaller. |
 | 1.3 | Multitexture, cube maps, compressed textures | Done | `tests/gl13.c`. 2 texture units by default. |
 | 1.3 | `GL_COMBINE`, `GL_ADD`, `GL_DOT3`, border clamp | Done | |
 | 1.3 | Multisample | State only | `GL_SAMPLE_BUFFERS` is 0. |
@@ -95,6 +95,7 @@ These extensions are in the extension string.
 | `GL_EXT_separate_specular_color`, `GL_EXT_rescale_normal` | Done | |
 | `GL_ARB_texture_cube_map`, `GL_EXT_texture_cube_map`, `GL_NV_texgen_reflection` | Done | |
 | `GL_ARB_texture_compression`, `GL_EXT_texture_compression_s3tc` | Done | |
+| `GL_3DFX_texture_compression_FXT1` | Done | `tests/fxt1.c`. The four block modes. The renderer decodes the blocks. |
 | `GL_ARB_multisample` | State only | |
 | `GL_EXT_blend_color`, `_minmax`, `_subtract`, `_func_separate`, `GL_NV_blend_square` | Done | |
 | `GL_EXT_stencil_wrap` | Done | |
@@ -108,12 +109,10 @@ These extensions are in the extension string.
 | `GL_EXT_texture_filter_anisotropic` | Done | `tests/aniso.c`. Up to 16 samples. Refer to "Anisotropic filter" in `software-opengl.md`. |
 | `GL_ARB_texture_non_power_of_two` | Done | `tests/npot.c`. All the targets, wrap modes and mipmaps. |
 | `GL_ARB_texture_rectangle`, `GL_EXT_texture_rectangle`, `GL_NV_texture_rectangle` | Done | `tests/rect.c` |
-| `GL_ARB_imaging`, `GL_SGI_color_table`, `GL_SGI_color_matrix`, `GL_EXT_convolution`, `GL_EXT_histogram` | Partial | Refer to the imaging subset above. |
+| `GL_ARB_point_sprite`, `GL_NV_point_sprite` | Done | `tests/sprite.c`. Also `GL_POINT_SPRITE_COORD_ORIGIN` of OpenGL 2.0. Refer to "Point sprites" in `software-opengl.md`. |
+| `GL_ARB_imaging`, `GL_SGI_color_table`, `GL_SGI_color_matrix`, `GL_EXT_convolution`, `GL_EXT_histogram` | Done | Refer to the imaging subset above. |
+| `GL_ARB_vertex_program` | Done | `tests/vprog.c`. All the instructions, the parameters, the state bindings, the generic attributes, 8 program matrices, two-sided color and the point size. Refer to "ARB programs" in `software-opengl.md`. |
+| `GL_ARB_fragment_program` | Done | `tests/fprog.c`. All the instructions, `KIL`, `result.depth` and the fog options. Not for `glDrawPixels` and `glBitmap`. |
 
-These extensions of the period are not in softgl:
-
-| Extension | Notes |
-| --- | --- |
-| `GL_ARB_point_sprite` | |
-| `GL_ARB_vertex_program`, `GL_ARB_fragment_program` | softgl stops at the fixed-function pipeline. |
-| `GL_3DFX_texture_compression_FXT1` | |
+softgl does not have GLSL (`GL_ARB_shader_objects` and the shading
+language of OpenGL 2.0).

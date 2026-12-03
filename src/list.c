@@ -793,3 +793,20 @@ void APIENTRY save_SeparableFilter2D(GLenum target, GLenum internal, GLsizei wid
   }
   if (sgl_list_executes()) sgl_SeparableFilter2D(target, internal, width, height, format, type, row, column);
 }
+
+/* Plays a recorded glProgramStringARB. */
+static void play_ProgramStringARB(const sgl_cell *a) {
+  sgl_ProgramStringARB(a[1].u, a[2].u, a[3].i, a[4].p);
+}
+
+/* Records glProgramStringARB, with a copy of the text. */
+void APIENTRY save_ProgramStringARB(GLenum target, GLenum format, GLsizei len, const void *string) {
+  sgl_node *n = sgl_list_add_hand(play_ProgramStringARB, 4, NULL);
+  if (n) {
+    n->args[1].u = target;
+    n->args[2].u = format;
+    n->args[3].i = len;
+    n->args[4].p = len > 0 && string ? sgl_list_copy(string, (size_t)len) : NULL;
+  }
+  if (sgl_list_executes()) sgl_ProgramStringARB(target, format, len, string);
+}

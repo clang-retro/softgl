@@ -428,35 +428,37 @@ int sgl_imaging_apply(sgl_context *c, GLfloat **px, int *w, int *h, int dims) {
   return apply(c, px, w, h, dims, 0);
 }
 
+/* Gives in *w and *h the size of an image of *w x *h pixels with dims
+ * dimensions after the convolution: smaller when the filter is on and
+ * its border mode is GL_REDUCE, else the same size. */
+void sgl_imaging_reduced_size(const sgl_context *c, int dims, int *w, int *h) {
+  const sgl_attrib *a = &c->a;
+  const sgl_filter *f;
+  int conv = -1, fw, fh;
+  if (!c->img || c->index_mode) return;
+  if (dims == 1 && a->enabled[SGL_CONVOLUTION_1D])
+    conv = 0;
+  else if (dims == 2 && a->enabled[SGL_CONVOLUTION_2D])
+    conv = 1;
+  else if (dims == 2 && a->enabled[SGL_SEPARABLE_2D])
+    conv = 2;
+  if (conv < 0) return;
+  f = &c->img->filter[conv];
+  if (f->width <= 0 || f->border_mode != GL_REDUCE) return;
+  /* As in convolve. */
+  fw = f->width;
+  fh = conv == 2 || f->height > 0 ? (f->height > 0 ? f->height : 1) : 1;
+  *w -= fw - 1;
+  *h -= fh - 1;
+  if (*w < 0) *w = 0;
+  if (*h < 0) *h = 0;
+}
+
 /* Applies the stages of the imaging subset to an image of w x h RGBA
- * floats, and keeps its size: for the texture images. */
+ * floats, and keeps its size. */
 void sgl_imaging_keep_size(sgl_context *c, GLfloat *px, int w, int h) {
   GLfloat *p = px;
   apply(c, &p, &w, &h, sgl_pixel_dims, 1);
-}
-
-/* Applies the full pixel transfer to w x h RGBA bytes, and keeps the
- * size: for glCopyTexImage and glCopyTexSubImage. */
-void sgl_imaging_bytes(sgl_context *c, uint8_t *rgba, int w, int h) {
-  size_t i, n = (size_t)w * h;
-  GLfloat *f;
-  if (!sgl_imaging_on(c)) {
-    const sgl_attrib *a = &c->a;
-    if (a->red_scale == 1.0f && a->green_scale == 1.0f && a->blue_scale == 1.0f &&
-        a->alpha_scale == 1.0f && a->red_bias == 0.0f && a->green_bias == 0.0f &&
-        a->blue_bias == 0.0f && a->alpha_bias == 0.0f && !a->map_color)
-      return;
-  }
-  f = (GLfloat *)malloc(n * 16 + 16);
-  if (!f) {
-    sgl_error(GL_OUT_OF_MEMORY);
-    return;
-  }
-  for (i = 0; i < n * 4; i++) f[i] = rgba[i] / 255.0f;
-  sgl_transfer_rgba(c, f, n);
-  if (sgl_imaging_on(c)) sgl_imaging_keep_size(c, f, w, h);
-  sgl_rgbaf_to_bytes(f, n, rgba);
-  free(f);
 }
 
 /* Reads w x h pixels of the color buffer at x, y as RGBA floats, rows

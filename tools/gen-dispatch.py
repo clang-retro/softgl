@@ -233,6 +233,56 @@ EXTENSIONS += [
     ("void", "StencilFuncSeparateATI", "GLenum frontfunc, GLenum backfunc, GLint ref, GLuint mask"),
 ]
 
+
+
+def vertexattrib():
+    """Give the glVertexAttrib*ARB functions of GL_ARB_vertex_program."""
+    out = []
+    for n in (1, 2, 3, 4):
+        for t in ("s", "f", "d"):
+            names = ", ".join("GL%s %s" % ({"s": "short", "f": "float", "d": "double"}[t], c)
+                              for c in "xyzw"[:n])
+            out.append(("void", "VertexAttrib%d%sARB" % (n, t), "GLuint index, " + names))
+            out.append(("void", "VertexAttrib%d%svARB" % (n, t),
+                        "GLuint index, const %s *v" % SUFFIX_TYPE[t]))
+    for t in ("b", "i", "ub", "us", "ui"):
+        out.append(("void", "VertexAttrib4%svARB" % t, "GLuint index, const %s *v" % SUFFIX_TYPE[t]))
+    for t in ("b", "s", "i", "ub", "us", "ui"):
+        out.append(("void", "VertexAttrib4N%svARB" % t, "GLuint index, const %s *v" % SUFFIX_TYPE[t]))
+    out.append(("void", "VertexAttrib4NubARB", "GLuint index, GLubyte x, GLubyte y, GLubyte z, GLubyte w"))
+    return out
+
+
+# GL_ARB_vertex_program and GL_ARB_fragment_program (program.c).
+EXTENSIONS += vertexattrib() + [
+    ("void", "VertexAttribPointerARB", "GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer"),
+    ("void", "EnableVertexAttribArrayARB", "GLuint index"),
+    ("void", "DisableVertexAttribArrayARB", "GLuint index"),
+    ("void", "ProgramStringARB", "GLenum target, GLenum format, GLsizei len, const void *string"),
+    ("void", "BindProgramARB", "GLenum target, GLuint program"),
+    ("void", "DeleteProgramsARB", "GLsizei n, const GLuint *programs"),
+    ("void", "GenProgramsARB", "GLsizei n, GLuint *programs"),
+    ("void", "ProgramEnvParameter4dARB", "GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w"),
+    ("void", "ProgramEnvParameter4dvARB", "GLenum target, GLuint index, const GLdouble *params"),
+    ("void", "ProgramEnvParameter4fARB", "GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w"),
+    ("void", "ProgramEnvParameter4fvARB", "GLenum target, GLuint index, const GLfloat *params"),
+    ("void", "ProgramLocalParameter4dARB", "GLenum target, GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w"),
+    ("void", "ProgramLocalParameter4dvARB", "GLenum target, GLuint index, const GLdouble *params"),
+    ("void", "ProgramLocalParameter4fARB", "GLenum target, GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w"),
+    ("void", "ProgramLocalParameter4fvARB", "GLenum target, GLuint index, const GLfloat *params"),
+    ("void", "GetProgramEnvParameterdvARB", "GLenum target, GLuint index, GLdouble *params"),
+    ("void", "GetProgramEnvParameterfvARB", "GLenum target, GLuint index, GLfloat *params"),
+    ("void", "GetProgramLocalParameterdvARB", "GLenum target, GLuint index, GLdouble *params"),
+    ("void", "GetProgramLocalParameterfvARB", "GLenum target, GLuint index, GLfloat *params"),
+    ("void", "GetProgramivARB", "GLenum target, GLenum pname, GLint *params"),
+    ("void", "GetProgramStringARB", "GLenum target, GLenum pname, void *string"),
+    ("void", "GetVertexAttribdvARB", "GLuint index, GLenum pname, GLdouble *params"),
+    ("void", "GetVertexAttribfvARB", "GLuint index, GLenum pname, GLfloat *params"),
+    ("void", "GetVertexAttribivARB", "GLuint index, GLenum pname, GLint *params"),
+    ("void", "GetVertexAttribPointervARB", "GLuint index, GLenum pname, void **pointer"),
+    ("GLboolean", "IsProgramARB", "GLuint program"),
+]
+
 # Other names of the functions: the names of the ARB and EXT extensions
 # that became part of OpenGL. Each is exported and given by
 # wglGetProcAddress, and calls the entry of the core name.
@@ -250,6 +300,8 @@ ALIASES = dict(
                                 "FogCoordfv", "FogCoordd", "FogCoorddv", "FogCoordPointer",
                                 "MultiDrawArrays", "MultiDrawElements", "PointParameterf",
                                 "PointParameterfv", "SecondaryColorPointer")]
+    # GL_NV_point_sprite
+    + [("PointParameteriNV", "PointParameteri"), ("PointParameterivNV", "PointParameteriv")]
     + [(name + "EXT", name) for _, name, _ in secondarycolor()]
     + [(name + "ARB", name) for _, name, _ in windowpos()]
     + [(n + "ARB", n) for n in ("BindBuffer", "DeleteBuffers", "GenBuffers", "IsBuffer", "BufferData",
@@ -301,6 +353,8 @@ NormalPointerEXT TexCoordPointerEXT VertexPointerEXT GetCompressedTexImage
 CompressedTexImage1D CompressedTexImage3D CompressedTexSubImage1D CompressedTexSubImage3D
 FogCoordPointer SecondaryColorPointer BindBuffer DeleteBuffers GenBuffers BufferData
 BufferSubData MapBuffer UnmapBuffer GenQueries DeleteQueries LockArraysEXT UnlockArraysEXT
+GenProgramsARB DeleteProgramsARB VertexAttribPointerARB EnableVertexAttribArrayARB
+DisableVertexAttribArrayARB
 """.split())
 
 # Functions that call the canonical functions through the current table.
@@ -321,6 +375,7 @@ TexImage1D TexImage2D TexImage3D TexSubImage1D TexSubImage2D TexSubImage3D DrawP
 CompressedTexImage2D CompressedTexSubImage2D
 PolygonStipple CallLists Map1f Map2f PixelMapfv ColorTableEXT
 ColorSubTableEXT ConvolutionFilter1D ConvolutionFilter2D SeparableFilter2D
+ProgramStringARB
 """.split())
 
 # The number of elements of each pointer parameter of a canonical
@@ -518,6 +573,28 @@ def converter(name, params):
             return None
         val = scalar(t, "c[0]" if v else "c", False)
         return "SGL_DISPATCH->Indexf(%s);" % val
+    m = re.match(r"^VertexAttrib([1234])(N?)(b|s|i|f|d|ub|us|ui)(v?)ARB$", name)
+    if m:
+        n, norm, t, v = int(m.group(1)), bool(m.group(2)), m.group(3), m.group(4)
+        if name == "VertexAttrib4fARB":
+            return None
+        if v:
+            vals = [scalar(t, "v[%d]" % i, norm) for i in range(n)]
+        else:
+            vals = [scalar(t, ps[i + 1][1], norm) for i in range(n)]
+        vals += ["0.0f", "0.0f", "0.0f", "1.0f"][n:]
+        return "SGL_DISPATCH->VertexAttrib4fARB(index, %s);" % ", ".join(vals)
+    m = re.match(r"^Program(Env|Local)Parameter4(d|f)(v?)ARB$", name)
+    if m:
+        kind, t, v = m.group(1), m.group(2), m.group(3)
+        target = "Program%sParameter4fARB" % kind
+        if name == target:
+            return None
+        if v:
+            vals = ["(GLfloat)params[%d]" % i for i in range(4)]
+        else:
+            vals = ["(GLfloat)%s" % c for c in "xyzw"]
+        return "SGL_DISPATCH->%s(target, index, %s);" % (target, ", ".join(vals))
     if name == "EdgeFlagv":
         return "SGL_DISPATCH->EdgeFlag(flag[0]);"
     # The parameter families: a scalar or a vector of float, int or
