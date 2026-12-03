@@ -14,6 +14,14 @@ static const unsigned char split[9][3] = {
     {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {1, 1, 1}, {1, 2, 1}, {2, 2, 1}, {2, 2, 2}, {2, 3, 2}, {3, 3, 2},
 };
 
+/* Fills the dither table d for a channel of bits bits: d[v] is v times
+ * the highest level, divided by 255, in 16.16 fixed point. */
+static void dither_table(uint32_t *d, int bits) {
+  uint32_t m = (1u << bits) - 1u;
+  int i;
+  for (i = 0; i < 256; i++) d[i] = (uint32_t)i * m * 257u;
+}
+
 /* Fills the tables for depth planes, or for RGB 565 with depth 16 (see
  * softgl_c2p.h). */
 void sgl_c2p_init(sgl_c2p_tables *t, int depth) {
@@ -26,12 +34,21 @@ void sgl_c2p_init(sgl_c2p_tables *t, int depth) {
     }
     t->shift = 0;
     t->index_mask = 0xFFFFu;
+    dither_table(t->dr, 5);
+    dither_table(t->dg, 6);
+    dither_table(t->db, 5);
+    t->gray = 0;
+    t->rshift = 11;
+    t->gshift = 5;
     return;
   }
   if (depth < 1) depth = 1;
   if (depth > 8) depth = 8;
   t->index_mask = (1u << depth) - 1u;
+  t->gray = depth <= 2;
   if (depth <= 2) {
+    dither_table(t->dr, depth);
+    t->rshift = t->gshift = 0;
     /* The luminance in 8.8 fixed point: 77 + 151 + 28 = 256. */
     for (i = 0; i < 256; i++) {
       t->r[i] = (uint16_t)(i * 77);
@@ -49,7 +66,49 @@ void sgl_c2p_init(sgl_c2p_tables *t, int depth) {
       t->b[i] = (uint16_t)(i >> (8 - bb));
     }
     t->shift = 0;
+    dither_table(t->dr, rb);
+    dither_table(t->dg, gb);
+    dither_table(t->db, bb);
+    t->rshift = gb + bb;
+    t->gshift = bb;
   }
+}
+
+/* The thresholds of the ordered dither: a 4 x 4 Bayer matrix. Entry k
+ * is (2 k + 1) / 32 in 16.16 fixed point, for the k of the matrix. */
+static const uint32_t bayer[4][4] = {
+    {1 * 2048, 17 * 2048, 5 * 2048, 21 * 2048},
+    {25 * 2048, 9 * 2048, 29 * 2048, 13 * 2048},
+    {7 * 2048, 23 * 2048, 3 * 2048, 19 * 2048},
+    {31 * 2048, 15 * 2048, 27 * 2048, 11 * 2048},
+};
+
+/* Gives the dithered pen of pixel p with the threshold d (see
+ * sgl_c2p_pens_dither). */
+static unsigned dither_pen(const sgl_c2p_tables *t, uint32_t p, uint32_t d) {
+  unsigned r = (p >> 16) & 0xFF, g = (p >> 8) & 0xFF, b = p & 0xFF;
+  if (t->gray) {
+    /* The gray level 0 to 255 (see sgl_c2p_init), then its level. */
+    unsigned y = (unsigned)((r * 77u + g * 151u + b * 28u) >> 8);
+    return (unsigned)((t->dr[y] + d) >> 16);
+  }
+  return (unsigned)(((t->dr[r] + d) >> 16) << t->rshift) | (unsigned)(((t->dg[g] + d) >> 16) << t->gshift) |
+         (unsigned)((t->db[b] + d) >> 16);
+}
+
+/* Changes pixels to pens with the ordered dither (see softgl_c2p.h). */
+void sgl_c2p_pens_dither(const sgl_c2p_tables *t, const uint32_t *src, uint8_t *dst, int n, int y) {
+  const uint32_t *row = bayer[y & 3];
+  int i;
+  for (i = 0; i < n; i++) dst[i] = (uint8_t)dither_pen(t, src[i], row[i & 3]);
+}
+
+/* Changes pixels to 16-bit pixels with the ordered dither (see
+ * softgl_c2p.h). */
+void sgl_c2p_pens16_dither(const sgl_c2p_tables *t, const uint32_t *src, uint16_t *dst, int n, int y) {
+  const uint32_t *row = bayer[y & 3];
+  int i;
+  for (i = 0; i < n; i++) dst[i] = (uint16_t)dither_pen(t, src[i], row[i & 3]);
 }
 
 /* Gives the 8-bit value of level v of a channel of bits bits. */

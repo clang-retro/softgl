@@ -127,8 +127,10 @@ other memory, the back end gives the work back to the CPU.
 - **Speed of the flat fill.** The Blitter and the CPU share the Chip
   RAM bus. The flat fill gives the largest gain when the program and
   its data are in Fast RAM. For this reason, the flat fill is optional.
-- **No dithering.** Each pixel goes to the nearest lower level of each
-  channel.
+- **Dithering.** With `GL_DITHER` on (the initial value), the pens get
+  an ordered dither (a 4 x 4 Bayer matrix). With `GL_DITHER` off, each
+  pixel goes to the nearest lower level of each channel. The dither
+  costs some time on the 68000: turn it off for more speed.
 - **The screen flip** does not wait for the display. To prevent
   tearing, call `WaitTOF` after `sgl_present`.
 - **One context at a time.** AmigaOS has no thread-local storage, so one

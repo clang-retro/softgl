@@ -164,14 +164,21 @@ static void atari_present(void *user, sgl_context *c, const uint32_t *pixels, in
   uint8_t *screen = (uint8_t *)a->screens[a->screens[1] ? a->back : 0];
   long pitch = a->pitch ? a->pitch : (long)a->width * a->depth / 8;
   int w = width < a->width ? width : a->width, h = height < a->height ? height : a->height, y;
+  /* GL_DITHER: an ordered dither to the levels of the screen. */
+  int dither = c->a.enabled[SGL_DITHER] && !c->index_mode;
   if (a->depth != 16) w &= ~15;
   for (y = 0; y < h; y++) {
     const uint32_t *src = pixels + (long)y * rowpixels;
     void *row = screen + (long)y * pitch;
-    if (a->depth == 16) {
+    if (a->depth == 16 && dither) {
+      sgl_c2p_pens16_dither(&a->tables, src, (uint16_t *)row, w, y);
+    } else if (a->depth == 16) {
       sgl_c2p_pens16(&a->tables, src, (uint16_t *)row, w);
     } else {
-      sgl_c2p_pens(&a->tables, src, a->pens, w, c->index_mode);
+      if (dither)
+        sgl_c2p_pens_dither(&a->tables, src, a->pens, w, y);
+      else
+        sgl_c2p_pens(&a->tables, src, a->pens, w, c->index_mode);
       sgl_c2p_interleaved(a->pens, w, (uint16_t *)row, a->depth);
     }
   }

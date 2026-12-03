@@ -461,6 +461,44 @@ The fragment shaders of ATI (`GL_ATI_fragment_shader`):
 - The shaders are shared objects. Only `glBindFragmentShaderATI` and
   `glSetFragmentShaderConstantATI` go into a display list.
 
+### Antialiasing
+
+`GL_POINT_SMOOTH`, `GL_LINE_SMOOTH` and `GL_POLYGON_SMOOTH` give
+antialiased primitives. softgl finds the coverage of each pixel: the
+number of its 16 samples (a grid of 4 x 4) that are in the primitive.
+
+- A smooth point is a disc. Its diameter is the point size, not
+  rounded. With point sprites on, the point is a square, as
+  `GL_ARB_point_sprite` tells.
+- A smooth line is a rectangle on the segment. Its width is the line
+  width, not rounded. The rectangle does not go past the ends. The line
+  stipple counts the pixels along the line.
+- A smooth polygon is its triangles. Each pixel that a triangle covers
+  in part gets a fragment.
+
+In RGBA mode, the coverage multiplies the alpha of the fragment before
+the alpha test. Use blending to see the result: for points and lines,
+`glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)`. For polygons, clear
+the alpha to 0, use `glBlendFunc(GL_SRC_ALPHA_SATURATE, GL_ONE)` and
+draw the polygons from front to back. Then the coverage of the two
+triangles at a shared edge adds up.
+
+In color index mode, the coverage replaces the 4 low bits of the index
+(15 is full coverage). Use a color ramp of 16 entries for each color.
+
+Fragment programs get the same coverage. A back end does not draw
+smooth primitives: softgl draws them.
+
+### Dithering
+
+The color buffer has 8 bits for each component. Thus dithering has no
+effect in the buffer. A screen with fewer levels gets the dither when
+softgl shows the frame. With `GL_DITHER` on (the initial value), the
+Amiga and Atari back ends use an ordered dither (a 4 x 4 Bayer matrix)
+from the 32-bit pixels to the pens or to RGB 565. In color index mode,
+there is no dither. See `sgl_c2p_pens_dither` in
+`include/softgl_c2p.h`.
+
 ### Shared palette and SGIS multitexture
 
 With `GL_SHARED_TEXTURE_PALETTE_EXT` on, all the paletted textures use
@@ -894,8 +932,12 @@ values that OpenGL gives back:
   `PASS softgl backend`.
 - `tests/c2p.c`: the chunky-to-planar code of the Amiga and Atari back
   ends: the pens, the palette, the bit planes (compared with a
-  conversion of one bit at a time), the interleaved planes and RGB 565.
-  The output is `PASS softgl c2p`.
+  conversion of one bit at a time), the interleaved planes, RGB 565
+  and the ordered dither. The output is `PASS softgl c2p`.
+- `tests/smooth.c`: antialiasing: the smooth points, lines and
+  polygons (the coverage of edge pixels and the area), the point
+  sprites, the line stipple, the alpha test, a fragment program and
+  color index mode. The output is `PASS softgl smooth`.
 - `tests/glide.c`: the Glide back end with a fake Glide table. The
   output is `PASS softgl glide`.
 
@@ -922,8 +964,12 @@ In clang-retro MFC:
 
 ## Limits
 
-- Dithering has no effect. The buffer has 8 bits for each component.
-- Smooth points, lines and polygons are drawn without antialiasing.
+- Dithering has no effect in the buffer, which has 8 bits for each
+  component. Only the Amiga and Atari back ends dither, when they show
+  the frame.
+- Antialiasing uses 16 samples in a regular grid for each pixel. Thus
+  the coverage of an edge has steps of 1/16, and an edge at 45 degrees
+  has a small error.
 - There is no multisample buffer. Thus multisample antialiasing has
   no effect.
 - There is no compressed format for 1D and 3D textures.
