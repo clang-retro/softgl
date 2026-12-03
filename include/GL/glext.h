@@ -573,6 +573,12 @@ typedef void (APIENTRY *PFNGLBLENDEQUATIONEXTPROC)(GLenum mode);
 #define GL_MAX_RECTANGLE_TEXTURE_SIZE_NV 0x84F8
 #endif /* GL_EXT_texture_filter_anisotropic */
 
+#ifndef GL_3DFX_texture_compression_FXT1
+#define GL_3DFX_texture_compression_FXT1 1
+#define GL_COMPRESSED_RGB_FXT1_3DFX 0x86B0
+#define GL_COMPRESSED_RGBA_FXT1_3DFX 0x86B1
+#endif
+
 #ifndef GL_ARB_point_sprite
 #define GL_ARB_point_sprite 1
 #define GL_POINT_SPRITE_ARB 0x8861

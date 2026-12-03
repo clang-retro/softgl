@@ -61,7 +61,8 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
   - `GL_ARB_texture_env_combine`, `GL_ARB_texture_env_dot3` and
     `GL_ARB_texture_env_crossbar` (also the `EXT` names of the first
     two)
-  - `GL_ARB_texture_compression` and `GL_EXT_texture_compression_s3tc`
+  - `GL_ARB_texture_compression`, `GL_EXT_texture_compression_s3tc`
+    and `GL_3DFX_texture_compression_FXT1`
     (`glCompressedTexImage2DARB` and the related functions)
   - `GL_ARB_multisample` (`glSampleCoverageARB`)
   - `GL_EXT_blend_color`, `GL_EXT_blend_minmax`,
@@ -155,10 +156,19 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
   `GL_ADD_SIGNED`, `GL_INTERPOLATE`, `GL_SUBTRACT`, `GL_DOT3_RGB` and
   `GL_DOT3_RGBA`, the scales, and the sources of OpenGL 1.4
   (`GL_TEXTUREn` gives the texel of an other unit).
-- Compressed textures: the four S3TC formats (DXT1, DXT3 and DXT5).
-  The renderer decodes the blocks when it gets the image. It keeps the
-  blocks for `glGetCompressedTexImage`. The generic formats (for
-  example `GL_COMPRESSED_RGB`) are kept without compression.
+- Compressed textures: the four S3TC formats (DXT1, DXT3 and DXT5)
+  and the two FXT1 formats of 3dfx (`GL_COMPRESSED_RGB_FXT1_3DFX` and
+  `GL_COMPRESSED_RGBA_FXT1_3DFX`). The renderer decodes the blocks
+  when it gets the image. It keeps the blocks for
+  `glGetCompressedTexImage`. The generic formats (for example
+  `GL_COMPRESSED_RGB`) are kept without compression. The pixel
+  transfer does not apply to a compressed image.
+- An S3TC block is 4 x 4 texels. An FXT1 block is 128 bits for 8 x 4
+  texels. It has four modes: `CC_HI` (7 colors and transparent black),
+  `CC_CHROMA` (4 colors), `CC_MIXED` (2 colors for each 4 x 4 half)
+  and `CC_ALPHA` (3 colors with alpha). Refer to `fxt1_texel` in
+  `src/texture.c`. With `glCompressedTexSubImage2D`, x and the width
+  must be on the edges of the blocks: multiples of 8 for FXT1.
 - Multisample: the state of OpenGL 1.3 (`GL_MULTISAMPLE`,
   `glSampleCoverage`). There is no multisample buffer:
   `GL_SAMPLE_BUFFERS` is 0, and the state has no effect.

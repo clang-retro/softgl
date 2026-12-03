@@ -459,7 +459,7 @@ static void test_compressed(void) {
   int i;
   reset();
   glGetIntegerv(GL_NUM_COMPRESSED_TEXTURE_FORMATS, &v);
-  check("GL_NUM_COMPRESSED_TEXTURE_FORMATS", v == 4);
+  check("GL_NUM_COMPRESSED_TEXTURE_FORMATS", v == 6);
   glGetIntegerv(GL_COMPRESSED_TEXTURE_FORMATS, formats);
   check("GL_COMPRESSED_TEXTURE_FORMATS", formats[0] == GL_COMPRESSED_RGB_S3TC_DXT1_EXT);
   glGenTextures(1, &t);

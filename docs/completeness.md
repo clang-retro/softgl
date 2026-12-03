@@ -95,6 +95,7 @@ These extensions are in the extension string.
 | `GL_EXT_separate_specular_color`, `GL_EXT_rescale_normal` | Done | |
 | `GL_ARB_texture_cube_map`, `GL_EXT_texture_cube_map`, `GL_NV_texgen_reflection` | Done | |
 | `GL_ARB_texture_compression`, `GL_EXT_texture_compression_s3tc` | Done | |
+| `GL_3DFX_texture_compression_FXT1` | Done | `tests/fxt1.c`. The four block modes. The renderer decodes the blocks. |
 | `GL_ARB_multisample` | State only | |
 | `GL_EXT_blend_color`, `_minmax`, `_subtract`, `_func_separate`, `GL_NV_blend_square` | Done | |
 | `GL_EXT_stencil_wrap` | Done | |
@@ -116,4 +117,3 @@ These extensions of the period are not in softgl:
 | Extension | Notes |
 | --- | --- |
 | `GL_ARB_vertex_program`, `GL_ARB_fragment_program` | softgl stops at the fixed-function pipeline. |
-| `GL_3DFX_texture_compression_FXT1` | |

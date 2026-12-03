@@ -227,7 +227,9 @@ static GLenum base_format(GLint internal) {
     case GL_COMPRESSED_LUMINANCE: return GL_LUMINANCE;
     case GL_COMPRESSED_LUMINANCE_ALPHA: return GL_LUMINANCE_ALPHA;
     case GL_COMPRESSED_INTENSITY: return GL_INTENSITY;
-    case GL_COMPRESSED_RGB: case GL_COMPRESSED_RGB_S3TC_DXT1_EXT: return GL_RGB;
+    case GL_COMPRESSED_RGB: case GL_COMPRESSED_RGB_S3TC_DXT1_EXT: case GL_COMPRESSED_RGB_FXT1_3DFX:
+      return GL_RGB;
+    case GL_COMPRESSED_RGBA_FXT1_3DFX: return GL_RGBA;
     case GL_COMPRESSED_RGBA: case GL_COMPRESSED_RGBA_S3TC_DXT1_EXT: case GL_COMPRESSED_RGBA_S3TC_DXT3_EXT:
     case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT:
       return GL_RGBA;
@@ -1787,19 +1789,125 @@ void APIENTRY sgl_MultiTexCoord4f(GLenum target, GLfloat s, GLfloat t, GLfloat r
   v[3] = q;
 }
 
-/* Gives the number of bytes of a 4 x 4 block of an S3TC format, or 0
- * for a format that is not S3TC. */
+/* Gives the number of bytes of a block of a compressed format, or 0 for
+ * a format that is not compressed. An S3TC block is 4 x 4 texels, an
+ * FXT1 block is 8 x 4 texels. */
 static int s3tc_block_bytes(GLenum format) {
   switch (format) {
     case GL_COMPRESSED_RGB_S3TC_DXT1_EXT: case GL_COMPRESSED_RGBA_S3TC_DXT1_EXT: return 8;
     case GL_COMPRESSED_RGBA_S3TC_DXT3_EXT: case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT: return 16;
+    case GL_COMPRESSED_RGB_FXT1_3DFX: case GL_COMPRESSED_RGBA_FXT1_3DFX: return 16;
     default: return 0;
   }
 }
 
-/* Gives the number of bytes of an S3TC image of w x h pixels. */
+/* Gives the width in texels of a block of a compressed format: 8 for
+ * FXT1, else 4. */
+static int block_width(GLenum format) {
+  return format == GL_COMPRESSED_RGB_FXT1_3DFX || format == GL_COMPRESSED_RGBA_FXT1_3DFX ? 8 : 4;
+}
+
+/* Gives the number of bytes of a compressed image of w x h pixels. */
 static size_t s3tc_size(GLenum format, int w, int h) {
-  return (size_t)((w + 3) / 4) * (size_t)((h + 3) / 4) * (size_t)s3tc_block_bytes(format);
+  int bw = block_width(format);
+  return (size_t)((w + bw - 1) / bw) * (size_t)((h + 3) / 4) * (size_t)s3tc_block_bytes(format);
+}
+
+/* Gives n bits (n is not more than 16) of the 128-bit FXT1 block p from
+ * bit pos. Bit 0 is bit 0 of byte 0. */
+static unsigned fxt1_bits(const uint8_t *p, int pos, int n) {
+  uint32_t v = (uint32_t)p[pos >> 3];
+  if ((pos >> 3) + 1 < 16) v |= (uint32_t)p[(pos >> 3) + 1] << 8;
+  if ((pos >> 3) + 2 < 16) v |= (uint32_t)p[(pos >> 3) + 2] << 16;
+  return (unsigned)(v >> (pos & 7)) & ((1u << n) - 1);
+}
+
+/* Gives a 5-bit value as 0 to 255, rounded (as the FXT1 hardware does). */
+static unsigned up5(unsigned v) { return (v * 255u + 15u) / 31u; }
+
+/* Gives a 6-bit value as 0 to 255, rounded. */
+static unsigned up6(unsigned v) { return (v * 255u + 31u) / 63u; }
+
+/* Gives the value at step t of n from a to b, rounded. */
+static unsigned fxt1_lerp(int n, int t, unsigned a, unsigned b) {
+  return ((unsigned)(n - t) * a + (unsigned)t * b + (unsigned)n / 2) / (unsigned)n;
+}
+
+/* Gives in out the RGB of the 15-bit color (5 bits each of blue, green
+ * and red) at bit pos of the FXT1 block p. */
+static void fxt1_color(const uint8_t *p, int pos, unsigned out[3]) {
+  out[2] = up5(fxt1_bits(p, pos, 5));
+  out[1] = up5(fxt1_bits(p, pos + 5, 5));
+  out[0] = up5(fxt1_bits(p, pos + 10, 5));
+}
+
+/* Decodes texel t (0 to 31) of the FXT1 block p into out (RGBA). Texels
+ * 0 to 15 are the left 4 x 4 half, row by row; texels 16 to 31 are the
+ * right half. The three high bits of the block select the mode:
+ * 00x is CC_HI, 010 is CC_CHROMA, 011 is CC_ALPHA, 1xx is CC_MIXED. */
+static void fxt1_texel(const uint8_t *p, int t, uint8_t out[4]) {
+  unsigned mode = fxt1_bits(p, 125, 3), c0[3], c1[3], a0 = 255, a1 = 255, rgba[4] = {0, 0, 0, 0};
+  int k;
+  if (mode < 2) {
+    /* CC_HI: 3-bit indices to 7 colors from two 15-bit colors; index 7
+     * is transparent black. */
+    unsigned i = fxt1_bits(p, t * 3, 3);
+    if (i != 7) {
+      fxt1_color(p, 96, c0);
+      fxt1_color(p, 111, c1);
+      for (k = 0; k < 3; k++) rgba[k] = fxt1_lerp(6, (int)i, c0[k], c1[k]);
+      rgba[3] = 255;
+    }
+  } else if (mode == 2) {
+    /* CC_CHROMA: 2-bit indices to four 15-bit colors. */
+    fxt1_color(p, 64 + (int)fxt1_bits(p, t * 2, 2) * 15, c0);
+    for (k = 0; k < 3; k++) rgba[k] = c0[k];
+    rgba[3] = 255;
+  } else if (mode == 3) {
+    /* CC_ALPHA: three colors with alpha (5 bits each). */
+    unsigned i = fxt1_bits(p, t * 2, 2);
+    if (fxt1_bits(p, 124, 1)) {
+      /* Interpolation between color 0 (left half) or color 2 (right
+       * half) and color 1. */
+      int first = t & 16 ? 2 : 0;
+      fxt1_color(p, 64 + first * 15, c0);
+      fxt1_color(p, 79, c1);
+      a0 = up5(fxt1_bits(p, 109 + first * 5, 5));
+      a1 = up5(fxt1_bits(p, 114, 5));
+      for (k = 0; k < 3; k++) rgba[k] = fxt1_lerp(3, (int)i, c0[k], c1[k]);
+      rgba[3] = fxt1_lerp(3, (int)i, a0, a1);
+    } else if (i != 3) {
+      /* The index selects one of the three colors; index 3 is
+       * transparent black. */
+      fxt1_color(p, 64 + (int)i * 15, c0);
+      for (k = 0; k < 3; k++) rgba[k] = c0[k];
+      rgba[3] = up5(fxt1_bits(p, 109 + (int)i * 5, 5));
+    }
+  } else {
+    /* CC_MIXED: each half has two colors with a 6-bit green. The low
+     * bit of the green of the second color is glsb; for the first color
+     * it is glsb XOR the high bit of the index of the first texel. */
+    unsigned i = fxt1_bits(p, t * 2, 2);
+    int right = (t & 16) != 0, base = right ? 94 : 64;
+    unsigned glsb = fxt1_bits(p, right ? 126 : 125, 1), selb = fxt1_bits(p, right ? 33 : 1, 1);
+    unsigned g0 = fxt1_bits(p, base + 5, 5), g1 = fxt1_bits(p, base + 20, 5);
+    fxt1_color(p, base, c0);
+    fxt1_color(p, base + 15, c1);
+    if (fxt1_bits(p, 124, 1)) {
+      /* Three colors and transparent black (index 3). */
+      c1[1] = up6((g1 << 1) | glsb);
+      if (i != 3) {
+        for (k = 0; k < 3; k++) rgba[k] = i == 0 ? c0[k] : i == 2 ? c1[k] : (c0[k] + c1[k]) / 2;
+        rgba[3] = 255;
+      }
+    } else {
+      c0[1] = up6((g0 << 1) | (glsb ^ selb));
+      c1[1] = up6((g1 << 1) | glsb);
+      for (k = 0; k < 3; k++) rgba[k] = fxt1_lerp(3, (int)i, c0[k], c1[k]);
+      rgba[3] = 255;
+    }
+  }
+  for (k = 0; k < 4; k++) out[k] = (uint8_t)rgba[k];
 }
 
 /* Gives the RGB bytes of a 5-6-5 color of S3TC. */
@@ -1863,6 +1971,16 @@ static void decode_dxt5_alpha(const uint8_t *p, uint8_t out[16][4]) {
  * first, as the blocks are). */
 static void s3tc_decode(GLenum format, int w, int h, const uint8_t *src, uint8_t *rgba) {
   int bx, by, i, bytes = s3tc_block_bytes(format);
+  if (block_width(format) == 8) {
+    /* FXT1: blocks of 8 x 4 texels. */
+    for (by = 0; by < (h + 3) / 4; by++)
+      for (bx = 0; bx < (w + 7) / 8; bx++, src += bytes)
+        for (i = 0; i < 32; i++) {
+          int x = bx * 8 + (i & 3) + (i & 16 ? 4 : 0), y = by * 4 + ((i >> 2) & 3);
+          if (x < w && y < h) fxt1_texel(src, i, rgba + ((size_t)y * w + x) * 4);
+        }
+    return;
+  }
   for (by = 0; by < (h + 3) / 4; by++)
     for (bx = 0; bx < (w + 3) / 4; bx++, src += bytes) {
       uint8_t px[16][4];
@@ -1948,7 +2066,7 @@ void APIENTRY sgl_CompressedTexSubImage2D(GLenum target, GLint level, GLint x, G
   sgl_texture *t;
   sgl_level *lv;
   uint8_t *rgba;
-  int bytes = s3tc_block_bytes(format), j;
+  int bytes = s3tc_block_bytes(format), j, bw;
   if (target != GL_TEXTURE_2D && !is_face(target)) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -1963,8 +2081,9 @@ void APIENTRY sgl_CompressedTexSubImage2D(GLenum target, GLint level, GLint x, G
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
-  if (x < 0 || y < 0 || w < 0 || h < 0 || x + w > lv->width || y + h > lv->height || (x & 3) || (y & 3) ||
-      ((w & 3) && x + w != lv->width) || ((h & 3) && y + h != lv->height)) {
+  bw = block_width(format);
+  if (x < 0 || y < 0 || w < 0 || h < 0 || x + w > lv->width || y + h > lv->height || (x % bw) || (y & 3) ||
+      ((w % bw) && x + w != lv->width) || ((h & 3) && y + h != lv->height)) {
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
@@ -1985,9 +2104,9 @@ void APIENTRY sgl_CompressedTexSubImage2D(GLenum target, GLint level, GLint x, G
   free(rgba);
   /* The kept blocks: each row of blocks of the rectangle. */
   {
-    int bw = (lv->width + 3) / 4, rw = (w + 3) / 4;
+    int nb = (lv->width + bw - 1) / bw, rw = (w + bw - 1) / bw;
     for (j = 0; j < (h + 3) / 4; j++)
-      memcpy(lv->compressed + ((size_t)(y / 4 + j) * bw + x / 4) * bytes,
+      memcpy(lv->compressed + ((size_t)(y / 4 + j) * nb + x / bw) * bytes,
              (const uint8_t *)data + (size_t)j * rw * bytes, (size_t)rw * bytes);
   }
 }

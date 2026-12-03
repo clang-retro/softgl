@@ -28,7 +28,7 @@ static const char kExtensions[] =
     "GL_EXT_blend_color GL_EXT_blend_minmax GL_EXT_blend_subtract GL_EXT_blend_func_separate "
     "GL_NV_blend_square GL_EXT_stencil_wrap GL_EXT_texture_lod_bias GL_SGIS_generate_mipmap "
     "GL_EXT_texture_filter_anisotropic GL_ARB_texture_non_power_of_two GL_ARB_texture_rectangle "
-    "GL_EXT_texture_rectangle GL_NV_texture_rectangle GL_ARB_point_sprite GL_NV_point_sprite "
+    "GL_EXT_texture_rectangle GL_NV_texture_rectangle GL_ARB_point_sprite GL_NV_point_sprite GL_3DFX_texture_compression_FXT1 "
     "GL_ARB_depth_texture GL_ARB_shadow GL_ARB_window_pos GL_EXT_multi_draw_arrays "
     "GL_ARB_point_parameters GL_EXT_point_parameters GL_EXT_secondary_color GL_EXT_fog_coord "
     "GL_ARB_vertex_buffer_object GL_ARB_occlusion_query GL_EXT_shadow_funcs "
@@ -1783,14 +1783,16 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_SAMPLES: v[0] = 0; return 1;
     case GL_SAMPLE_COVERAGE_VALUE: v[0] = a->sample_coverage; *kind = Q_FLOAT; return 1;
     case GL_SAMPLE_COVERAGE_INVERT: v[0] = a->sample_invert; *kind = Q_BOOL; return 1;
-    case GL_NUM_COMPRESSED_TEXTURE_FORMATS: v[0] = 4; return 1;
+    case GL_NUM_COMPRESSED_TEXTURE_FORMATS: v[0] = 6; return 1;
     case GL_COMPRESSED_TEXTURE_FORMATS:
       v[0] = GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
       v[1] = GL_COMPRESSED_RGBA_S3TC_DXT1_EXT;
       v[2] = GL_COMPRESSED_RGBA_S3TC_DXT3_EXT;
       v[3] = GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
+      v[4] = GL_COMPRESSED_RGB_FXT1_3DFX;
+      v[5] = GL_COMPRESSED_RGBA_FXT1_3DFX;
       *kind = Q_ENUM;
-      return 4;
+      return 6;
     case GL_LIST_BASE: v[0] = a->list_base; return 1;
     case GL_LIST_INDEX: v[0] = c->compiling ? c->compiling->name : 0; return 1;
     case GL_LIST_MODE: v[0] = c->compiling ? c->list_mode : 0; *kind = Q_ENUM; return 1;
