@@ -326,6 +326,7 @@ enum sgl_cap {
   SGL_COLOR_SUM,
   SGL_SHARED_TEXTURE_PALETTE, /* GL_EXT_shared_texture_palette */
   SGL_STENCIL_TEST_TWO_SIDE, /* GL_EXT_stencil_two_side */
+  SGL_POINT_SPRITE, /* GL_ARB_point_sprite */
   /* The imaging subset (GL_ARB_imaging). */
   SGL_COLOR_TABLE, SGL_POST_CONVOLUTION_COLOR_TABLE, SGL_POST_COLOR_MATRIX_COLOR_TABLE,
   SGL_CONVOLUTION_1D, SGL_CONVOLUTION_2D, SGL_SEPARABLE_2D, SGL_HISTOGRAM, SGL_MINMAX,
@@ -375,6 +376,10 @@ typedef struct sgl_attrib {
   GLfloat point_size, line_width;
   /* OpenGL 1.4: the point parameters. */
   GLfloat point_min, point_max, point_fade, point_atten[3];
+  /* GL_ARB_point_sprite: GL_COORD_REPLACE of each texture unit, the
+   * GL_POINT_SPRITE_R_MODE_NV and (OpenGL 2.0) the origin of t. */
+  GLboolean coord_replace[SGL_MAX_TEXTURE_UNITS];
+  GLenum sprite_r_mode, sprite_origin;
   GLint line_repeat;
   GLushort line_pattern;
   /* GL_POLYGON_BIT */

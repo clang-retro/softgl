@@ -250,6 +250,8 @@ ALIASES = dict(
                                 "FogCoordfv", "FogCoordd", "FogCoorddv", "FogCoordPointer",
                                 "MultiDrawArrays", "MultiDrawElements", "PointParameterf",
                                 "PointParameterfv", "SecondaryColorPointer")]
+    # GL_NV_point_sprite
+    + [("PointParameteriNV", "PointParameteri"), ("PointParameterivNV", "PointParameteriv")]
     + [(name + "EXT", name) for _, name, _ in secondarycolor()]
     + [(name + "ARB", name) for _, name, _ in windowpos()]
     + [(n + "ARB", n) for n in ("BindBuffer", "DeleteBuffers", "GenBuffers", "IsBuffer", "BufferData",

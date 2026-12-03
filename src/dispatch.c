@@ -9518,6 +9518,16 @@ void APIENTRY glPointParameterfvEXT(GLenum pname, const GLfloat *params);
 void APIENTRY glPointParameterfvEXT(GLenum pname, const GLfloat *params) {
   SGL_DISPATCH->PointParameterfv(pname, params);
 }
+void APIENTRY glPointParameteriNV(GLenum pname, GLint param);
+/* glPointParameteriNV: the name of glPointParameteri in an extension. */
+void APIENTRY glPointParameteriNV(GLenum pname, GLint param) {
+  SGL_DISPATCH->PointParameteri(pname, param);
+}
+void APIENTRY glPointParameterivNV(GLenum pname, const GLint *params);
+/* glPointParameterivNV: the name of glPointParameteriv in an extension. */
+void APIENTRY glPointParameterivNV(GLenum pname, const GLint *params) {
+  SGL_DISPATCH->PointParameteriv(pname, params);
+}
 void APIENTRY glPrioritizeTexturesEXT(GLsizei n, const GLuint *textures, const GLfloat *priorities);
 /* glPrioritizeTexturesEXT: the name of glPrioritizeTextures in an extension. */
 void APIENTRY glPrioritizeTexturesEXT(GLsizei n, const GLuint *textures, const GLfloat *priorities) {
@@ -10035,6 +10045,8 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glPointParameterfEXT", (void (*)(void))glPointParameterfEXT},
   {"glPointParameterfvARB", (void (*)(void))glPointParameterfvARB},
   {"glPointParameterfvEXT", (void (*)(void))glPointParameterfvEXT},
+  {"glPointParameteriNV", (void (*)(void))glPointParameteriNV},
+  {"glPointParameterivNV", (void (*)(void))glPointParameterivNV},
   {"glPrioritizeTexturesEXT", (void (*)(void))glPrioritizeTexturesEXT},
   {"glResetHistogramEXT", (void (*)(void))glResetHistogramEXT},
   {"glResetMinmaxEXT", (void (*)(void))glResetMinmaxEXT},

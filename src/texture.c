@@ -1247,6 +1247,16 @@ void APIENTRY sgl_TexEnvfv(GLenum target, GLenum pname, const GLfloat *params) {
     u->lod_bias = params[0];
     return;
   }
+  if (target == GL_POINT_SPRITE_ARB) {
+    /* GL_ARB_point_sprite: the point sprite replaces the coordinates of
+     * the unit. */
+    if (pname != GL_COORD_REPLACE_ARB) {
+      sgl_error(GL_INVALID_ENUM);
+      return;
+    }
+    c->a.coord_replace[c->a.active_texture] = params[0] != 0.0f;
+    return;
+  }
   if (target != GL_TEXTURE_ENV) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -1299,6 +1309,13 @@ void APIENTRY sgl_GetTexEnvfv(GLenum target, GLenum pname, GLfloat *params) {
   int alpha;
   if (target == GL_TEXTURE_FILTER_CONTROL && pname == GL_TEXTURE_LOD_BIAS) {
     params[0] = u->lod_bias;
+    return;
+  }
+  if (target == GL_POINT_SPRITE_ARB) {
+    if (pname == GL_COORD_REPLACE_ARB)
+      params[0] = c->a.coord_replace[c->a.active_texture] ? 1.0f : 0.0f;
+    else
+      sgl_error(GL_INVALID_ENUM);
     return;
   }
   if (target != GL_TEXTURE_ENV) {

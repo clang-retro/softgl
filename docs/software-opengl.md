@@ -98,6 +98,8 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
   - `GL_ARB_imaging`, `GL_SGI_color_table`, `GL_SGI_color_matrix`,
     `GL_EXT_convolution` and `GL_EXT_histogram` (see below)
   - `GL_EXT_stencil_two_side` and `GL_ATI_separate_stencil`
+  - `GL_ARB_point_sprite` and `GL_NV_point_sprite`
+    (`glPointParameteriNV` and `glPointParameterivNV`, see below)
     (`glActiveStencilFaceEXT`, `glStencilOpSeparateATI` and
     `glStencilFuncSeparateATI`), and the functions of OpenGL 2.0 that
     do the same work (`glStencilFuncSeparate`, `glStencilOpSeparate`
@@ -260,6 +262,30 @@ does not use the anisotropic filter. The maximum value
 - The filter applies to 1D and 2D textures in triangles. It does not
   apply to 3D textures, cube maps, depth textures, points and lines.
 - The hardware back ends do not use the filter.
+
+### Point sprites
+
+`GL_ARB_point_sprite` and `GL_NV_point_sprite` change a point into a
+square with texture coordinates that go across it. Refer to
+`sgl_raster_point` in `src/raster.c`.
+
+- `glEnable(GL_POINT_SPRITE_ARB)` sets the sprite mode.
+- `glTexEnvi(GL_POINT_SPRITE_ARB, GL_COORD_REPLACE_ARB, GL_TRUE)` sets
+  the replacement for the active texture unit. Only the units with
+  this value get the sprite coordinates.
+- For each pixel, s goes from 0 at the left edge to 1 at the right
+  edge. t goes from 0 at the top edge to 1 at the bottom edge. The
+  formula uses the size of the point before softgl rounds it.
+- `glPointParameteri(GL_POINT_SPRITE_COORD_ORIGIN, GL_LOWER_LEFT)`
+  (OpenGL 2.0) makes t go from 0 at the bottom edge to 1 at the top
+  edge. The default value is `GL_UPPER_LEFT`.
+- q is 1. r is 0, or as `GL_POINT_SPRITE_R_MODE_NV` gives: `GL_ZERO`
+  (the default), `GL_S` (r is s) or `GL_R` (r does not change).
+- `GL_POINT_BIT` saves the enable, the replacement of each unit, the
+  origin and the r mode.
+- A sprite uses level 0 of the texture.
+- When a unit replaces its coordinates, the hardware back ends do not
+  draw the point. softgl draws it.
 
 ### Shared palette and SGIS multitexture
 

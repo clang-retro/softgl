@@ -108,12 +108,12 @@ These extensions are in the extension string.
 | `GL_EXT_texture_filter_anisotropic` | Done | `tests/aniso.c`. Up to 16 samples. Refer to "Anisotropic filter" in `software-opengl.md`. |
 | `GL_ARB_texture_non_power_of_two` | Done | `tests/npot.c`. All the targets, wrap modes and mipmaps. |
 | `GL_ARB_texture_rectangle`, `GL_EXT_texture_rectangle`, `GL_NV_texture_rectangle` | Done | `tests/rect.c` |
+| `GL_ARB_point_sprite`, `GL_NV_point_sprite` | Done | `tests/sprite.c`. Also `GL_POINT_SPRITE_COORD_ORIGIN` of OpenGL 2.0. Refer to "Point sprites" in `software-opengl.md`. |
 | `GL_ARB_imaging`, `GL_SGI_color_table`, `GL_SGI_color_matrix`, `GL_EXT_convolution`, `GL_EXT_histogram` | Partial | Refer to the imaging subset above. |
 
 These extensions of the period are not in softgl:
 
 | Extension | Notes |
 | --- | --- |
-| `GL_ARB_point_sprite` | |
 | `GL_ARB_vertex_program`, `GL_ARB_fragment_program` | softgl stops at the fixed-function pipeline. |
 | `GL_3DFX_texture_compression_FXT1` | |

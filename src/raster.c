@@ -1662,8 +1662,12 @@ void sgl_raster_point(sgl_context *c, const sgl_vertex *a, int side, GLfloat off
   GLfloat sz = c->a.point_size;
   GLfloat tc[SGL_MAX_TEXTURE_UNITS][4];
   uint32_t z = (uint32_t)fix(sgl_clamp01(a->win[2]) * (GLfloat)SGL_Z_MAX);
+  int sprite = c->a.enabled[SGL_POINT_SPRITE], replace = 0;
   (void)offset;
-  if (c->be && c->be->point && sgl_be_point(c, a, side)) return;
+  if (sprite)
+    for (k = 0; k < SGL_MAX_TEXTURE_UNITS; k++) replace |= c->a.coord_replace[k];
+  /* A back end does not make the point sprite coordinates. */
+  if (!replace && c->be && c->be->point && sgl_be_point(c, a, side)) return;
   sgl_be_wait(c);
   setup_frag(&f, c);
   if (f.x0 >= f.x1 || f.y0 >= f.y1) return;
@@ -1700,8 +1704,32 @@ void sgl_raster_point(sgl_context *c, const sgl_vertex *a, int side, GLfloat off
     tc[k][2] = a->tex[f.unit[k]][3];
     tc[k][3] = a->tex[f.unit[k]][2];
   }
-  for (y = y0; y < y0 + size; y++)
-    for (x = x0; x < x0 + size; x++) plot(&f, &t, x, y, z, rgba, byte(a->fog), tc);
+  if (!replace) {
+    for (y = y0; y < y0 + size; y++)
+      for (x = x0; x < x0 + size; x++) plot(&f, &t, x, y, z, rgba, byte(a->fog), tc);
+    return;
+  }
+  /* GL_ARB_point_sprite: s goes from 0 to 1 from left to right and t
+   * from 0 to 1 from top to bottom (or from bottom to top with
+   * GL_LOWER_LEFT), at the centers of the pixels. r is 0 and q is 1. */
+  for (y = y0; y < y0 + size; y++) {
+    GLfloat ty = ((GLfloat)y + 0.5f - a->win[1]) / sz;
+    ty = c->a.sprite_origin == GL_LOWER_LEFT ? 0.5f + ty : 0.5f - ty;
+    for (x = x0; x < x0 + size; x++) {
+      GLfloat sx = 0.5f + ((GLfloat)x + 0.5f - a->win[0]) / sz;
+      for (k = 0; k < f.ntex; k++) {
+        if (!c->a.coord_replace[f.unit[k]]) continue;
+        tc[k][0] = sx;
+        tc[k][1] = ty;
+        tc[k][2] = 1.0f;
+        if (c->a.sprite_r_mode == GL_ZERO)
+          tc[k][3] = 0.0f;
+        else if (c->a.sprite_r_mode == GL_S)
+          tc[k][3] = sx;
+      }
+      plot(&f, &t, x, y, z, rgba, byte(a->fog), tc);
+    }
+  }
 }
 
 /* Writes one fragment of a pixel rectangle (glDrawPixels, glBitmap) at

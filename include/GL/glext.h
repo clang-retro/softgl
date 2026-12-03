@@ -573,6 +573,32 @@ typedef void (APIENTRY *PFNGLBLENDEQUATIONEXTPROC)(GLenum mode);
 #define GL_MAX_RECTANGLE_TEXTURE_SIZE_NV 0x84F8
 #endif /* GL_EXT_texture_filter_anisotropic */
 
+#ifndef GL_ARB_point_sprite
+#define GL_ARB_point_sprite 1
+#define GL_POINT_SPRITE_ARB 0x8861
+#define GL_COORD_REPLACE_ARB 0x8862
+#endif
+
+#ifndef GL_NV_point_sprite
+#define GL_NV_point_sprite 1
+#define GL_POINT_SPRITE_NV 0x8861
+#define GL_COORD_REPLACE_NV 0x8862
+#define GL_POINT_SPRITE_R_MODE_NV 0x8863
+GLAPI void APIENTRY glPointParameteriNV(GLenum pname, GLint param);
+GLAPI void APIENTRY glPointParameterivNV(GLenum pname, const GLint *params);
+typedef void (APIENTRY *PFNGLPOINTPARAMETERINVPROC)(GLenum pname, GLint param);
+typedef void (APIENTRY *PFNGLPOINTPARAMETERIVNVPROC)(GLenum pname, const GLint *params);
+#endif
+
+/* OpenGL 2.0: the origin of the point sprite coordinates. */
+#ifndef GL_POINT_SPRITE_COORD_ORIGIN
+#define GL_POINT_SPRITE 0x8861
+#define GL_COORD_REPLACE 0x8862
+#define GL_POINT_SPRITE_COORD_ORIGIN 0x8CA0
+#define GL_LOWER_LEFT 0x8CA1
+#define GL_UPPER_LEFT 0x8CA2
+#endif
+
 #ifndef GL_SGIS_generate_mipmap
 #define GL_SGIS_generate_mipmap 1
 #define GL_GENERATE_MIPMAP_SGIS 0x8191

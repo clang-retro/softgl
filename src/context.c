@@ -28,7 +28,7 @@ static const char kExtensions[] =
     "GL_EXT_blend_color GL_EXT_blend_minmax GL_EXT_blend_subtract GL_EXT_blend_func_separate "
     "GL_NV_blend_square GL_EXT_stencil_wrap GL_EXT_texture_lod_bias GL_SGIS_generate_mipmap "
     "GL_EXT_texture_filter_anisotropic GL_ARB_texture_non_power_of_two GL_ARB_texture_rectangle "
-    "GL_EXT_texture_rectangle GL_NV_texture_rectangle "
+    "GL_EXT_texture_rectangle GL_NV_texture_rectangle GL_ARB_point_sprite GL_NV_point_sprite "
     "GL_ARB_depth_texture GL_ARB_shadow GL_ARB_window_pos GL_EXT_multi_draw_arrays "
     "GL_ARB_point_parameters GL_EXT_point_parameters GL_EXT_secondary_color GL_EXT_fog_coord "
     "GL_ARB_vertex_buffer_object GL_ARB_occlusion_query GL_EXT_shadow_funcs "
@@ -119,6 +119,7 @@ int sgl_cap_index(GLenum cap) {
     case GL_COLOR_SUM: return SGL_COLOR_SUM;
     case GL_SHARED_TEXTURE_PALETTE_EXT: return SGL_SHARED_TEXTURE_PALETTE;
     case GL_STENCIL_TEST_TWO_SIDE_EXT: return SGL_STENCIL_TEST_TWO_SIDE;
+    case GL_POINT_SPRITE_ARB: return SGL_POINT_SPRITE;
     case GL_COLOR_TABLE: return SGL_COLOR_TABLE;
     case GL_POST_CONVOLUTION_COLOR_TABLE: return SGL_POST_CONVOLUTION_COLOR_TABLE;
     case GL_POST_COLOR_MATRIX_COLOR_TABLE: return SGL_POST_COLOR_MATRIX_COLOR_TABLE;
@@ -201,6 +202,8 @@ static void init_attrib(sgl_attrib *a) {
   a->point_size = 1.0f;
   a->point_max = SGL_MAX_POINT_SIZE;
   a->point_fade = 1.0f;
+  a->sprite_r_mode = GL_ZERO;
+  a->sprite_origin = GL_UPPER_LEFT;
   a->point_atten[0] = 1.0f;
   a->line_width = 1.0f;
   a->line_repeat = 1;
@@ -892,6 +895,23 @@ void APIENTRY sgl_PointParameterfv(GLenum pname, const GLfloat *params) {
       c->a.point_atten[1] = params[1];
       c->a.point_atten[2] = params[2];
       break;
+    case GL_POINT_SPRITE_R_MODE_NV:
+    case GL_POINT_SPRITE_COORD_ORIGIN: {
+      GLenum v = sgl_enum(params[0]);
+      if (pname == GL_POINT_SPRITE_R_MODE_NV && v != GL_ZERO && v != GL_S && v != GL_R) {
+        sgl_error(GL_INVALID_ENUM);
+        return;
+      }
+      if (pname == GL_POINT_SPRITE_COORD_ORIGIN && v != GL_LOWER_LEFT && v != GL_UPPER_LEFT) {
+        sgl_error(GL_INVALID_ENUM);
+        return;
+      }
+      if (pname == GL_POINT_SPRITE_R_MODE_NV)
+        c->a.sprite_r_mode = v;
+      else
+        c->a.sprite_origin = v;
+      break;
+    }
     default:
       sgl_error(GL_INVALID_ENUM);
       break;
@@ -1188,7 +1208,7 @@ static GLbitfield cap_group(int cap) {
       return GL_PIXEL_MODE_BIT;
     case SGL_LINE_SMOOTH: case SGL_LINE_STIPPLE: return GL_LINE_BIT;
     case SGL_NORMALIZE: case SGL_RESCALE_NORMAL: return GL_TRANSFORM_BIT;
-    case SGL_POINT_SMOOTH: return GL_POINT_BIT;
+    case SGL_POINT_SMOOTH: case SGL_POINT_SPRITE: return GL_POINT_BIT;
     case SGL_SCISSOR_TEST: return GL_SCISSOR_BIT;
     case SGL_STENCIL_TEST: case SGL_STENCIL_TEST_TWO_SIDE: return GL_STENCIL_BUFFER_BIT;
     case SGL_MULTISAMPLE: case SGL_SAMPLE_ALPHA_TO_COVERAGE: case SGL_SAMPLE_ALPHA_TO_ONE:
@@ -1264,6 +1284,9 @@ void APIENTRY sgl_PopAttrib(void) {
   RESTORE(GL_POINT_BIT, point_max);
   RESTORE(GL_POINT_BIT, point_fade);
   RESTORE_ARRAY(GL_POINT_BIT, point_atten);
+  RESTORE_ARRAY(GL_POINT_BIT, coord_replace);
+  RESTORE(GL_POINT_BIT, sprite_r_mode);
+  RESTORE(GL_POINT_BIT, sprite_origin);
   RESTORE(GL_LINE_BIT, line_width);
   RESTORE(GL_LINE_BIT, line_repeat);
   RESTORE(GL_LINE_BIT, line_pattern);
@@ -1605,6 +1628,8 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_POINT_SIZE_MIN: v[0] = a->point_min; *kind = Q_FLOAT; return 1;
     case GL_POINT_SIZE_MAX: v[0] = a->point_max; *kind = Q_FLOAT; return 1;
     case GL_POINT_FADE_THRESHOLD_SIZE: v[0] = a->point_fade; *kind = Q_FLOAT; return 1;
+    case GL_POINT_SPRITE_R_MODE_NV: v[0] = a->sprite_r_mode; *kind = Q_ENUM; return 1;
+    case GL_POINT_SPRITE_COORD_ORIGIN: v[0] = a->sprite_origin; *kind = Q_ENUM; return 1;
     case GL_POINT_DISTANCE_ATTENUATION:
       for (i = 0; i < 3; i++) v[i] = a->point_atten[i];
       *kind = Q_FLOAT;
