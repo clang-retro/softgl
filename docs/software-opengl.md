@@ -995,7 +995,10 @@ In clang-retro MFC:
 
 The renderer has no dependency on the window layer. It compiles for
 the systems that have 32-bit pointers, such as AmigaOS, Atari TOS,
-32-bit DOS and OS/2. It does not compile for 16-bit x86 targets
+32-bit DOS, OS/2 and OS-9 on the Philips CD-i (`m68k-cdi`). On the CD-i,
+build it with `-Os`: the code must fit in the memory of the player. The
+CD-i SDK uses it for the OpenGL screen savers of a Win32 SDK (see
+`docs/sdk-samples.md` in cdi-sdk). It does not compile for 16-bit x86 targets
 (16-bit DOS and 16-bit Windows): a context is more than 64 KB. A front
 end for each system must copy the color buffer to the screen, as
 `opengl_soft.cpp` does through GDI.
