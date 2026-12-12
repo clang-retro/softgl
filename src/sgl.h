@@ -46,10 +46,10 @@
 #endif
 
 /* A thread-local variable on systems with threads. The classic Mac OS,
- * AmigaOS and Atari TOS have no thread-local storage: there, one
+ * AmigaOS, Atari TOS and OS-9 (the CD-i) have no thread-local storage: there, one
  * context is current for the whole program. */
 #if defined(macintosh) || defined(__MSDOS__) || defined(__amigaos__) || defined(__TOS__) || \
-    defined(SGL_NO_TLS)
+    defined(__OS9__) || defined(SGL_NO_TLS)
 #define SGL_THREAD
 #else
 #define SGL_THREAD _Thread_local
