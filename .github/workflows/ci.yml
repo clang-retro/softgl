@@ -21,7 +21,7 @@ jobs:
       matrix:
         cc: [gcc, clang]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check the generated dispatch code
         run: |
           python3 tools/gen-dispatch.py
@@ -53,7 +53,7 @@ jobs:
       matrix:
         cc: [gcc, clang]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install clang
         if: matrix.cc == 'clang'
         run: |
@@ -76,7 +76,7 @@ jobs:
       matrix:
         arch: [x86_64, arm64]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Puts the macos11 sysroot in $CLANG_RETRO/macos11.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
         with:
@@ -98,7 +98,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The classic Mac OS sysroot of mac-sdk, for the AGL calls. It comes
       # first: the next step sets $CLANG_RETRO to the compiler.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
@@ -143,20 +143,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: clang-retro/os2-sdk
           path: os2-sdk
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: clang-retro/picolibc
           path: picolibc
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: clang-retro/llvm
           path: llvm
@@ -191,7 +191,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
       - name: Install Wine
@@ -218,7 +218,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
       - name: Find the 32-bit DOS target
@@ -257,7 +257,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
       - name: Find the 32-bit DOS target
@@ -270,7 +270,7 @@ jobs:
           fi
       - name: Restore 86Box
         if: steps.dos32.outputs.ok == '1'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/86box
           key: 86box-${{ hashFiles('tools/setup-86box.sh') }}
@@ -338,7 +338,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
       - name: Install Hatari
