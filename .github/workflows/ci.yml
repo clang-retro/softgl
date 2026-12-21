@@ -78,7 +78,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # Puts the macos11 sysroot in $CLANG_RETRO/macos11.
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
         with:
           sysroots: macos11
       - name: Install clang 18 and lld 18
@@ -101,12 +101,12 @@ jobs:
       - uses: actions/checkout@v7
       # The classic Mac OS sysroot of mac-sdk, for the AGL calls. It comes
       # first: the next step sets $CLANG_RETRO to the compiler.
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
         with:
           sysroots: macos-classic
           path: ${{ runner.temp }}/mac
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
       # Also the Amiga back ends and the examples, which link the renderer.
       - name: Build for AmigaOS
         run: |
@@ -145,7 +145,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
       - uses: actions/checkout@v7
         with:
           repository: clang-retro/os2-sdk
@@ -193,7 +193,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
       - name: Install Wine
         run: |
           sudo dpkg --add-architecture i386
@@ -220,7 +220,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
       - name: Find the 32-bit DOS target
         id: dos32
         run: |
@@ -259,7 +259,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
       - name: Find the 32-bit DOS target
         id: dos32
         run: |
@@ -340,7 +340,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
       - name: Install Hatari
         run: |
           sudo apt-get update
