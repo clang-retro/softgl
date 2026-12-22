@@ -11,6 +11,7 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 #include <GL/glext.h>
+#include <stdarg.h>
 
 #include "harness.h"
 #include "shaders.h"
@@ -32,11 +33,18 @@ static void quad(void) {
   glEnd();
 }
 
-/* Links vs_pos with the fragment shader fs, with "pos" at attribute
- * 0. */
-static GLuint frag(const char *fs) {
-  GLuint p = glCreateProgram(), v = shader(GL_VERTEX_SHADER, vs_pos), f = shader(GL_FRAGMENT_SHADER, fs);
+/* Links the vertex shader vs and the fragment shader fs, with "pos" at
+ * attribute 0.
+ * Parameters:
+ *   vs, fs  the texts of the shaders.
+ *   ...     more attributes to bind: pairs of a name and an int
+ *           location, then NULL.
+ * Gives the program, or 0 (a test failure). */
+static GLuint linked(const char *vs, const char *fs, ...) {
+  GLuint p = glCreateProgram(), v = shader(GL_VERTEX_SHADER, vs), f = shader(GL_FRAGMENT_SHADER, fs);
   GLint ok = 0;
+  const char *name;
+  va_list ap;
   if (!v || !f) {
     printf("FAIL: shader: %s\n", info);
     failures++;
@@ -47,6 +55,9 @@ static GLuint frag(const char *fs) {
   glDeleteShader(v);
   glDeleteShader(f);
   glBindAttribLocation(p, 0, "pos");
+  va_start(ap, fs);
+  while ((name = va_arg(ap, const char *)) != NULL) glBindAttribLocation(p, (GLuint)va_arg(ap, int), name);
+  va_end(ap);
   glLinkProgram(p);
   glGetProgramiv(p, GL_LINK_STATUS, &ok);
   if (!ok) {
@@ -57,6 +68,9 @@ static GLuint frag(const char *fs) {
   }
   return p;
 }
+
+/* Links vs_pos with the fragment shader fs (see linked). */
+static GLuint frag(const char *fs) { return linked(vs_pos, fs, (const char *)NULL); }
 
 /* Tests uint, the integer operators and the conversions: the shader
  * sets one bit of the red channel for each result that is not correct,
@@ -165,30 +179,7 @@ static void test_exact(void) {
     h ^= (GLuint)(65 + i);
     h *= 16777619u;
   }
-  p = glCreateProgram();
-  {
-    GLuint v = shader(GL_VERTEX_SHADER, vs), f = shader(GL_FRAGMENT_SHADER, fs);
-    GLint ok = 0;
-    if (!v || !f) {
-      printf("FAIL: shader: %s\n", info);
-      failures++;
-      return;
-    }
-    glAttachShader(p, v);
-    glAttachShader(p, f);
-    glDeleteShader(v);
-    glDeleteShader(f);
-    glBindAttribLocation(p, 0, "pos");
-    glBindAttribLocation(p, 1, "ia");
-    glLinkProgram(p);
-    glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok) {
-      glGetProgramInfoLog(p, sizeof info, NULL, info);
-      printf("FAIL: link: %s\n", info);
-      failures++;
-      return;
-    }
-  }
+  if (!(p = linked(vs, fs, "ia", 1, (const char *)NULL))) return;
   /* An int attribute takes the float value of the current attribute. */
   glVertexAttrib1f(1, 123456.0f);
   glUseProgram(p);
@@ -205,8 +196,72 @@ static void test_exact(void) {
   glDeleteProgram(p);
 }
 
+/* Tests the integer attributes of OpenGL 3.0: glVertexAttribI* and
+ * glVertexAttribIPointer give values that a float cannot hold to the int
+ * and uint inputs without a change, and the queries give them back.
+ * Green when all are correct. */
+static void test_int_attribs(void) {
+  static const char vs[] =
+      "#version 130\n"
+      "in vec4 pos;\n"
+      "in ivec2 ia;\n"
+      "in uvec2 ua;\n"
+      "flat out int bad;\n"
+      "void main() {\n"
+      "  gl_Position = pos;\n"
+      "  bad = 0;\n"
+      "  if (ia != ivec2(-2000000001, 16777217)) bad |= 1;\n"
+      "  if (ua != uvec2(0xFFFFFFF1u, 7u)) bad |= 2;\n"
+      "}\n";
+  static const char fs[] =
+      "#version 130\n"
+      "flat in int bad;\n"
+      "out vec4 color;\n"
+      "void main() { color = bad == 0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(float(bad) / 255.0, 0.0, 0.0, 1.0); }\n";
+  static const GLfloat pos[] = {-1, -1, 1, -1, 1, 1, -1, 1};
+  static const GLint ia[] = {-2000000001, 16777217, -2000000001, 16777217,
+                             -2000000001, 16777217, -2000000001, 16777217};
+  GLuint p, gu[4] = {0, 0, 0, 0};
+  GLint ok = 0, gi[4] = {0, 0, 0, 0};
+  reset();
+  if (!(p = linked(vs, fs, "ia", 1, "ua", 6, (const char *)NULL))) return;
+  /* The current values. */
+  glVertexAttribI2i(1, -2000000001, 16777217);
+  glVertexAttribI2ui(6, 0xFFFFFFF1u, 7u);
+  glGetVertexAttribIiv(1, GL_CURRENT_VERTEX_ATTRIB, gi);
+  glGetVertexAttribIuiv(6, GL_CURRENT_VERTEX_ATTRIB, gu);
+  check("glGetVertexAttribIiv keeps the bits", gi[0] == -2000000001 && gi[1] == 16777217 && gi[2] == 0 && gi[3] == 1);
+  check("glGetVertexAttribIuiv keeps the bits", gu[0] == 0xFFFFFFF1u && gu[1] == 7u && gu[3] == 1u);
+  glUseProgram(p);
+  quad();
+  expect("int attributes from glVertexAttribI", 32, 32, 0x00FF00, 0);
+  /* The arrays: ia from an array of GL_INT values, ua from the current
+   * value of glVertexAttribI4uiv. */
+  {
+    static const GLuint cur[4] = {0xFFFFFFF1u, 7u, 0u, 1u};
+    glClear(GL_COLOR_BUFFER_BIT);
+    glVertexAttribI4uiv(6, cur);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, pos);
+    glVertexAttribIPointer(1, 2, GL_INT, 0, ia);
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
+    glDrawArrays(GL_QUADS, 0, 4);
+    expect("int attributes from glVertexAttribIPointer", 32, 32, 0x00FF00, 0);
+  }
+  glGetVertexAttribiv(1, GL_VERTEX_ATTRIB_ARRAY_INTEGER, &ok);
+  check("GL_VERTEX_ATTRIB_ARRAY_INTEGER", ok == 1);
+  glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_INTEGER, &ok);
+  check("GL_VERTEX_ATTRIB_ARRAY_INTEGER of a float array", ok == 0);
+  glDisableVertexAttribArray(0);
+  glDisableVertexAttribArray(1);
+  glUseProgram(0);
+  check("no error after the integer attributes", glGetError() == GL_NO_ERROR);
+  glDeleteProgram(p);
+}
+
 /* Tests the texture functions of GLSL 1.30: texture, textureProj,
- * textureLod, texelFetch and textureSize on a mipmapped 2D texture, an
+ * textureLod, texelFetch, textureSize, the offset forms and the
+ * textureGrad forms on a mipmapped 2D texture, an
  * isampler2D and a usampler2D on 32-bit integer textures (exact values),
  * a shadow sampler, and texelFetch of a layer of a 2D array. Green when
  * all are correct. */
@@ -219,13 +274,14 @@ static void test_textures(void) {
       "uniform sampler2DShadow sh;\n"
       "uniform sampler2DArray ar;\n"
       "out vec4 color;\n"
+      "const vec4 red = vec4(1.0, 0.0, 0.0, 1.0), green = vec4(0.0, 1.0, 0.0, 1.0), blue = vec4(0.0, 0.0, 1.0, 1.0);\n"
       "void main() {\n"
       "  int bad = 0;\n"
       "  if (textureSize(c, 0) != ivec2(4, 4) || textureSize(c, 1) != ivec2(2, 2) || textureSize(ar, 0) != ivec3(2, 2, 3))\n"
       "    bad |= 1;\n"
       "  if (texelFetch(c, ivec2(3, 1), 0) != vec4(1.0, 0.0, 0.0, 1.0) || texelFetch(c, ivec2(1, 0), 1).g != 1.0)\n"
       "    bad |= 2;\n"
-      "  if (texture(c, vec2(0.875, 0.375)).r != 1.0 || textureLod(c, vec2(0.5), 1.0).g != 1.0 ||\n"
+      "  if (texture(c, vec2(0.875, 0.375)).r != 1.0 || textureLod(c, vec2(0.25), 1.0).g != 1.0 ||\n"
       "      textureProj(c, vec3(1.75, 0.75, 2.0)).r != 1.0)\n"
       "    bad |= 4;\n"
       "  ivec4 i = texelFetch(si, ivec2(0, 0), 0);\n"
@@ -233,8 +289,20 @@ static void test_textures(void) {
       "  uvec4 u = texelFetch(su, ivec2(0, 0), 0);\n"
       "  if (u != uvec4(4294967295u, 4294967294u, 0u, 16777217u)) bad |= 16;\n"
       "  if (texture(sh, vec3(0.5, 0.5, 0.25)) != 1.0 || texture(sh, vec3(0.5, 0.5, 0.75)) != 0.0) bad |= 32;\n"
-      "  if (texelFetch(ar, ivec3(1, 0, 2), 0) != vec4(0.0, 0.0, 1.0, 1.0)) bad |= 64;\n"
-      "  color = bad == 0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(float(bad) / 255.0, 0.0, 0.0, 1.0);\n"
+      "  if (texelFetch(ar, ivec3(1, 0, 2), 0) != blue) bad |= 64;\n"
+      "  /* Level 1 uses its own size: (1, 0) is green, (1, 1) is blue. */\n"
+      "  if (textureLod(c, vec2(0.75, 0.25), 1.0) != green || textureLod(c, vec2(0.75), 1.0) != blue) bad |= 128;\n"
+      "  if (textureOffset(c, vec2(0.625, 0.375), ivec2(1, 0)) != red ||\n"
+      "      texelFetchOffset(c, ivec2(2, 1), 0, ivec2(1, 0)) != red ||\n"
+      "      textureLodOffset(c, vec2(0.25), 1.0, ivec2(1, 1)) != blue ||\n"
+      "      textureProjOffset(c, vec3(1.25, 0.75, 2.0), ivec2(1, 0)) != red)\n"
+      "    bad |= 256;\n"
+      "  if (textureGrad(c, vec2(0.875, 0.375), vec2(0.0625, 0.0), vec2(0.0)) != red ||\n"
+      "      textureGrad(c, vec2(0.875, 0.375), vec2(0.0), vec2(0.0, 0.5)) != green ||\n"
+      "      textureGradOffset(c, vec2(0.25), vec2(0.5, 0.0), vec2(0.0), ivec2(1, 1)) != blue ||\n"
+      "      textureProjGrad(c, vec3(1.75, 0.75, 2.0), vec2(0.0625, 0.0), vec2(0.0)) != red)\n"
+      "    bad |= 512;\n"
+      "  color = bad == 0 ? green : vec4(float(bad & 255) / 255.0, 0.0, float(bad >> 8) / 255.0, 1.0);\n"
       "}\n";
   static const GLint ints[4] = {-5000000, 2147483647, -1, 16777217};
   static const GLuint uints[4] = {4294967295u, 4294967294u, 0u, 16777217u};
@@ -247,7 +315,8 @@ static void test_textures(void) {
   glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
   if (units < 4) return;
   reset();
-  /* Level 0: black, with red at texel (3, 1). Level 1: green. */
+  /* Level 0: black, with red at texel (3, 1). Level 1: green, with blue
+   * at texel (1, 1). */
   memset(l0, 0, sizeof l0);
   for (y = 0; y < 4; y++)
     for (x = 0; x < 4; x++) l0[y][x][3] = 255;
@@ -257,6 +326,8 @@ static void test_textures(void) {
       l1[y][x][0] = l1[y][x][2] = 0;
       l1[y][x][1] = l1[y][x][3] = 255;
     }
+  l1[1][1][1] = 0;
+  l1[1][1][2] = 255;
   /* The layers: layer 2 is blue. */
   memset(layers, 0, sizeof layers);
   for (z = 0; z < 3; z++)
@@ -291,6 +362,10 @@ static void test_textures(void) {
   glBindTexture(GL_TEXTURE_2D_ARRAY, tex[4]);
   glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, 2, 2, 3, 0, GL_RGBA, GL_UNSIGNED_BYTE, layers);
   glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glGetIntegerv(GL_MIN_PROGRAM_TEXEL_OFFSET, &units);
+  check("GL_MIN_PROGRAM_TEXEL_OFFSET", units == -8);
+  glGetIntegerv(GL_MAX_PROGRAM_TEXEL_OFFSET, &units);
+  check("GL_MAX_PROGRAM_TEXEL_OFFSET", units == 7);
   if (!(p = frag(fs))) return;
   glUseProgram(p);
   glUniform1i(glGetUniformLocation(p, "c"), 0);
@@ -304,6 +379,116 @@ static void test_textures(void) {
   glDeleteProgram(p);
   glDeleteTextures(5, tex);
   glActiveTexture(GL_TEXTURE0);
+}
+
+/* Tests the shadow samplers of cube maps and arrays of GLSL 1.30 on
+ * depth textures: the reference of the comparison is the last
+ * coordinate. Green when all are correct. */
+static void test_shadow_samplers(void) {
+  static const char fs[] =
+      "#version 130\n"
+      "uniform samplerCubeShadow cs;\n"
+      "uniform sampler2DArrayShadow as;\n"
+      "uniform sampler1DArrayShadow a1;\n"
+      "out vec4 color;\n"
+      "void main() {\n"
+      "  int bad = 0;\n"
+      "  if (texture(cs, vec4(1.0, 0.0, 0.0, 0.3)) != 0.0 || texture(cs, vec4(0.0, 1.0, 0.0, 0.3)) != 1.0) bad |= 1;\n"
+      "  if (texture(as, vec4(0.5, 0.5, 1.0, 0.5)) != 1.0 || texture(as, vec4(0.5, 0.5, 0.0, 0.5)) != 0.0) bad |= 2;\n"
+      "  if (texture(a1, vec3(0.5, 1.0, 0.5)) != 1.0 || texture(a1, vec3(0.5, 0.0, 0.5)) != 0.0 ||\n"
+      "      textureLod(a1, vec3(0.5, 0.0, 0.1), 0.0) != 1.0)\n"
+      "    bad |= 4;\n"
+      "  if (textureGrad(as, vec4(0.5, 0.5, 1.0, 0.5), vec2(0.0), vec2(0.0)) != 1.0 ||\n"
+      "      textureGrad(cs, vec4(1.0, 0.0, 0.0, 0.2), vec3(0.0), vec3(0.0)) != 1.0)\n"
+      "    bad |= 8;\n"
+      "  if (textureSize(cs, 0) != ivec2(1, 1) || textureSize(as, 0) != ivec3(1, 1, 2) || textureSize(a1, 0) != ivec2(1, 2))\n"
+      "    bad |= 16;\n"
+      "  color = bad == 0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(float(bad) / 255.0, 0.0, 0.0, 1.0);\n"
+      "}\n";
+  /* The +X face is at 0.25, the others at 0.5. Layer 0 of the arrays is
+   * at 0.25, layer 1 at 0.75. */
+  static const GLfloat face[2] = {0.25f, 0.5f}, layers[2] = {0.25f, 0.75f};
+  static const GLenum targets[3] = {GL_TEXTURE_CUBE_MAP, GL_TEXTURE_2D_ARRAY, GL_TEXTURE_1D_ARRAY};
+  GLuint tex[3], p;
+  GLint units = 0;
+  int i;
+  glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
+  if (units < 3) return;
+  reset();
+  glGenTextures(3, tex);
+  for (i = 0; i < 3; i++) {
+    glActiveTexture(GL_TEXTURE0 + (GLenum)i);
+    glBindTexture(targets[i], tex[i]);
+    if (i == 0) {
+      int f;
+      for (f = 0; f < 6; f++)
+        glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + (GLenum)f, 0, GL_DEPTH_COMPONENT, 1, 1, 0, GL_DEPTH_COMPONENT,
+                     GL_FLOAT, &face[f ? 1 : 0]);
+    } else if (i == 1) {
+      glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_DEPTH_COMPONENT, 1, 1, 2, 0, GL_DEPTH_COMPONENT, GL_FLOAT, layers);
+    } else {
+      glTexImage2D(GL_TEXTURE_1D_ARRAY, 0, GL_DEPTH_COMPONENT, 1, 2, 0, GL_DEPTH_COMPONENT, GL_FLOAT, layers);
+    }
+    glTexParameteri(targets[i], GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(targets[i], GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(targets[i], GL_TEXTURE_COMPARE_MODE, GL_COMPARE_R_TO_TEXTURE);
+    glTexParameteri(targets[i], GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+  }
+  check("depth cube maps and arrays load", glGetError() == GL_NO_ERROR);
+  if (!(p = frag(fs))) return;
+  glUseProgram(p);
+  glUniform1i(glGetUniformLocation(p, "cs"), 0);
+  glUniform1i(glGetUniformLocation(p, "as"), 1);
+  glUniform1i(glGetUniformLocation(p, "a1"), 2);
+  quad();
+  glUseProgram(0);
+  expect("the shadow samplers of cube maps and arrays", 32, 32, 0x00FF00, 0);
+  glDeleteProgram(p);
+  glDeleteTextures(3, tex);
+  glActiveTexture(GL_TEXTURE0);
+}
+
+/* Tests the new built-in functions of GLSL 1.30. Green when all are
+ * correct. */
+static void test_builtins(void) {
+  static const char fs[] =
+      "#version 130\n"
+      "uniform float zero;\n"
+      "out vec4 color;\n"
+      "bool near(float a, float b) { return abs(a - b) < 0.001; }\n"
+      "void main() {\n"
+      "  int bad = 0;\n"
+      "  if (!near(sinh(1.0), 1.1752) || !near(cosh(1.0), 1.5431) || !near(tanh(0.5), 0.4621) ||\n"
+      "      !near(asinh(1.0), 0.8814) || !near(acosh(2.0), 1.3170) || !near(atanh(0.5), 0.5493))\n"
+      "    bad |= 1;\n"
+      "  if (trunc(-1.5) != -1.0 || round(2.5) != 3.0 || round(-2.5) != -3.0 || roundEven(2.5) != 2.0 ||\n"
+      "      roundEven(3.5) != 4.0)\n"
+      "    bad |= 2;\n"
+      "  float whole;\n"
+      "  vec2 parts;\n"
+      "  if (!near(modf(-2.75, whole), -0.75) || whole != -2.0 || modf(vec2(1.5, 3.25), parts) != vec2(0.5, 0.25) ||\n"
+      "      parts != vec2(1.0, 3.0))\n"
+      "    bad |= 4;\n"
+      "  float inf = 1.0 / zero;\n"
+      "  if (!isnan(inf - inf) || isnan(1.0) || !isinf(inf) || any(isinf(vec2(1.0, 2.0)))) bad |= 8;\n"
+      "  if (abs(-2147483647) != 2147483647 || sign(-7) != -1 || sign(ivec2(0, 9)) != ivec2(0, 1)) bad |= 16;\n"
+      "  if (min(-3, 2) != -3 || max(ivec2(-3, 5), 0) != ivec2(0, 5) || clamp(-20000000, -16777217, 5) != -16777217 ||\n"
+      "      min(4294967295u, 7u) != 7u || max(uvec2(1u, 4294967294u), 2u) != uvec2(2u, 4294967294u) ||\n"
+      "      clamp(4000000000u, 1u, 3000000000u) != 3000000000u)\n"
+      "    bad |= 32;\n"
+      "  if (mix(vec2(1.0, 2.0), vec2(3.0, 4.0), bvec2(true, false)) != vec2(3.0, 2.0)) bad |= 64;\n"
+      "  if (!all(lessThan(uvec2(1u, 2u), uvec2(4294967295u, 3u))) || any(notEqual(uvec2(5u), uvec2(5u)))) bad |= 128;\n"
+      "  color = bad == 0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(float(bad) / 255.0, 0.0, 0.0, 1.0);\n"
+      "}\n";
+  GLuint p;
+  reset();
+  if (!(p = frag(fs))) return;
+  glUseProgram(p);
+  glUniform1f(glGetUniformLocation(p, "zero"), 0.0f);
+  quad();
+  glUseProgram(0);
+  expect("the built-in functions of GLSL 1.30", 32, 32, 0x00FF00, 0);
+  glDeleteProgram(p);
 }
 
 /* Tests switch: fall through, default, break, and continue in a loop. */
@@ -497,6 +682,44 @@ static void test_vertex_id(void) {
   glDeleteProgram(p);
 }
 
+/* Tests gl_ClipDistance: distance 0 is x, so GL_CLIP_DISTANCE0 cuts
+ * the left half of the quad; distance 5 is -1, so GL_CLIP_DISTANCE5
+ * cuts all of it. A distance that is not enabled changes nothing. */
+static void test_clip_distance(void) {
+  static const char vs[] =
+      "#version 130\n"
+      "in vec4 pos;\n"
+      "void main() {\n"
+      "  gl_Position = pos;\n"
+      "  gl_ClipDistance[0] = pos.x;\n"
+      "  gl_ClipDistance[gl_MaxClipDistances - 1] = -1.0;\n"
+      "}\n";
+  static const char fs[] =
+      "#version 130\n"
+      "out vec4 color;\n"
+      "void main() { color = vec4(0.0, 1.0, 0.0, 1.0); }\n";
+  GLuint p;
+  GLint max = 0;
+  reset();
+  glGetIntegerv(GL_MAX_CLIP_DISTANCES, &max);
+  check("GL_MAX_CLIP_DISTANCES", max == 6);
+  if (!(p = linked(vs, fs, (const char *)NULL))) return;
+  glUseProgram(p);
+  glEnable(GL_CLIP_DISTANCE0);
+  quad();
+  dump("clipdistance");
+  expect("gl_ClipDistance cuts the left half", 16, 32, 0x000000, 0);
+  expect("gl_ClipDistance keeps the right half", 48, 32, 0x00FF00, 0);
+  glClear(GL_COLOR_BUFFER_BIT);
+  glEnable(GL_CLIP_DISTANCE5);
+  quad();
+  expect("a negative gl_ClipDistance cuts all", 48, 32, 0x000000, 0);
+  glDisable(GL_CLIP_DISTANCE0);
+  glDisable(GL_CLIP_DISTANCE5);
+  glUseProgram(0);
+  glDeleteProgram(p);
+}
+
 /* Tests the errors of GLSL 1.30, and that its words are names in GLSL
  * 1.20. */
 static void test_errors(void) {
@@ -542,11 +765,15 @@ int main(int argc, char **argv) {
   ctx = make_context(0);
   test_integers();
   test_exact();
+  test_int_attribs();
   test_textures();
+  test_shadow_samplers();
+  test_builtins();
   test_switch();
   test_interpolation();
   test_fragouts();
   test_vertex_id();
+  test_clip_distance();
   test_errors();
   sgl_destroy_context(ctx);
   if (failures) return 1;

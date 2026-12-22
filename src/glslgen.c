@@ -577,6 +577,12 @@ static opnd builtin_storage(gen *g, const glsl_symbol *s) {
     case BV_POSITION: out = SGL_VP_OUT_HPOS; break;
     case BV_POINTSIZE: out = SGL_VP_OUT_PSIZ; mask = 1; from = 0; break;
     case BV_CLIPVERTEX: out = SGL_VP_OUT_CLIPV; break;
+    case BV_CLIPDISTANCE:
+      /* GLSL 1.30: each element (a temporary with the value in x) goes
+       * to one component of the two output registers. */
+      o = new_temp(g, *t);
+      for (e = 0; e < t->array; e++) add_output(g, o.index + e, SGL_VP_OUT_CLIPD + e / 4, 1, 1 << (e % 4), 0);
+      return o;
     case BV_FRONTCOLOR: out = SGL_VP_OUT_COL0; break;
     case BV_BACKCOLOR: out = SGL_VP_OUT_BFC0; break;
     case BV_FRONTSECONDARYCOLOR: out = SGL_VP_OUT_COL1; break;
@@ -1523,8 +1529,11 @@ static opnd call(gen *g, glsl_node *n) {
   return result;
 }
 
-/* Adds a texture instruction. */
-static void tex_inst(gen *g, int op, int slot, int target, opnd coord, opnd r) {
+/* Adds a texture instruction: op of sampler slot with target at coord
+ * into r. extra is NULL, or the second argument of the sampler (the
+ * texel offsets and the reference of a comparison): then the target has
+ * SGL_SAMPLE_OFFSET or SGL_SAMPLE_REF. */
+static void tex_inst(gen *g, int op, int slot, int target, opnd coord, const opnd *extra, opnd r) {
   inst x;
   memset(&x, 0, sizeof x);
   x.op = (uint8_t)op;
@@ -1532,8 +1541,21 @@ static void tex_inst(gen *g, int op, int slot, int target, opnd coord, opnd r) {
   x.target = (uint8_t)target;
   x.d = dst(RF_TEMP, r.index, 0xF);
   x.s[0] = sv(&coord, 4);
-  x.s[1] = x.s[2] = sk(0);
+  x.s[1] = extra ? sv(extra, 4) : sk(0);
+  x.s[2] = sk(0);
   push(g, &x, 0);
+}
+
+/* Gives a new vec4 temporary with the first n components of v and 0 in
+ * the others. With to_float, v is an int vector that changes to float. */
+static opnd padded(gen *g, opnd v, int n, int to_float) {
+  opnd o = new_temp(g, ty(B_FLOAT, 4, 1));
+  emit1(g, OP_MOV, dst(RF_TEMP, o.index, 0xF), sk(0));
+  if (to_float)
+    emit_iop(g, IOP_I2F, dst(RF_TEMP, o.index, mask_n(n)), sv(&v, n), sk(0));
+  else
+    emit1(g, OP_MOV, dst(RF_TEMP, o.index, mask_n(n)), sv(&v, n));
+  return o;
 }
 
 /* GLSL 1.30: gives textureSize of the sampler a with the level lod (an
@@ -1541,59 +1563,133 @@ static void tex_inst(gen *g, int op, int slot, int target, opnd coord, opnd r) {
 static opnd texture_size(gen *g, opnd a, opnd lod, glsl_type t) {
   opnd q = new_temp(g, ty(B_FLOAT, 4, 1)), r = new_temp(g, t);
   emit_iop(g, IOP_I2F, dst(RF_TEMP, q.index, 1), sc(&lod, 0), sk(0));
-  tex_inst(g, OP_TXQ, a.index, a.type.sampler, q, q);
+  tex_inst(g, OP_TXQ, a.index, a.type.sampler, q, NULL, q);
   emit_iop(g, IOP_F2I, dst(RF_TEMP, r.index, mask_n(t.rows)), sv(&q, t.rows), sk(0));
   return r;
 }
 
-/* GLSL 1.30: gives texelFetch of the sampler a at the texel p (an int
- * or an ivec) of level lod (an int). The texel center goes to a sample
- * of the level with the nearest texel, so no filter changes it. The
- * layer of an array is not scaled. */
-static opnd texel_fetch(gen *g, opnd a, opnd p, opnd lod, int target) {
+/* GLSL 1.30: gives texelFetch of sampler a at the texel p (an int vector)
+ * of level lod, with the texel offset off (an int vector) or NULL. The
+ * coordinates go to the centers of the texels of the level; the layer
+ * of an array is not scaled. */
+static opnd texel_fetch(gen *g, opnd a, opnd p, opnd lod, const opnd *off, int target) {
   int n = comps(&p.type), layer = a.type.sampler == SGL_TT_1D_ARRAY ? 1 : a.type.sampler == SGL_TT_2D_ARRAY ? 2 : -1;
   opnd size = new_temp(g, ty(B_FLOAT, 4, 1)), c = new_temp(g, ty(B_FLOAT, 4, 1)), r = new_temp(g, ty(B_FLOAT, 4, 1));
   emit_iop(g, IOP_I2F, dst(RF_TEMP, size.index, 1), sc(&lod, 0), sk(0));
-  tex_inst(g, OP_TXQ, a.index, a.type.sampler, size, size);
+  tex_inst(g, OP_TXQ, a.index, a.type.sampler, size, NULL, size);
   emit_iop(g, IOP_I2F, dst(RF_TEMP, c.index, mask_n(n)), sv(&p, n), sk(0));
+  if (off) {
+    /* The offset has no layer component. */
+    int k = comps(&off->type);
+    opnd o = new_temp(g, ty(B_FLOAT, 4, 1));
+    emit_iop(g, IOP_I2F, dst(RF_TEMP, o.index, mask_n(k)), sv(off, k), sk(0));
+    emit2(g, OP_ADD, dst(RF_TEMP, c.index, mask_n(k)), sv(&c, k), sv(&o, k));
+  }
   if (layer >= 0) emit1(g, OP_MOV, dst(RF_TEMP, size.index, 1 << layer), sk(1));
   emit2(g, OP_ADD, dst(RF_TEMP, c.index, mask_n(n) & ~(layer >= 0 ? 1 << layer : 0)), sv(&c, n), sks(g, 0.5f));
   emit2(g, OP_DIV, dst(RF_TEMP, c.index, mask_n(n)), sv(&c, n), sv(&size, n));
   emit_iop(g, IOP_I2F, dst(RF_TEMP, c.index, 8), sc(&lod, 0), sk(0));
-  tex_inst(g, OP_TXL, a.index, target, c, r);
+  tex_inst(g, OP_TXL, a.index, target, c, NULL, r);
   return r;
 }
 
-/* Gives the value of a texture function. */
+/* GLSL 1.30 textureGrad: writes into the w of temporary c the level of
+ * detail of sampler a for the derivatives dx and dy of the coordinates:
+ * log2 of the longest derivative in texels of the base level. A cube
+ * map uses half of its size for the three coordinates, as the fragment
+ * stage does. */
+static void grad_lod(gen *g, opnd a, opnd dx, opnd dy, opnd c) {
+  int n = comps(&dx.type);
+  opnd size = new_temp(g, ty(B_FLOAT, 4, 1)), x = padded(g, dx, n, 0), y = padded(g, dy, n, 0);
+  opnd m = new_temp(g, ty(B_FLOAT, 4, 1));
+  emit1(g, OP_MOV, dst(RF_TEMP, size.index, 0xF), sk(0));
+  tex_inst(g, OP_TXQ, a.index, a.type.sampler, size, NULL, size);
+  if (a.type.sampler == SGL_TT_CUBE) emit2(g, OP_MUL, dst(RF_TEMP, size.index, 7), sc(&size, 0), sks(g, 0.5f));
+  emit2(g, OP_MUL, dst(RF_TEMP, x.index, mask_n(n)), sv(&x, n), sv(&size, n));
+  emit2(g, OP_MUL, dst(RF_TEMP, y.index, mask_n(n)), sv(&y, n), sv(&size, n));
+  emit2(g, OP_DP3, dst(RF_TEMP, m.index, 1), sv(&x, 3), sv(&x, 3));
+  emit2(g, OP_DP3, dst(RF_TEMP, m.index, 2), sv(&y, 3), sv(&y, 3));
+  emit2(g, OP_MAX, dst(RF_TEMP, m.index, 1), sc(&m, 0), sc(&m, 1));
+  /* log2(sqrt(m)) = log2(m) / 2. */
+  emit1(g, OP_LG2, dst(RF_TEMP, m.index, 1), sc(&m, 0));
+  emit2(g, OP_MUL, dst(RF_TEMP, c.index, 8), sc(&m, 0), sks(g, 0.5f));
+}
+
+/* The forms of the texture functions: projective, with a level of
+ * detail, with derivatives, with a texel offset (GLSL 1.30). */
+enum { TF_PROJ = 1, TF_LOD = 2, TF_GRAD = 4, TF_OFFSET = 8 };
+
+/* Gives the TF_ form of the texture function bf. */
+static int texture_form(int bf) {
+  switch (bf) {
+    case BF_TEXTUREPROJ: case BF_TEXTURE1DPROJ: case BF_TEXTURE2DPROJ: case BF_TEXTURE3DPROJ: case BF_SHADOW1DPROJ:
+    case BF_SHADOW2DPROJ: return TF_PROJ;
+    case BF_TEXTURELOD: case BF_TEXTURE1DLOD: case BF_TEXTURE2DLOD: case BF_TEXTURE3DLOD: case BF_TEXTURECUBELOD:
+    case BF_SHADOW1DLOD: case BF_SHADOW2DLOD: case BF_TEXTURE1DARRAYLOD: case BF_TEXTURE2DARRAYLOD: return TF_LOD;
+    case BF_TEXTUREPROJLOD: case BF_TEXTURE1DPROJLOD: case BF_TEXTURE2DPROJLOD: case BF_TEXTURE3DPROJLOD:
+    case BF_SHADOW1DPROJLOD: case BF_SHADOW2DPROJLOD: return TF_PROJ | TF_LOD;
+    case BF_TEXTUREOFFSET: case BF_TEXELFETCHOFFSET: return TF_OFFSET;
+    case BF_TEXTUREPROJOFFSET: return TF_PROJ | TF_OFFSET;
+    case BF_TEXTURELODOFFSET: return TF_LOD | TF_OFFSET;
+    case BF_TEXTUREPROJLODOFFSET: return TF_PROJ | TF_LOD | TF_OFFSET;
+    case BF_TEXTUREGRAD: return TF_GRAD;
+    case BF_TEXTUREPROJGRAD: return TF_PROJ | TF_GRAD;
+    case BF_TEXTUREGRADOFFSET: return TF_GRAD | TF_OFFSET;
+    case BF_TEXTUREPROJGRADOFFSET: return TF_PROJ | TF_GRAD | TF_OFFSET;
+    default: return 0;
+  }
+}
+
+/* Gives the component of the coordinates that has the reference of the
+ * comparison for a shadow sampler of a cube map or an array (GLSL
+ * 1.30), or -1: the other shadow samplers have it in r, where the
+ * sampler reads it. */
+static int ref_comp(const glsl_type *t) {
+  if (!t->shadow) return -1;
+  switch (t->sampler) {
+    case SGL_TT_CUBE: case SGL_TT_2D_ARRAY: return 3;
+    case SGL_TT_1D_ARRAY: return 2;
+    default: return -1;
+  }
+}
+
+/* Gives the value of a texture function. The arguments are the sampler,
+ * the coordinates, then the level of detail (TF_LOD) or the two
+ * derivatives (TF_GRAD), then the offset (TF_OFFSET), then the bias. */
 static opnd texture(gen *g, glsl_node *n, opnd *a, int nargs) {
-  int bf = n->op, slot = a[0].index, target = a[0].type.sampler;
-  int proj = 0, lod = 0, op = OP_TEX, cn;
-  opnd c, r;
+  int bf = n->op, slot = a[0].index, target = a[0].type.sampler, form = texture_form(bf);
+  int proj = form & TF_PROJ, op = OP_TEX, cn, next = 2 + (form & TF_LOD ? 1 : 0) + (form & TF_GRAD ? 2 : 0);
+  int bias = nargs > next + (form & TF_OFFSET ? 1 : 0), ref = ref_comp(&a[0].type);
+  opnd c, r, extra, *extrap = NULL;
   /* An isampler or a usampler gives the bits of an integer texture. */
   if (a[0].type.sint) target |= SGL_SAMPLE_RAW;
   if (bf == BF_TEXTURESIZE) return texture_size(g, a[0], a[1], n->type);
-  if (bf == BF_TEXELFETCH) return texel_fetch(g, a[0], a[1], a[2], target);
+  if (bf == BF_TEXELFETCH) return texel_fetch(g, a[0], a[1], a[2], NULL, target);
+  if (bf == BF_TEXELFETCHOFFSET) return texel_fetch(g, a[0], a[1], a[2], &a[3], target);
+  /* The second argument of the sampler: the offset in xyz, the
+   * reference of the comparison in w. */
+  if (form & TF_OFFSET || ref >= 0) {
+    if (form & TF_OFFSET) {
+      extra = padded(g, a[next], comps(&a[next].type), 1);
+      target |= SGL_SAMPLE_OFFSET;
+    } else {
+      extra = new_temp(g, ty(B_FLOAT, 4, 1));
+    }
+    if (ref >= 0) {
+      emit1(g, OP_MOV, dst(RF_TEMP, extra.index, 8), sc(&a[1], ref));
+      target |= SGL_SAMPLE_REF;
+    }
+    extrap = &extra;
+  }
   c = new_temp(g, ty(B_FLOAT, 4, 1));
   r = new_temp(g, ty(B_FLOAT, 4, 1));
   /* GLSL 1.30: the result has the type of the function: a shadow
    * function gives a float (the x), an isampler an ivec4. */
   if (bf >= BF_TEXTURE) r.type = n->type;
-  switch (bf) {
-    case BF_TEXTUREPROJ: proj = 1; break;
-    case BF_TEXTURELOD: lod = 1; break;
-    case BF_TEXTUREPROJLOD: proj = lod = 1; break;
-    case BF_TEXTURE1DPROJ: case BF_TEXTURE2DPROJ: case BF_TEXTURE3DPROJ: case BF_SHADOW1DPROJ:
-    case BF_SHADOW2DPROJ: proj = 1; break;
-    case BF_TEXTURE1DLOD: case BF_TEXTURE2DLOD: case BF_TEXTURE3DLOD: case BF_TEXTURECUBELOD:
-    case BF_SHADOW1DLOD: case BF_SHADOW2DLOD: case BF_TEXTURE1DARRAYLOD: case BF_TEXTURE2DARRAYLOD: lod = 1; break;
-    case BF_TEXTURE1DPROJLOD: case BF_TEXTURE2DPROJLOD: case BF_TEXTURE3DPROJLOD: case BF_SHADOW1DPROJLOD:
-    case BF_SHADOW2DPROJLOD: proj = lod = 1; break;
-    default: break;
-  }
   cn = comps(&a[1].type);
-  if (!proj && !lod && nargs == 2) {
+  if (!(form & (TF_PROJ | TF_LOD | TF_GRAD)) && !bias) {
     /* A plain sample reads the coordinates where they are. */
-    tex_inst(g, OP_TEX, slot, target, a[1], r);
+    tex_inst(g, OP_TEX, slot, target, a[1], extrap, r);
     return r;
   }
   /* The coordinates in xyz and the divisor q in w. */
@@ -1601,7 +1697,7 @@ static opnd texture(gen *g, glsl_node *n, opnd *a, int nargs) {
   if (proj) {
     /* The last component is q; shadow and 3D coordinates have r in z. */
     emit1(g, OP_MOV, dst(RF_TEMP, c.index, 8), sc(&a[1], cn - 1));
-    if (lod || nargs == 3) {
+    if (form & (TF_LOD | TF_GRAD) || bias) {
       /* Divide here: then w can have the level or the bias. */
       opnd q = new_temp(g, ty(B_FLOAT, 1, 1));
       emit_fn(g, FN_RCP, dst(RF_TEMP, q.index, 1), sc(&c, 3), sk(0), 0);
@@ -1609,25 +1705,38 @@ static opnd texture(gen *g, glsl_node *n, opnd *a, int nargs) {
       proj = 0;
     }
   }
-  if (lod) {
+  if (form & TF_LOD) {
     emit1(g, OP_MOV, dst(RF_TEMP, c.index, 8), sc(&a[2], 0));
     op = OP_TXL;
-  } else if (nargs == 3) {
-    emit1(g, OP_MOV, dst(RF_TEMP, c.index, 8), sc(&a[2], 0));
+  } else if (form & TF_GRAD) {
+    grad_lod(g, a[0], a[2], a[3], c);
+    op = OP_TXL;
+  } else if (bias) {
+    emit1(g, OP_MOV, dst(RF_TEMP, c.index, 8), sc(&a[nargs - 1], 0));
     op = OP_TXB;
   } else if (proj) {
     op = OP_TXP;
   }
-  tex_inst(g, op, slot, target, c, r);
+  tex_inst(g, op, slot, target, c, extrap, r);
   return r;
 }
 
 /* Gives the value of a call of a built-in function. */
 static opnd builtin(gen *g, glsl_node *n) {
-  opnd a[3], r;
+  opnd a[5], r;
   glsl_node *x;
   int nargs = 0, i, rows = comps(&n->type), bf = n->op;
-  for (x = n->list; x && nargs < 3; x = x->next) {
+  if (bf == BF_MODF) {
+    /* GLSL 1.30: the whole part goes to the out argument; the result is
+     * the fraction, with the sign of the value. */
+    opnd v = value(g, n->list), w = new_temp(g, n->type);
+    r = new_temp(g, n->type);
+    emit_fn(g, FN_TRUNC, dst(RF_TEMP, w.index, mask_n(rows)), sv(&v, rows), sk(0), 0);
+    emit2(g, OP_SUB, dst(RF_TEMP, r.index, mask_n(rows)), sv(&v, rows), sv(&w, rows));
+    store(g, place(g, n->list->next), w);
+    return r;
+  }
+  for (x = n->list; x && nargs < 5; x = x->next) {
     if (x->type.base == B_SAMPLER)
       a[nargs++] = place(g, x);
     else
@@ -1659,19 +1768,58 @@ static opnd builtin(gen *g, glsl_node *n) {
       case BF_LOG2: emit_fn(g, FN_LOG2, d, sv(&a[0], rows), sk(0), 0); break;
       case BF_SQRT: emit_fn(g, FN_SQRT, d, sv(&a[0], rows), sk(0), 0); break;
       case BF_INVERSESQRT: emit_fn(g, FN_RSQ, d, sv(&a[0], rows), sk(0), 0); break;
-      case BF_ABS: emit1(g, OP_ABS, d, sv(&a[0], rows)); break;
-      case BF_SIGN: emit_fn(g, FN_SIGN, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_ABS:
+        if (is_int_base(n->type.base))
+          emit_iop(g, IOP_ABS, d, sv(&a[0], rows), sk(0));
+        else
+          emit1(g, OP_ABS, d, sv(&a[0], rows));
+        break;
+      case BF_SIGN:
+        if (is_int_base(n->type.base))
+          emit_iop(g, IOP_SIGN, d, sv(&a[0], rows), sk(0));
+        else
+          emit_fn(g, FN_SIGN, d, sv(&a[0], rows), sk(0), 0);
+        break;
+      case BF_SINH: emit_fn(g, FN_SINH, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_COSH: emit_fn(g, FN_COSH, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_TANH: emit_fn(g, FN_TANH, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_ASINH: emit_fn(g, FN_ASINH, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_ACOSH: emit_fn(g, FN_ACOSH, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_ATANH: emit_fn(g, FN_ATANH, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_TRUNC: emit_fn(g, FN_TRUNC, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_ROUND: emit_fn(g, FN_ROUND, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_ROUNDEVEN: emit_fn(g, FN_ROUNDEVEN, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_ISNAN: emit_fn(g, FN_ISNAN, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_ISINF: emit_fn(g, FN_ISINF, d, sv(&a[0], rows), sk(0), 0); break;
       case BF_FLOOR: emit1(g, OP_FLR, d, sv(&a[0], rows)); break;
       case BF_CEIL: emit_fn(g, FN_CEIL, d, sv(&a[0], rows), sk(0), 0); break;
       case BF_FRACT: emit1(g, OP_FRC, d, sv(&a[0], rows)); break;
       case BF_MOD: emit_fn(g, FN_MOD, d, sv(&a[0], rows), sv(&a[1], rows), 1); break;
-      case BF_MIN: emit2(g, OP_MIN, d, sv(&a[0], rows), sv(&a[1], rows)); break;
-      case BF_MAX: emit2(g, OP_MAX, d, sv(&a[0], rows), sv(&a[1], rows)); break;
-      case BF_CLAMP:
-        emit2(g, OP_MAX, d, sv(&a[0], rows), sv(&a[1], rows));
-        emit2(g, OP_MIN, d, sv(&r, rows), sv(&a[2], rows));
+      case BF_MIN: case BF_MAX: case BF_CLAMP:
+        if (is_int_base(n->type.base)) {
+          /* The uint forms follow the int forms. */
+          int u = n->type.base == B_UINT;
+          if (bf == BF_MIN)
+            emit_iop(g, IOP_MIN + u, d, sv(&a[0], rows), sv(&a[1], rows));
+          else
+            emit_iop(g, IOP_MAX + u, d, sv(&a[0], rows), sv(&a[1], rows));
+          if (bf == BF_CLAMP) emit_iop(g, IOP_MIN + u, d, sv(&r, rows), sv(&a[2], rows));
+        } else {
+          emit2(g, bf == BF_MIN ? OP_MIN : OP_MAX, d, sv(&a[0], rows), sv(&a[1], rows));
+          if (bf == BF_CLAMP) emit2(g, OP_MIN, d, sv(&r, rows), sv(&a[2], rows));
+        }
         break;
-      case BF_MIX: emit(g, OP_LRP, d, sv(&a[2], rows), sv(&a[1], rows), sv(&a[0], rows)); break;
+      case BF_MIX:
+        if (a[2].type.base == B_BOOL) {
+          /* GLSL 1.30: y where the bool is true, else x. CMP takes b
+           * where its first source is less than 0: the negated bool. */
+          src_op sel = sv(&a[2], rows);
+          sel.neg = 0xF;
+          emit(g, OP_CMP, d, sel, sv(&a[1], rows), sv(&a[0], rows));
+        } else {
+          emit(g, OP_LRP, d, sv(&a[2], rows), sv(&a[1], rows), sv(&a[0], rows));
+        }
+        break;
       case BF_STEP: emit2(g, OP_SGE, d, sv(&a[1], rows), sv(&a[0], rows)); break;
       case BF_SMOOTHSTEP: {
         /* t = clamp((x - e0) / (e1 - e0), 0, 1); t * t * (3 - 2 t). */

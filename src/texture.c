@@ -422,6 +422,42 @@ static sgl_pixelstore image_store(const sgl_pixelstore *ps, int three, int h, in
   return p;
 }
 
+/* Unpacks depth pixels (GL_DEPTH_COMPONENT or GL_DEPTH_STENCIL) into
+ * the depth texels and the stencil values of level lv.
+ * Parameters:
+ *   ps, three  the pixel store, and 1 for an image of glTexImage3D.
+ *   x, y, z    the place in lv of the first texel.
+ *   w, h, d    the size of the rectangle in lv.
+ *   bx, by     the border texels of the pixels at each side, which lv
+ *              does not keep (the pixels are w + 2 bx wide).
+ *   format, type, pixels  the pixels.
+ * Gives 0, or the error: GL_OUT_OF_MEMORY or GL_INVALID_ENUM (type). */
+static GLenum put_depth(sgl_context *c, sgl_level *lv, const sgl_pixelstore *ps, int three, int x, int y, int z, int w,
+                        int h, int d, int bx, int by, GLenum format, GLenum type, const void *pixels) {
+  int W = w + 2 * bx, H = h + 2 * by, j, k;
+  uint32_t *dz = (uint32_t *)malloc((size_t)W * H * 4);
+  uint8_t *st = format == GL_DEPTH_STENCIL ? (uint8_t *)malloc((size_t)W * H) : NULL;
+  GLenum err = 0;
+  if (!dz || (format == GL_DEPTH_STENCIL && !st)) err = GL_OUT_OF_MEMORY;
+  for (k = 0; k < d && !err; k++) {
+    sgl_pixelstore p = image_store(ps, three, H, k);
+    int ok = st ? sgl_unpack_depth_stencil(c, &p, W, H, type, pixels, dz, SGL_TEX_DEPTH_MAX, st)
+                : sgl_unpack_depth(c, &p, W, H, type, pixels, dz, SGL_TEX_DEPTH_MAX);
+    if (!ok) {
+      err = GL_INVALID_ENUM;
+      break;
+    }
+    for (j = 0; j < h; j++) {
+      size_t at = ((size_t)(z + k) * lv->height + (size_t)(y + j)) * lv->width + x, from = (size_t)(j + by) * W + bx;
+      memcpy(lv->texels + at, dz + from, (size_t)w * 4);
+      if (st) memcpy(lv->stencil + at, st + from, (size_t)w);
+    }
+  }
+  free(dz);
+  free(st);
+  return err;
+}
+
 /* Tells if target is a target of glTexImage3D. */
 static int is_3d(GLenum target) { return target == GL_TEXTURE_3D || target == GL_PROXY_TEXTURE_3D; }
 
@@ -629,14 +665,14 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
     sgl_error(GL_INVALID_ENUM);
     return 0;
   }
-  /* A depth texture (OpenGL 1.4) is 1D or 2D, and takes depth pixels
-   * only. */
+  /* A depth texture takes depth pixels only. It is 1D or 2D (OpenGL
+   * 1.4), a rectangle, an array or a cube map (OpenGL 3.0), not 3D. */
   /* GL_DEPTH_STENCIL pixels need a depth-stencil format. The other way,
    * a depth-stencil texture takes GL_DEPTH_COMPONENT pixels (the stencil
    * values become 0), which glCopyTexImage uses. */
   if ((base == GL_DEPTH_COMPONENT) != is_depth_format(format) ||
       (format == GL_DEPTH_STENCIL && !has_stencil((GLenum)internal)) ||
-      (base == GL_DEPTH_COMPONENT && target != GL_TEXTURE_1D && target != GL_TEXTURE_2D)) {
+      (base == GL_DEPTH_COMPONENT && is_3d(target))) {
     sgl_error(GL_INVALID_OPERATION);
     return 0;
   }
@@ -705,27 +741,11 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
   } else if (base == GL_DEPTH_COMPONENT) {
     lv->base = base;
     if (pixels) {
-      uint32_t *dz = (uint32_t *)malloc((size_t)W * H * 4);
-      if (!dz) {
-        sgl_error(GL_OUT_OF_MEMORY);
+      GLenum err = put_depth(c, lv, ps, three, 0, 0, 0, w, h, d, border, tb, format, type, pixels);
+      if (err) {
+        sgl_error(err);
         return 0;
       }
-      uint8_t *st = format == GL_DEPTH_STENCIL ? (uint8_t *)malloc((size_t)W * H) : NULL;
-      int ok = format == GL_DEPTH_STENCIL
-                   ? st && sgl_unpack_depth_stencil(c, ps, W, H, type, pixels, dz, SGL_TEX_DEPTH_MAX, st)
-                   : sgl_unpack_depth(c, ps, W, H, type, pixels, dz, SGL_TEX_DEPTH_MAX);
-      if (!ok) {
-        free(dz);
-        free(st);
-        sgl_error(GL_INVALID_ENUM);
-        return 0;
-      }
-      for (y = 0; y < h; y++) {
-        memcpy(lv->texels + (size_t)y * w, dz + ((size_t)(y + tb) * W + border), (size_t)w * 4);
-        if (st) memcpy(lv->stencil + (size_t)y * w, st + ((size_t)(y + tb) * W + border), (size_t)w);
-      }
-      free(dz);
-      free(st);
     } else {
       memset(lv->texels, 0, n * 4);
     }
@@ -890,30 +910,8 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
     return;
   }
   if (lv->base == GL_DEPTH_COMPONENT) {
-    uint32_t *dz = (uint32_t *)malloc((size_t)w * h * 4);
-    uint8_t *st = format == GL_DEPTH_STENCIL ? (uint8_t *)malloc((size_t)w * h) : NULL;
-    int ok;
-    if (!dz || (format == GL_DEPTH_STENCIL && !st)) {
-      free(dz);
-      free(st);
-      sgl_error(GL_OUT_OF_MEMORY);
-      return;
-    }
-    ok = st ? sgl_unpack_depth_stencil(c, ps, w, h, type, pixels, dz, SGL_TEX_DEPTH_MAX, st)
-            : sgl_unpack_depth(c, ps, w, h, type, pixels, dz, SGL_TEX_DEPTH_MAX);
-    if (!ok) {
-      free(dz);
-      free(st);
-      sgl_error(GL_INVALID_ENUM);
-      return;
-    }
-    for (j = 0; j < h; j++) {
-      size_t at = (size_t)(y + j) * lv->width + x;
-      memcpy(lv->texels + at, dz + (size_t)j * w, (size_t)w * 4);
-      if (st) memcpy(lv->stencil + at, st + (size_t)j * w, (size_t)w);
-    }
-    free(dz);
-    free(st);
+    GLenum err = put_depth(c, lv, ps, three, x, y, z, w, h, d, 0, 0, format, type, pixels);
+    if (err) sgl_error(err);
   } else if (lv->wide) {
     /* A float or integer texture (texwide.c). */
     for (k = 0; k < d; k++) {

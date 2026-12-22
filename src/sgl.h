@@ -231,6 +231,7 @@ typedef struct sgl_vertex {
   GLfloat psize;       /* a vertex program: the point size (result.pointsize) */
   GLfloat var[SGL_MAX_VARYINGS][4]; /* GLSL: the varying vectors */
   GLfloat eye[4];      /* eye coordinates (for clipping by the user planes) */
+  GLfloat cdist[SGL_MAX_CLIP_PLANES]; /* GLSL 1.30: gl_ClipDistance */
   unsigned clipmask;   /* the planes that it is outside of */
   GLboolean edge;      /* the edge flag */
 } sgl_vertex;
@@ -564,6 +565,7 @@ typedef struct sgl_attrib {
   GLfloat fog_coord;       /* OpenGL 1.4: the fog coordinate */
   GLfloat tex[SGL_MAX_TEXTURE_UNITS][4];
   GLfloat vattrib[SGL_MAX_VERTEX_ATTRIBS][4]; /* the generic attributes of the programs */
+  uint32_t vattrib_int;    /* OpenGL 3.0: the generic attributes that hold integer bits */
   GLfloat raster_pos[4], raster_color[4];
   GLfloat raster_sec[4];   /* OpenGL 2.1: GL_CURRENT_RASTER_SECONDARY_COLOR */
   GLfloat raster_tex[SGL_MAX_TEXTURE_UNITS][4];
@@ -677,6 +679,7 @@ typedef struct sgl_array {
   const void *pointer;     /* with a buffer: the offset in the buffer */
   sgl_buffer *buf;         /* OpenGL 1.5: the buffer of the array, or NULL */
   GLboolean normalized;    /* a generic attribute: integers map to [0, 1] or [-1, 1] */
+  GLboolean integer;       /* OpenGL 3.0: a generic attribute that keeps integers (glVertexAttribIPointer) */
 } sgl_array;
 
 /* The arrays of a client state in the order of sgl_client_arrays: the
@@ -1196,7 +1199,9 @@ enum {
   /* GLSL: the varyings and gl_ClipVertex. */
   SGL_VP_OUT_VAR0 = SGL_VP_OUT_TEX0 + SGL_MAX_TEXTURE_UNITS,
   SGL_VP_OUT_CLIPV = SGL_VP_OUT_VAR0 + SGL_MAX_VARYINGS,
-  SGL_VP_OUTPUTS
+  /* GLSL 1.30: gl_ClipDistance, four values in each register. */
+  SGL_VP_OUT_CLIPD,
+  SGL_VP_OUTPUTS = SGL_VP_OUT_CLIPD + (SGL_MAX_CLIP_PLANES + 3) / 4
 };
 enum {
   SGL_FP_IN_WPOS, SGL_FP_IN_COL0, SGL_FP_IN_COL1, SGL_FP_IN_FOGC, SGL_FP_IN_TEX0,
@@ -1217,15 +1222,26 @@ enum {
 };
 /* The texture targets of a texture instruction. */
 enum { SGL_TT_1D, SGL_TT_2D, SGL_TT_3D, SGL_TT_CUBE, SGL_TT_RECT, SGL_TT_1D_ARRAY, SGL_TT_2D_ARRAY, SGL_TT_COUNT };
-/* Samples the texture of unit with target (SGL_TT_) at coord into out.
- * op is 0 for TEX, 1 for TXB (coord[3] is the bias), 2 for TXP (coord
- * is divided by coord[3]) and 3 for TXL (coord[3] is the level of
- * detail). */
-typedef void (*sgl_sampler)(void *user, int unit, int target, int op, const GLfloat coord[4],
+/* Samples the texture of unit with target (SGL_TT_) at arg[0] (the
+ * coordinates) into out. op is 0 for TEX, 1 for TXB (arg[0][3] is the
+ * bias), 2 for TXP (the coordinates are divided by arg[0][3]) and 3 for
+ * TXL (arg[0][3] is the level of detail). SGL_SAMPLE_SIZE is below.
+ * arg[1] is there only with SGL_SAMPLE_OFFSET or SGL_SAMPLE_REF. */
+typedef void (*sgl_sampler)(void *user, int unit, int target, int op, const GLfloat (*arg)[4],
                             GLfloat out[4]);
 /* The op of a sampler for the size of a texture level (OP_TXQ): the
  * level is coord[0]. */
 #define SGL_SAMPLE_SIZE 5
+/* A bit of the target of a sampler: arg[1] has a texel offset (integer
+ * values as floats) in x, y and z (GLSL 1.30 textureOffset). The
+ * instruction has arg[1] in s[1]. */
+#define SGL_SAMPLE_OFFSET 0x40
+/* A bit of the target of a sampler: arg[1][3] is the reference of the
+ * depth comparison (GLSL 1.30 shadow samplers of cube maps and arrays,
+ * where the coordinates have no place for it). */
+#define SGL_SAMPLE_REF 0x20
+/* The bits of the target of a sampler that are not the SGL_TT_ target. */
+#define SGL_SAMPLE_FLAGS (SGL_SAMPLE_RAW | SGL_SAMPLE_OFFSET | SGL_SAMPLE_REF)
 /* A bit of the target of a sampler: an integer texture gives the bits
  * of its texels (GLSL 1.30 isampler and usampler). */
 #define SGL_SAMPLE_RAW 0x80
@@ -1236,7 +1252,7 @@ int sgl_program_run(const sgl_program *p, const GLfloat (*in)[4], GLfloat (*out)
 int sgl_program_run_quad(const sgl_program *p, GLfloat (*const in[3])[4], GLfloat (*out)[4],
                          sgl_sampler sample, void *user);
 int sgl_program_derivs(const sgl_program *p);
-void sgl_vertex_sample(void *user, int unit, int target, int op, const GLfloat coord[4], GLfloat out[4]);
+void sgl_vertex_sample(void *user, int unit, int target, int op, const GLfloat (*arg)[4], GLfloat out[4]);
 void sgl_program_inputs(sgl_context *c, const GLfloat obj[4], GLfloat (*in)[4]);
 int sgl_program_invariant(const sgl_program *p);
 GLenum sgl_program_fog(const sgl_program *p);

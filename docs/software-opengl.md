@@ -33,7 +33,8 @@ OpenGL 1.2 and GLSL 1.20. It exports the OpenGL 1.1 functions, as
 `opengl32.dll` of Windows NT 4.0 exports them:
 
 - `glGetString(GL_VERSION)` gives `2.1.0`.
-  `glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.20`.
+  `glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.30` (refer to
+  "GLSL 1.30").
   `glGetString(GL_RENDERER)` gives `clang-retro Generic`.
 - These extensions are available. `wglGetProcAddress` gives their
   functions:
@@ -358,7 +359,8 @@ The vertex program:
 - `glMatrixMode(GL_MATRIX0_ARB)` to `GL_MATRIX7_ARB` select the
   program matrices. Each matrix has a stack of 4.
 - The clip planes of the user operate only with
-  `OPTION ARB_position_invariant`.
+  `OPTION ARB_position_invariant`. A GLSL vertex shader that writes
+  `gl_ClipVertex` or `gl_ClipDistance` also turns them on.
 - `GL_VERTEX_PROGRAM_TWO_SIDE_ARB` selects the back colors for the
   back faces. `GL_VERTEX_PROGRAM_POINT_SIZE_ARB` sets the size of a
   point from `result.pointsize`. Without it, the size is the size of
@@ -608,8 +610,13 @@ GLSL 1.30:
   bit. Thus an integer keeps its value also when its bits are the bits
   of a float NaN, on all processors. A `bool` is a float value (1 or
   0).
-- An `int` or a `uint` vertex input gets the value of its attribute,
-  cut toward 0 (the attributes hold float values).
+- An `int` or a `uint` vertex input gets the 32 bits of an attribute
+  from `glVertexAttribI*` or from an array of `glVertexAttribIPointer`.
+  It gets the value of an attribute from `glVertexAttrib*` cut toward 0.
+  `glGetVertexAttribIiv` and `glGetVertexAttribIuiv` give the bits back.
+  The attributes that are also fixed attributes (0, 2 to 5, and 8 and
+  more) hold float values, so their integers are exact only to 2^24.
+  `glLinkProgram` puts integer inputs at the other attributes first.
 - The integer operators: `%`, `&`, `|`, `^`, `~`, `<<` and `>>`, and
   their compound assignments. The two operands of `&`, `|`, `^` and
   `%` have the same signedness. `>>` of an `int` keeps the sign.
@@ -633,12 +640,24 @@ GLSL 1.30:
 - `gl_VertexID` gives the index of the vertex in the arrays of
   `glDrawArrays` and `glDrawElements`, and 0 for a vertex from
   `glVertex`.
+- `gl_ClipDistance[i]` of the vertex shader is the distance of the
+  vertex from clip plane i. `glEnable(GL_CLIP_DISTANCEi)` turns the
+  plane on. The primitive keeps the parts where the distance is 0 or
+  more. `gl_MaxClipDistances` and `GL_MAX_CLIP_DISTANCES` are 6. The
+  fragment shader cannot read `gl_ClipDistance`, and transform
+  feedback cannot record it.
 - `glUniform1ui` to `glUniform4ui`, their `v` forms, and
   `glGetUniformuiv`. `glGetActiveUniform` gives `GL_UNSIGNED_INT` to
   `GL_UNSIGNED_INT_VEC4`. `glUniform*i` on a `uint` uniform gives
   `GL_INVALID_OPERATION`.
 - A `precision` statement and the precision qualifiers change
   nothing.
+- The new built-in functions: `sinh`, `cosh`, `tanh`, `asinh`, `acosh`,
+  `atanh`, `trunc`, `round`, `roundEven`, `modf`, `isnan` and `isinf`.
+  `abs`, `sign`, `min`, `max` and `clamp` also take `int`, and `min`,
+  `max` and `clamp` also take `uint`. `mix` also takes a `bvec`
+  selector. `lessThan`, `equal` and the other vector comparisons also
+  take `ivec` and `uvec`.
 
 - The texture functions of GLSL 1.30 for `sampler1D`, `sampler2D`,
   `sampler3D`, `samplerCube`, `sampler1DArray` and `sampler2DArray`
@@ -651,11 +670,25 @@ GLSL 1.30:
 - `texelFetch` reads the texel at its integer coordinates, with no
   filter. A coordinate outside the level gives the texel of the wrap
   mode.
+- The offset forms: `textureOffset`, `textureProjOffset`,
+  `textureLodOffset`, `textureProjLodOffset`, `texelFetchOffset`,
+  `textureGradOffset` and `textureProjGradOffset`. The offset moves the
+  coordinates by a number of texels of the level that the sampler
+  reads. The layer of an array has no offset. The offset can be any
+  integer expression; the limits are -8 and 7.
+- `textureGrad` and `textureProjGrad` (also for `samplerCube`) take the
+  derivatives of the coordinates. The level of detail is the base 2
+  logarithm of the longest derivative, in texels of the base level.
+- `textureLod`, `textureProjLod` and a bias use the size of the level
+  that they read.
+- `samplerCubeShadow`, `sampler1DArrayShadow` and
+  `sampler2DArrayShadow` compare with the last coordinate. A depth
+  texture can be a cube map, a 1D or 2D array or a rectangle. Only the
+  shaders can read a depth cube map or a depth array.
 
-The integer vertex attributes, `gl_ClipDistance`, `textureOffset`,
-`textureGrad`, the shadow samplers of cube maps and arrays, and the new
-built-in functions are not available yet.
-`glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.20` until they are.
+`glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.30`. The fragment
+shader cannot read `gl_ClipDistance`. `GL_EXT_gpu_shader4` (the names
+of these functions in a GLSL 1.20 shader) is not available.
 
 Limits:
 
@@ -1567,8 +1600,9 @@ values that OpenGL gives back:
   (also its errors and a display list) and the core names of the
   generic vertex attributes. The output is `PASS softgl gl20`.
 - `tests/glsl130.c`: GLSL 1.30: `uint` and the integer operators,
-  exact 32-bit integers, the texture functions and the integer
-  samplers, `switch`, `flat` and `noperspective` varyings, the outputs of a
+  exact 32-bit integers, the integer attributes, the texture functions
+  and the integer samplers, the new built-in functions,
+  `gl_ClipDistance`, `switch`, `flat` and `noperspective` varyings, the outputs of a
   fragment shader into two draw buffers, `gl_VertexID`, the `uint`
   uniforms, and the compile and link errors. The output is
   `PASS softgl glsl130`.

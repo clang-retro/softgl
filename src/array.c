@@ -181,6 +181,29 @@ void APIENTRY sgl_EdgeFlagPointerEXT(GLsizei stride, GLsizei count, const GLbool
   sgl_EdgeFlagPointer(stride, p);
 }
 
+/* OpenGL 3.0: reads the values of element i of integer array a into
+ * out without a change to float. The unsigned values keep their bits. */
+static void fetch_int(const sgl_array *a, GLint i, GLint *out) {
+  int size = elem_size(a->type), k;
+  long stride = a->stride ? a->stride : (long)size * a->size;
+  const unsigned char *p = sgl_array_base(a);
+  if (!p) {
+    /* An empty buffer. */
+    memset(out, 0, sizeof(GLint) * (size_t)a->size);
+    return;
+  }
+  p += stride * i;
+  for (k = 0; k < a->size; k++, p += size) {
+    switch (a->type) {
+      case GL_BYTE: out[k] = *(const GLbyte *)p; break;
+      case GL_UNSIGNED_BYTE: out[k] = *p; break;
+      case GL_SHORT: { GLshort v; memcpy(&v, p, 2); out[k] = v; break; }
+      case GL_UNSIGNED_SHORT: { GLushort v; memcpy(&v, p, 2); out[k] = v; break; }
+      default: memcpy(&out[k], p, 4); break; /* GL_INT and GL_UNSIGNED_INT */
+    }
+  }
+}
+
 /* Reads n values of element i of array a into out, as floats. When
  * normalize is true, integer types map to [-1, 1] or [0, 1]. */
 static void fetch(const sgl_array *a, GLint i, int n, int normalize, GLfloat *out) {
@@ -305,6 +328,12 @@ void APIENTRY sgl_ArrayElement(GLint i) {
   for (u = 1; u < SGL_MAX_VERTEX_ATTRIBS; u++) {
     const sgl_array *g = &c->c.attrib[u];
     if (!g->enabled) continue;
+    if (g->integer) {
+      GLint iv[4] = {0, 0, 0, 1};
+      fetch_int(g, i, iv);
+      d->VertexAttribI4i((GLuint)u, iv[0], iv[1], iv[2], iv[3]);
+      continue;
+    }
     v[1] = v[2] = 0.0f;
     v[3] = 1.0f;
     fetch(g, i, g->size, g->normalized, v);

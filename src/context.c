@@ -17,7 +17,7 @@ SGL_THREAD const struct sgl_dispatch *sgl_cur = &sgl_nop_table;
 static const char kVendor[] = "clang-retro";
 static const char kRenderer[] = "clang-retro Generic";
 static const char kVersion[] = "2.1.0";
-static const char kShadingLanguageVersion[] = "1.20";
+static const char kShadingLanguageVersion[] = "1.30";
 static const char kExtensions[] =
     "GL_WIN_swap_hint GL_EXT_bgra GL_EXT_paletted_texture GL_EXT_vertex_array "
     "GL_ARB_multitexture GL_ARB_transpose_matrix GL_ARB_texture_env_add GL_EXT_texture_env_add "
@@ -2071,7 +2071,8 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_MAX_VARYING_FLOATS: case GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS: case GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS:
     case GL_FRAGMENT_SHADER_DERIVATIVE_HINT: case GL_MAX_VERTEX_UNIFORM_VECTORS:
     case GL_MAX_FRAGMENT_UNIFORM_VECTORS: case GL_MAX_VARYING_VECTORS: case GL_SHADER_COMPILER:
-    case GL_NUM_SHADER_BINARY_FORMATS: case GL_NUM_PROGRAM_BINARY_FORMATS: case GL_PROGRAM_BINARY_FORMATS: {
+    case GL_NUM_SHADER_BINARY_FORMATS: case GL_NUM_PROGRAM_BINARY_FORMATS: case GL_PROGRAM_BINARY_FORMATS:
+    case GL_MIN_PROGRAM_TEXEL_OFFSET: case GL_MAX_PROGRAM_TEXEL_OFFSET: {
       GLfloat f[1];
       sgl_glsl_get(c, pname, f);
       v[0] = f[0];

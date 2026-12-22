@@ -2046,14 +2046,20 @@ static SGL_ALWAYS_INLINE int step(const sgl_program *p, const inst *x, const GLf
       r[3] = 1.0f;
       break;
     }
-    case OP_TEX: case OP_TXB: case OP_TXP: case OP_TXL: case OP_TXQ:
-      if (sample)
-        sample(user, p->samplers ? p->sampler_unit[x->unit] : x->unit, x->target,
-               x->op == OP_TXB ? 1 : x->op == OP_TXP ? 2 : x->op == OP_TXL ? 3 : x->op == OP_TXQ ? SGL_SAMPLE_SIZE : 0,
-               a, r);
-      else
+    case OP_TEX: case OP_TXB: case OP_TXP: case OP_TXL: case OP_TXQ: {
+      GLfloat arg[2][4];
+      int op = x->op == OP_TXB ? 1 : x->op == OP_TXP ? 2 : x->op == OP_TXL ? 3 : x->op == OP_TXQ ? SGL_SAMPLE_SIZE : 0;
+      if (!sample) {
         r[0] = r[1] = r[2] = 0.0f, r[3] = 1.0f;
+        break;
+      }
+      /* GLSL 1.30: the offset and the reference of a comparison follow
+       * the coordinates. */
+      memcpy(arg[0], a, sizeof arg[0]);
+      if (x->target & (SGL_SAMPLE_OFFSET | SGL_SAMPLE_REF)) fetch_src(p, &x->s[1], in, tmp, *a0, arg[1]);
+      sample(user, p->samplers ? p->sampler_unit[x->unit] : x->unit, x->target, op, (const GLfloat(*)[4])arg, r);
       break;
+    }
     default:
       fetch_src(p, &x->s[1], in, tmp, *a0, b);
       switch (x->op) {
@@ -2710,10 +2716,28 @@ const char *sgl_program_error_string(sgl_context *c) { return c->prog ? c->prog-
 
 /* ---- The generic vertex attributes ---- */
 
+/* Sets the fixed attribute that generic attribute index aliases (0 the
+ * position, 2 the normal, 3 the color, 4 the secondary color, 5 the fog
+ * coordinate and 8 and more the texture coordinates). Attribute 0 gives
+ * a vertex. Gives 0 when index aliases no fixed attribute. */
+static int set_alias_attrib(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
+  switch (index) {
+    case SGL_VP_IN_POS: sgl_Vertex4f(x, y, z, w); return 1;
+    case SGL_VP_IN_NORMAL: sgl_Normal3f(x, y, z); return 1;
+    case SGL_VP_IN_COLOR0: sgl_Color4f(x, y, z, w); return 1;
+    case SGL_VP_IN_COLOR1: sgl_SecondaryColor3f(x, y, z); return 1;
+    case SGL_VP_IN_FOG: sgl_FogCoordf(x); return 1;
+    default:
+      if (index >= SGL_VP_IN_TEX0 && index < SGL_VP_IN_TEX0 + SGL_MAX_TEXTURE_UNITS) {
+        sgl_MultiTexCoord4f(GL_TEXTURE0 + (index - SGL_VP_IN_TEX0), x, y, z, w);
+        return 1;
+      }
+      return 0;
+  }
+}
+
 /* glVertexAttrib4fARB: sets a generic vertex attribute. The attributes
- * that alias the fixed attributes (0 the position, 2 the normal, 3 the
- * color, 4 the secondary color, 5 the fog coordinate and 8 and more the
- * texture coordinates) set them. Attribute 0 gives a vertex. */
+ * that alias the fixed attributes set them (see set_alias_attrib). */
 void APIENTRY sgl_VertexAttrib4fARB(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
   sgl_context *c = sgl_ctx;
   GLfloat *v;
@@ -2721,24 +2745,54 @@ void APIENTRY sgl_VertexAttrib4fARB(GLuint index, GLfloat x, GLfloat y, GLfloat 
     sgl_error(GL_INVALID_VALUE);
     return;
   }
-  switch (index) {
-    case SGL_VP_IN_POS: sgl_Vertex4f(x, y, z, w); return;
-    case SGL_VP_IN_NORMAL: sgl_Normal3f(x, y, z); return;
-    case SGL_VP_IN_COLOR0: sgl_Color4f(x, y, z, w); return;
-    case SGL_VP_IN_COLOR1: sgl_SecondaryColor3f(x, y, z); return;
-    case SGL_VP_IN_FOG: sgl_FogCoordf(x); return;
-    default:
-      if (index >= SGL_VP_IN_TEX0 && index < SGL_VP_IN_TEX0 + SGL_MAX_TEXTURE_UNITS) {
-        sgl_MultiTexCoord4f(GL_TEXTURE0 + (index - SGL_VP_IN_TEX0), x, y, z, w);
-        return;
-      }
-      break;
-  }
+  if (set_alias_attrib(index, x, y, z, w)) return;
   v = c->a.vattrib[index];
   v[0] = x;
   v[1] = y;
   v[2] = z;
   v[3] = w;
+  c->a.vattrib_int &= ~(1u << index);
+}
+
+/* Sets generic attribute index to the integer bits v (OpenGL 3.0).
+ * Parameters:
+ *   index   the attribute.
+ *   v       the four values, as bits.
+ *   is_signed  1 when the values are GLint, 0 when GLuint.
+ * An attribute that aliases a fixed attribute keeps floats, because the
+ * fixed functions use floats: the values change to float there. */
+static void set_int_attrib(GLuint index, const uint32_t v[4], int is_signed) {
+  sgl_context *c = sgl_ctx;
+  GLfloat f[4];
+  int k;
+  if (index >= SGL_MAX_VERTEX_ATTRIBS) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  for (k = 0; k < 4; k++) f[k] = is_signed ? (GLfloat)(int32_t)v[k] : (GLfloat)v[k];
+  if (set_alias_attrib(index, f[0], f[1], f[2], f[3])) return;
+  memcpy(c->a.vattrib[index], v, 16);
+  c->a.vattrib_int |= 1u << index;
+}
+
+/* glVertexAttribI4i: sets a generic attribute to four signed integers. */
+void APIENTRY sgl_VertexAttribI4i(GLuint index, GLint x, GLint y, GLint z, GLint w) {
+  uint32_t v[4];
+  v[0] = (uint32_t)x;
+  v[1] = (uint32_t)y;
+  v[2] = (uint32_t)z;
+  v[3] = (uint32_t)w;
+  set_int_attrib(index, v, 1);
+}
+
+/* glVertexAttribI4ui: sets a generic attribute to four unsigned integers. */
+void APIENTRY sgl_VertexAttribI4ui(GLuint index, GLuint x, GLuint y, GLuint z, GLuint w) {
+  uint32_t v[4];
+  v[0] = x;
+  v[1] = y;
+  v[2] = z;
+  v[3] = w;
+  set_int_attrib(index, v, 0);
 }
 
 /* Gives the current value of generic attribute i in out. */
@@ -2770,10 +2824,11 @@ void sgl_program_inputs(sgl_context *c, const GLfloat obj[4], GLfloat (*in)[4]) 
   memcpy(in[SGL_VP_IN_POS], obj, 16);
   /* The int inputs hold bits. */
   memcpy(in[SGL_VP_IN_VERTEXID], &id, sizeof id);
-  if (p->int_inputs | p->uint_inputs)
+  /* An attribute from glVertexAttribI* holds bits; the others change. */
+  if ((p->int_inputs | p->uint_inputs) & ~c->a.vattrib_int)
     for (i = 0; i < SGL_MAX_VERTEX_ATTRIBS; i++) {
       int iop = p->int_inputs & (1u << i) ? IOP_F2I : p->uint_inputs & (1u << i) ? IOP_F2U : -1;
-      if (iop < 0) continue;
+      if (iop < 0 || (c->a.vattrib_int & (1u << i))) continue;
       for (k = 0; k < 4; k++) {
         uint32_t w = sgl_iop_eval(iop, bits_of(in[i][k]), 0u);
         memcpy(&in[i][k], &w, sizeof w);
@@ -2809,7 +2864,26 @@ void APIENTRY sgl_VertexAttribPointerARB(GLuint index, GLint size, GLenum type, 
   a->stride = stride;
   a->pointer = pointer;
   a->normalized = normalized;
+  a->integer = GL_FALSE;
   sgl_buffer_set(&a->buf, c->c.array_buffer);
+}
+
+/* glVertexAttribIPointer (OpenGL 3.0): sets an array of integers for a
+ * generic attribute. The values go to the int and uint inputs of the
+ * shader without a change to float. */
+void APIENTRY sgl_VertexAttribIPointer(GLuint index, GLint size, GLenum type, GLsizei stride,
+                                       const void *pointer) {
+  switch (type) {
+    case GL_BYTE: case GL_UNSIGNED_BYTE: case GL_SHORT: case GL_UNSIGNED_SHORT: case GL_INT:
+    case GL_UNSIGNED_INT: break;
+    default: sgl_error(GL_INVALID_ENUM); return;
+  }
+  if (index >= SGL_MAX_VERTEX_ATTRIBS || size < 1 || size > 4 || stride < 0) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  sgl_VertexAttribPointerARB(index, size, type, GL_FALSE, stride, pointer);
+  sgl_ctx->c.attrib[index].integer = GL_TRUE;
 }
 
 /* Sets the enable of the array of a generic attribute. */
@@ -2843,13 +2917,19 @@ void APIENTRY sgl_GetVertexAttribfvARB(GLuint index, GLenum pname, GLfloat *para
     case GL_VERTEX_ATTRIB_ARRAY_TYPE_ARB: params[0] = (GLfloat)(a->type ? a->type : GL_FLOAT); break;
     case GL_VERTEX_ATTRIB_ARRAY_NORMALIZED_ARB: params[0] = a->normalized; break;
     case GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING_ARB: params[0] = a->buf ? (GLfloat)a->buf->name : 0.0f; break;
-    case GL_CURRENT_VERTEX_ATTRIB_ARB:
+    case GL_VERTEX_ATTRIB_ARRAY_INTEGER: params[0] = a->integer; break;
+    case GL_CURRENT_VERTEX_ATTRIB_ARB: {
+      int k;
       if (index == 0) {
         sgl_error(GL_INVALID_OPERATION);
         return;
       }
       current_attrib(c, (int)index, params);
+      /* Integer bits from glVertexAttribI* become signed values. */
+      if (c->a.vattrib_int & (1u << index))
+        for (k = 0; k < 4; k++) params[k] = (GLfloat)(int32_t)bits_of(params[k]);
       break;
+    }
     default: sgl_error(GL_INVALID_ENUM); break;
   }
 }
@@ -2868,6 +2948,39 @@ void APIENTRY sgl_GetVertexAttribivARB(GLuint index, GLenum pname, GLint *params
   int k, n = pname == GL_CURRENT_VERTEX_ATTRIB_ARB ? 4 : 1;
   sgl_GetVertexAttribfvARB(index, pname, f);
   for (k = 0; k < n; k++) params[k] = (GLint)f[k];
+}
+
+/* Gives a value of generic attribute index as integer bits (for
+ * glGetVertexAttribIiv and glGetVertexAttribIuiv). The current value of
+ * an attribute from glVertexAttribI* keeps its bits; a float value
+ * changes to a signed or unsigned integer as is_signed tells. */
+static void get_attrib_bits(GLuint index, GLenum pname, uint32_t *params, int is_signed) {
+  sgl_context *c = sgl_ctx;
+  GLfloat f[4] = {0, 0, 0, 0};
+  int k, n = pname == GL_CURRENT_VERTEX_ATTRIB_ARB ? 4 : 1;
+  GLenum before = c->error, now;
+  /* Find a new error and keep the first error. */
+  c->error = GL_NO_ERROR;
+  sgl_GetVertexAttribfvARB(index, pname, f);
+  now = c->error;
+  if (before != GL_NO_ERROR) c->error = before;
+  if (now != GL_NO_ERROR) return;
+  if (n == 4 && (c->a.vattrib_int & (1u << index))) {
+    memcpy(params, c->a.vattrib[index], 16);
+    return;
+  }
+  for (k = 0; k < n; k++) params[k] = is_signed ? (uint32_t)(GLint)f[k] : (GLuint)f[k];
+}
+
+/* glGetVertexAttribIiv (OpenGL 3.0): as glGetVertexAttribivARB; the
+ * current value from glVertexAttribI* keeps its bits. */
+void APIENTRY sgl_GetVertexAttribIiv(GLuint index, GLenum pname, GLint *params) {
+  get_attrib_bits(index, pname, (uint32_t *)params, 1);
+}
+
+/* glGetVertexAttribIuiv (OpenGL 3.0): as glGetVertexAttribIiv, unsigned. */
+void APIENTRY sgl_GetVertexAttribIuiv(GLuint index, GLenum pname, GLuint *params) {
+  get_attrib_bits(index, pname, params, 0);
 }
 
 /* glGetVertexAttribPointervARB: gives the pointer of a generic array. */

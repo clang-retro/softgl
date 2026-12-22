@@ -502,7 +502,27 @@ GL30 = [
     ("void", "Uniform3uiv", "GLint location, GLsizei count, const GLuint *value"),
     ("void", "Uniform4uiv", "GLint location, GLsizei count, const GLuint *value"),
     ("void", "GetUniformuiv", "GLuint program, GLint location, GLuint *params"),
+    ("void", "VertexAttribIPointer", "GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer"),
+    ("void", "GetVertexAttribIiv", "GLuint index, GLenum pname, GLint *params"),
+    ("void", "GetVertexAttribIuiv", "GLuint index, GLenum pname, GLuint *params"),
 ]
+
+
+def vertexattrib_i():
+    """Give the glVertexAttribI* functions of OpenGL 3.0. VertexAttribI4i
+    and VertexAttribI4ui are canonical; the others convert to them."""
+    out = []
+    for t, ctype in (("i", "GLint"), ("ui", "GLuint")):
+        for n in (1, 2, 3, 4):
+            names = ", ".join("%s %s" % (ctype, c) for c in "xyzw"[:n])
+            out.append(("void", "VertexAttribI%d%s" % (n, t), "GLuint index, " + names))
+            out.append(("void", "VertexAttribI%d%sv" % (n, t), "GLuint index, const %s *v" % ctype))
+    for t in ("b", "s", "ub", "us"):
+        out.append(("void", "VertexAttribI4%sv" % t, "GLuint index, const %s *v" % SUFFIX_TYPE[t]))
+    return out
+
+
+GL30 += vertexattrib_i()
 EXTENSIONS += GL30
 
 # OpenGL ES 1.1 (es.c): the fixed-point functions, the float functions of
@@ -600,6 +620,9 @@ ALIASES = dict(
      ("BindFragDataLocationEXT", "BindFragDataLocation"), ("GetFragDataLocationEXT", "GetFragDataLocation"),
      ("GetUniformuivEXT", "GetUniformuiv")]
     + [("Uniform%suiEXT" % n, "Uniform%sui" % n) for n in "1234"]
+    + [(n + "EXT", n) for _, n, _ in vertexattrib_i()]
+    + [("VertexAttribIPointerEXT", "VertexAttribIPointer"), ("GetVertexAttribIivEXT", "GetVertexAttribIiv"),
+       ("GetVertexAttribIuivEXT", "GetVertexAttribIuiv")]
     + [("Uniform%suivEXT" % n, "Uniform%suiv" % n) for n in "1234"]
     + [
      ("TexSubImage3DEXT", "TexSubImage3D"), ("CopyTexSubImage3DEXT", "CopyTexSubImage3D"),("ActiveTextureARB", "ActiveTexture"), ("ClientActiveTextureARB", "ClientActiveTexture")]
@@ -754,7 +777,7 @@ PassTexCoordATI SampleMapATI ColorFragmentOp1ATI ColorFragmentOp2ATI ColorFragme
 AlphaFragmentOp1ATI AlphaFragmentOp2ATI AlphaFragmentOp3ATI
 MapBufferRange FlushMappedBufferRange BindVertexArray DeleteVertexArrays GenVertexArrays
 FramebufferTextureLayer BindBufferRange BindBufferBase TransformFeedbackVaryings
-BindFragDataLocation
+BindFragDataLocation VertexAttribIPointer
 PointSizePointerOES DrawTexsOES DrawTexiOES DrawTexxOES DrawTexfOES DrawTexsvOES DrawTexivOES
 DrawTexxvOES DrawTexfvOES QueryMatrixxOES ReleaseShaderCompiler ShaderBinary ProgramBinary TexStorage2D ReadnPixels
 """.split()) | set(n for _, n, _ in FBO) | set(
@@ -1013,6 +1036,19 @@ def converter(name, params):
             vals = [scalar(t, ps[i + 1][1], norm) for i in range(n)]
         vals += ["0.0f", "0.0f", "0.0f", "1.0f"][n:]
         return "SGL_DISPATCH->VertexAttrib4fARB(index, %s);" % ", ".join(vals)
+    m = re.match(r"^VertexAttribI([1234])(i|ui|b|s|ub|us)(v?)$", name)
+    if m:
+        # OpenGL 3.0: the signed types go to VertexAttribI4i, the
+        # unsigned types to VertexAttribI4ui; the missing values are
+        # (0, 0, 1).
+        n, t, v = int(m.group(1)), m.group(2), m.group(3)
+        target = "VertexAttribI4ui" if t in ("ui", "ub", "us") else "VertexAttribI4i"
+        if name == target:
+            return None
+        cast = "(GLuint)" if target.endswith("ui") else "(GLint)"
+        vals = [cast + ("v[%d]" % i if v else ps[i + 1][1]) for i in range(n)]
+        vals += ["0", "0", "0", "1"][n:]
+        return "SGL_DISPATCH->%s(index, %s);" % (target, ", ".join(vals))
     m = re.match(r"^Program(Env|Local)Parameter4(d|f)(v?)ARB$", name)
     if m:
         kind, t, v = m.group(1), m.group(2), m.group(3)

@@ -755,6 +755,29 @@ struct sgl_dispatch {
   void (APIENTRY *Uniform3uiv)(GLint location, GLsizei count, const GLuint *value);
   void (APIENTRY *Uniform4uiv)(GLint location, GLsizei count, const GLuint *value);
   void (APIENTRY *GetUniformuiv)(GLuint program, GLint location, GLuint *params);
+  void (APIENTRY *VertexAttribIPointer)(GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer);
+  void (APIENTRY *GetVertexAttribIiv)(GLuint index, GLenum pname, GLint *params);
+  void (APIENTRY *GetVertexAttribIuiv)(GLuint index, GLenum pname, GLuint *params);
+  void (APIENTRY *VertexAttribI1i)(GLuint index, GLint x);
+  void (APIENTRY *VertexAttribI1iv)(GLuint index, const GLint *v);
+  void (APIENTRY *VertexAttribI2i)(GLuint index, GLint x, GLint y);
+  void (APIENTRY *VertexAttribI2iv)(GLuint index, const GLint *v);
+  void (APIENTRY *VertexAttribI3i)(GLuint index, GLint x, GLint y, GLint z);
+  void (APIENTRY *VertexAttribI3iv)(GLuint index, const GLint *v);
+  void (APIENTRY *VertexAttribI4i)(GLuint index, GLint x, GLint y, GLint z, GLint w);
+  void (APIENTRY *VertexAttribI4iv)(GLuint index, const GLint *v);
+  void (APIENTRY *VertexAttribI1ui)(GLuint index, GLuint x);
+  void (APIENTRY *VertexAttribI1uiv)(GLuint index, const GLuint *v);
+  void (APIENTRY *VertexAttribI2ui)(GLuint index, GLuint x, GLuint y);
+  void (APIENTRY *VertexAttribI2uiv)(GLuint index, const GLuint *v);
+  void (APIENTRY *VertexAttribI3ui)(GLuint index, GLuint x, GLuint y, GLuint z);
+  void (APIENTRY *VertexAttribI3uiv)(GLuint index, const GLuint *v);
+  void (APIENTRY *VertexAttribI4ui)(GLuint index, GLuint x, GLuint y, GLuint z, GLuint w);
+  void (APIENTRY *VertexAttribI4uiv)(GLuint index, const GLuint *v);
+  void (APIENTRY *VertexAttribI4bv)(GLuint index, const GLbyte *v);
+  void (APIENTRY *VertexAttribI4sv)(GLuint index, const GLshort *v);
+  void (APIENTRY *VertexAttribI4ubv)(GLuint index, const GLubyte *v);
+  void (APIENTRY *VertexAttribI4usv)(GLuint index, const GLushort *v);
   void (APIENTRY *AlphaFuncx)(GLenum func, GLfixed ref);
   void (APIENTRY *ClearColorx)(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha);
   void (APIENTRY *ClearDepthx)(GLfixed depth);
@@ -1010,6 +1033,8 @@ enum sgl_op {
   SGL_OP_Uniform2uiv,
   SGL_OP_Uniform3uiv,
   SGL_OP_Uniform4uiv,
+  SGL_OP_VertexAttribI4i,
+  SGL_OP_VertexAttribI4ui,
   SGL_OP_COUNT
 };
 
@@ -1478,6 +1503,11 @@ void APIENTRY sgl_Uniform2uiv(GLint location, GLsizei count, const GLuint *value
 void APIENTRY sgl_Uniform3uiv(GLint location, GLsizei count, const GLuint *value);
 void APIENTRY sgl_Uniform4uiv(GLint location, GLsizei count, const GLuint *value);
 void APIENTRY sgl_GetUniformuiv(GLuint program, GLint location, GLuint *params);
+void APIENTRY sgl_VertexAttribIPointer(GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer);
+void APIENTRY sgl_GetVertexAttribIiv(GLuint index, GLenum pname, GLint *params);
+void APIENTRY sgl_GetVertexAttribIuiv(GLuint index, GLenum pname, GLuint *params);
+void APIENTRY sgl_VertexAttribI4i(GLuint index, GLint x, GLint y, GLint z, GLint w);
+void APIENTRY sgl_VertexAttribI4ui(GLuint index, GLuint x, GLuint y, GLuint z, GLuint w);
 void APIENTRY sgl_AlphaFuncx(GLenum func, GLfixed ref);
 void APIENTRY sgl_ClearColorx(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha);
 void APIENTRY sgl_ClearDepthx(GLfixed depth);
