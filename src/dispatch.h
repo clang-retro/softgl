@@ -714,6 +714,25 @@ struct sgl_dispatch {
   void (APIENTRY *GetObjectParameterfvARB)(GLhandleARB obj, GLenum pname, GLfloat *params);
   void (APIENTRY *GetObjectParameterivARB)(GLhandleARB obj, GLenum pname, GLint *params);
   void (APIENTRY *GetAttachedObjectsARB)(GLhandleARB containerObj, GLsizei maxCount, GLsizei *count, GLhandleARB *obj);
+  const GLubyte *(APIENTRY *GetStringi)(GLenum name, GLuint index);
+  void (APIENTRY *ColorMaski)(GLuint index, GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha);
+  void (APIENTRY *GetBooleani_v)(GLenum target, GLuint index, GLboolean *data);
+  void (APIENTRY *GetIntegeri_v)(GLenum target, GLuint index, GLint *data);
+  void (APIENTRY *Enablei)(GLenum target, GLuint index);
+  void (APIENTRY *Disablei)(GLenum target, GLuint index);
+  GLboolean (APIENTRY *IsEnabledi)(GLenum target, GLuint index);
+  void (APIENTRY *BeginConditionalRender)(GLuint id, GLenum mode);
+  void (APIENTRY *EndConditionalRender)(void);
+  void (APIENTRY *ClearBufferiv)(GLenum buffer, GLint drawbuffer, const GLint *value);
+  void (APIENTRY *ClearBufferuiv)(GLenum buffer, GLint drawbuffer, const GLuint *value);
+  void (APIENTRY *ClearBufferfv)(GLenum buffer, GLint drawbuffer, const GLfloat *value);
+  void (APIENTRY *ClearBufferfi)(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil);
+  void *(APIENTRY *MapBufferRange)(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access);
+  void (APIENTRY *FlushMappedBufferRange)(GLenum target, GLintptr offset, GLsizeiptr length);
+  void (APIENTRY *BindVertexArray)(GLuint array);
+  void (APIENTRY *DeleteVertexArrays)(GLsizei n, const GLuint *arrays);
+  void (APIENTRY *GenVertexArrays)(GLsizei n, GLuint *arrays);
+  GLboolean (APIENTRY *IsVertexArray)(GLuint array);
 };
 
 /* The operation codes of the commands in a display list. */
@@ -883,6 +902,15 @@ enum sgl_op {
   SGL_OP_UniformMatrix4x2fv,
   SGL_OP_UniformMatrix3x4fv,
   SGL_OP_UniformMatrix4x3fv,
+  SGL_OP_ColorMaski,
+  SGL_OP_Enablei,
+  SGL_OP_Disablei,
+  SGL_OP_BeginConditionalRender,
+  SGL_OP_EndConditionalRender,
+  SGL_OP_ClearBufferiv,
+  SGL_OP_ClearBufferuiv,
+  SGL_OP_ClearBufferfv,
+  SGL_OP_ClearBufferfi,
   SGL_OP_COUNT
 };
 
@@ -1310,6 +1338,25 @@ void APIENTRY sgl_GetInfoLogARB(GLhandleARB obj, GLsizei maxLength, GLsizei *len
 void APIENTRY sgl_GetObjectParameterfvARB(GLhandleARB obj, GLenum pname, GLfloat *params);
 void APIENTRY sgl_GetObjectParameterivARB(GLhandleARB obj, GLenum pname, GLint *params);
 void APIENTRY sgl_GetAttachedObjectsARB(GLhandleARB containerObj, GLsizei maxCount, GLsizei *count, GLhandleARB *obj);
+const GLubyte * APIENTRY sgl_GetStringi(GLenum name, GLuint index);
+void APIENTRY sgl_ColorMaski(GLuint index, GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha);
+void APIENTRY sgl_GetBooleani_v(GLenum target, GLuint index, GLboolean *data);
+void APIENTRY sgl_GetIntegeri_v(GLenum target, GLuint index, GLint *data);
+void APIENTRY sgl_Enablei(GLenum target, GLuint index);
+void APIENTRY sgl_Disablei(GLenum target, GLuint index);
+GLboolean APIENTRY sgl_IsEnabledi(GLenum target, GLuint index);
+void APIENTRY sgl_BeginConditionalRender(GLuint id, GLenum mode);
+void APIENTRY sgl_EndConditionalRender(void);
+void APIENTRY sgl_ClearBufferiv(GLenum buffer, GLint drawbuffer, const GLint *value);
+void APIENTRY sgl_ClearBufferuiv(GLenum buffer, GLint drawbuffer, const GLuint *value);
+void APIENTRY sgl_ClearBufferfv(GLenum buffer, GLint drawbuffer, const GLfloat *value);
+void APIENTRY sgl_ClearBufferfi(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil);
+void * APIENTRY sgl_MapBufferRange(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access);
+void APIENTRY sgl_FlushMappedBufferRange(GLenum target, GLintptr offset, GLsizeiptr length);
+void APIENTRY sgl_BindVertexArray(GLuint array);
+void APIENTRY sgl_DeleteVertexArrays(GLsizei n, const GLuint *arrays);
+void APIENTRY sgl_GenVertexArrays(GLsizei n, GLuint *arrays);
+GLboolean APIENTRY sgl_IsVertexArray(GLuint array);
 
 /* The hand-written save functions (list.c). */
 void APIENTRY save_TexImage1D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLint border, GLenum format, GLenum type, const void *pixels);

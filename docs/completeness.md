@@ -54,6 +54,16 @@ The status words are:
 | 2.1 | Pixel buffer objects | Done | `tests/pbo.c` (`GL_ARB_pixel_buffer_object`). |
 | 2.1 | sRGB textures | Done | `tests/gl21.c` (`GL_EXT_texture_sRGB`). |
 | 2.1 | `GL_CURRENT_RASTER_SECONDARY_COLOR` | Done | |
+| 3.0 | Vertex array objects | Done | `tests/gl30.c`. Each context has its own objects. |
+| 3.0 | `glMapBufferRange`, `glFlushMappedBufferRange` | Done | `tests/gl30.c`. The map is the memory of the buffer. |
+| 3.0 | Half-float vertex attributes | Done | `tests/gl30.c`. All the arrays other than the index and edge flag arrays. |
+| 3.0 | Conditional rendering | Done | `tests/gl30.c`. The result of a query is ready at once, thus all the modes wait. |
+| 3.0 | `glColorMaski`, `glEnablei`, `glGetIntegeri_v` and the other indexed functions | Done | `tests/gl30.c`. The mask and the blending of each draw buffer. |
+| 3.0 | `glClearBuffer` | Done | `tests/gl30.c`. The color buffers have no integer formats: an integer color becomes a float. |
+| 3.0 | `glGetStringi`, `GL_NUM_EXTENSIONS`, `GL_MAJOR_VERSION`, `GL_MINOR_VERSION` | Done | `tests/gl30.c`. The version stays 2.1 until all of OpenGL 3.0 is done. |
+| 3.0 | Float, integer, R and RG textures; float depth; packed float formats; RGTC | Missing | |
+| 3.0 | Texture arrays, transform feedback, GLSL 1.30 | Missing | |
+| 3.0 | `glBlitFramebuffer`, multisample renderbuffers, packed depth and stencil | Missing | |
 
 ## GLU
 
@@ -129,3 +139,5 @@ These extensions are in the extension string.
 | `GL_NV_vertex_program`, `GL_NV_vertex_program1_1` | Partial | `tests/nvvp.c`. The programs, the vertex state programs, the tracked matrices and the attribute arrays. There are no evaluator maps of the vertex attributes. |
 | `GL_ATI_fragment_shader` | Done | `tests/atifs.c`. 6 registers, 8 constants, 2 passes. |
 | `GL_ARB_shader_objects`, `GL_ARB_vertex_shader`, `GL_ARB_fragment_shader`, `GL_ARB_shading_language_100` | Done | `tests/glsl.c`. The ARB names of the GLSL functions. |
+| `GL_ARB_vertex_array_object`, `GL_ARB_map_buffer_range`, `GL_ARB_half_float_vertex` | Done | `tests/gl30.c`. The OpenGL 3.0 functions. |
+| `GL_NV_conditional_render`, `GL_EXT_draw_buffers2` | Done | `tests/gl30.c`. The NV and EXT names of the OpenGL 3.0 functions. |

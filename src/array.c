@@ -15,11 +15,27 @@
 static int elem_size(GLenum type) {
   switch (type) {
     case GL_BYTE: case GL_UNSIGNED_BYTE: return 1;
-    case GL_SHORT: case GL_UNSIGNED_SHORT: return 2;
+    case GL_SHORT: case GL_UNSIGNED_SHORT: case GL_HALF_FLOAT: return 2;
     case GL_INT: case GL_UNSIGNED_INT: case GL_FLOAT: return 4;
     case GL_DOUBLE: return 8;
     default: return 0;
   }
+}
+
+/* Gives the value of the 16-bit float h (OpenGL 3.0 GL_HALF_FLOAT): 1
+ * sign bit, 5 exponent bits and 10 fraction bits. */
+GLfloat sgl_half_to_float(GLushort h) {
+  uint32_t sign = (uint32_t)(h & 0x8000u) << 16, e = (h >> 10) & 31u, m = h & 1023u, bits;
+  GLfloat v;
+  if (e == 0) {
+    /* Zero or a denormal: m * 2^-24. */
+    v = (GLfloat)m * (1.0f / 16777216.0f);
+    return sign ? -v : v;
+  }
+  /* The exponent bias changes from 15 to 127; 31 is infinity or NaN. */
+  bits = sign | (e == 31 ? 0x7F800000u : (e + 112u) << 23) | (m << 13);
+  memcpy(&v, &bits, sizeof v);
+  return v;
 }
 
 /* Sets the values of an array. */
@@ -72,7 +88,7 @@ void APIENTRY sgl_SecondaryColorPointer(GLint size, GLenum type, GLsizei stride,
 
 /* glFogCoordPointer (OpenGL 1.4): sets the fog coordinate array. */
 void APIENTRY sgl_FogCoordPointer(GLenum type, GLsizei stride, const void *p) {
-  if (type != GL_FLOAT && type != GL_DOUBLE) {
+  if (type != GL_FLOAT && type != GL_DOUBLE && type != GL_HALF_FLOAT) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
@@ -81,6 +97,10 @@ void APIENTRY sgl_FogCoordPointer(GLenum type, GLsizei stride, const void *p) {
 
 /* glIndexPointer: sets the color index array (not used in RGBA mode). */
 void APIENTRY sgl_IndexPointer(GLenum type, GLsizei stride, const void *p) {
+  if (type == GL_HALF_FLOAT) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
   set_array(&sgl_ctx->c.index, 1, type, stride, p);
 }
 
@@ -187,6 +207,12 @@ static void fetch(const sgl_array *a, GLint i, int n, int normalize, GLfloat *ou
         GLdouble v;
         memcpy(&v, p, 8);
         out[k] = (GLfloat)v;
+        break;
+      }
+      case GL_HALF_FLOAT: {
+        GLushort v;
+        memcpy(&v, p, 2);
+        out[k] = sgl_half_to_float(v);
         break;
       }
       default: {

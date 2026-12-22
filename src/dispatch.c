@@ -5349,6 +5349,114 @@ static void APIENTRY nop_GetAttachedObjectsARB(GLhandleARB containerObj, GLsizei
   (void)count;
   (void)obj;
 }
+/* Does nothing: no context is current (glGetStringi). */
+static const GLubyte * APIENTRY nop_GetStringi(GLenum name, GLuint index) {
+  (void)name;
+  (void)index;
+  return (const GLubyte *)0;
+}
+/* Does nothing: no context is current (glColorMaski). */
+static void APIENTRY nop_ColorMaski(GLuint index, GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha) {
+  (void)index;
+  (void)red;
+  (void)green;
+  (void)blue;
+  (void)alpha;
+}
+/* Does nothing: no context is current (glGetBooleani_v). */
+static void APIENTRY nop_GetBooleani_v(GLenum target, GLuint index, GLboolean *data) {
+  (void)target;
+  (void)index;
+  (void)data;
+}
+/* Does nothing: no context is current (glGetIntegeri_v). */
+static void APIENTRY nop_GetIntegeri_v(GLenum target, GLuint index, GLint *data) {
+  (void)target;
+  (void)index;
+  (void)data;
+}
+/* Does nothing: no context is current (glEnablei). */
+static void APIENTRY nop_Enablei(GLenum target, GLuint index) {
+  (void)target;
+  (void)index;
+}
+/* Does nothing: no context is current (glDisablei). */
+static void APIENTRY nop_Disablei(GLenum target, GLuint index) {
+  (void)target;
+  (void)index;
+}
+/* Does nothing: no context is current (glIsEnabledi). */
+static GLboolean APIENTRY nop_IsEnabledi(GLenum target, GLuint index) {
+  (void)target;
+  (void)index;
+  return (GLboolean)0;
+}
+/* Does nothing: no context is current (glBeginConditionalRender). */
+static void APIENTRY nop_BeginConditionalRender(GLuint id, GLenum mode) {
+  (void)id;
+  (void)mode;
+}
+/* Does nothing: no context is current (glEndConditionalRender). */
+static void APIENTRY nop_EndConditionalRender(void) {
+}
+/* Does nothing: no context is current (glClearBufferiv). */
+static void APIENTRY nop_ClearBufferiv(GLenum buffer, GLint drawbuffer, const GLint *value) {
+  (void)buffer;
+  (void)drawbuffer;
+  (void)value;
+}
+/* Does nothing: no context is current (glClearBufferuiv). */
+static void APIENTRY nop_ClearBufferuiv(GLenum buffer, GLint drawbuffer, const GLuint *value) {
+  (void)buffer;
+  (void)drawbuffer;
+  (void)value;
+}
+/* Does nothing: no context is current (glClearBufferfv). */
+static void APIENTRY nop_ClearBufferfv(GLenum buffer, GLint drawbuffer, const GLfloat *value) {
+  (void)buffer;
+  (void)drawbuffer;
+  (void)value;
+}
+/* Does nothing: no context is current (glClearBufferfi). */
+static void APIENTRY nop_ClearBufferfi(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil) {
+  (void)buffer;
+  (void)drawbuffer;
+  (void)depth;
+  (void)stencil;
+}
+/* Does nothing: no context is current (glMapBufferRange). */
+static void * APIENTRY nop_MapBufferRange(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access) {
+  (void)target;
+  (void)offset;
+  (void)length;
+  (void)access;
+  return (void *)0;
+}
+/* Does nothing: no context is current (glFlushMappedBufferRange). */
+static void APIENTRY nop_FlushMappedBufferRange(GLenum target, GLintptr offset, GLsizeiptr length) {
+  (void)target;
+  (void)offset;
+  (void)length;
+}
+/* Does nothing: no context is current (glBindVertexArray). */
+static void APIENTRY nop_BindVertexArray(GLuint array) {
+  (void)array;
+}
+/* Does nothing: no context is current (glDeleteVertexArrays). */
+static void APIENTRY nop_DeleteVertexArrays(GLsizei n, const GLuint *arrays) {
+  (void)n;
+  (void)arrays;
+}
+/* Does nothing: no context is current (glGenVertexArrays). */
+static void APIENTRY nop_GenVertexArrays(GLsizei n, GLuint *arrays) {
+  (void)n;
+  (void)arrays;
+}
+/* Does nothing: no context is current (glIsVertexArray). */
+static GLboolean APIENTRY nop_IsVertexArray(GLuint array) {
+  (void)array;
+  return (GLboolean)0;
+}
 
 /* Records glCullFace in the display list that is compiled. */
 static void APIENTRY save_CullFace(GLenum mode) {
@@ -6621,6 +6729,75 @@ static void APIENTRY save_UniformMatrix4x3fv(GLint location, GLsizei count, GLbo
   if (a) a[3].p = sgl_list_copy(value, (size_t)(count > 0 ? 12 * count : 0) * sizeof(GLfloat));
   if (sgl_list_executes()) sgl_UniformMatrix4x3fv(location, count, transpose, value);
 }
+/* Records glColorMaski in the display list that is compiled. */
+static void APIENTRY save_ColorMaski(GLuint index, GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ColorMaski, 5);
+  if (a) a[0].u = index;
+  if (a) a[1].u = red;
+  if (a) a[2].u = green;
+  if (a) a[3].u = blue;
+  if (a) a[4].u = alpha;
+  if (sgl_list_executes()) sgl_ColorMaski(index, red, green, blue, alpha);
+}
+/* Records glEnablei in the display list that is compiled. */
+static void APIENTRY save_Enablei(GLenum target, GLuint index) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Enablei, 2);
+  if (a) a[0].u = target;
+  if (a) a[1].u = index;
+  if (sgl_list_executes()) sgl_Enablei(target, index);
+}
+/* Records glDisablei in the display list that is compiled. */
+static void APIENTRY save_Disablei(GLenum target, GLuint index) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Disablei, 2);
+  if (a) a[0].u = target;
+  if (a) a[1].u = index;
+  if (sgl_list_executes()) sgl_Disablei(target, index);
+}
+/* Records glBeginConditionalRender in the display list that is compiled. */
+static void APIENTRY save_BeginConditionalRender(GLuint id, GLenum mode) {
+  sgl_cell *a = sgl_list_add(SGL_OP_BeginConditionalRender, 2);
+  if (a) a[0].u = id;
+  if (a) a[1].u = mode;
+  if (sgl_list_executes()) sgl_BeginConditionalRender(id, mode);
+}
+/* Records glEndConditionalRender in the display list that is compiled. */
+static void APIENTRY save_EndConditionalRender(void) {
+  (void)sgl_list_add(SGL_OP_EndConditionalRender, 0);
+  if (sgl_list_executes()) sgl_EndConditionalRender();
+}
+/* Records glClearBufferiv in the display list that is compiled. */
+static void APIENTRY save_ClearBufferiv(GLenum buffer, GLint drawbuffer, const GLint *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ClearBufferiv, 3);
+  if (a) a[0].u = buffer;
+  if (a) a[1].i = drawbuffer;
+  if (a) a[2].p = sgl_list_copy(value, (size_t)(buffer == GL_COLOR ? 4 : 1) * sizeof(GLint));
+  if (sgl_list_executes()) sgl_ClearBufferiv(buffer, drawbuffer, value);
+}
+/* Records glClearBufferuiv in the display list that is compiled. */
+static void APIENTRY save_ClearBufferuiv(GLenum buffer, GLint drawbuffer, const GLuint *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ClearBufferuiv, 3);
+  if (a) a[0].u = buffer;
+  if (a) a[1].i = drawbuffer;
+  if (a) a[2].p = sgl_list_copy(value, (size_t)(4) * sizeof(GLuint));
+  if (sgl_list_executes()) sgl_ClearBufferuiv(buffer, drawbuffer, value);
+}
+/* Records glClearBufferfv in the display list that is compiled. */
+static void APIENTRY save_ClearBufferfv(GLenum buffer, GLint drawbuffer, const GLfloat *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ClearBufferfv, 3);
+  if (a) a[0].u = buffer;
+  if (a) a[1].i = drawbuffer;
+  if (a) a[2].p = sgl_list_copy(value, (size_t)(buffer == GL_COLOR ? 4 : 1) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_ClearBufferfv(buffer, drawbuffer, value);
+}
+/* Records glClearBufferfi in the display list that is compiled. */
+static void APIENTRY save_ClearBufferfi(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ClearBufferfi, 4);
+  if (a) a[0].u = buffer;
+  if (a) a[1].i = drawbuffer;
+  if (a) a[2].f = depth;
+  if (a) a[3].i = stencil;
+  if (sgl_list_executes()) sgl_ClearBufferfi(buffer, drawbuffer, depth, stencil);
+}
 
 /* The table when no context is current. */
 const struct sgl_dispatch sgl_nop_table = {
@@ -7328,6 +7505,25 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_GetObjectParameterfvARB,
   nop_GetObjectParameterivARB,
   nop_GetAttachedObjectsARB,
+  nop_GetStringi,
+  nop_ColorMaski,
+  nop_GetBooleani_v,
+  nop_GetIntegeri_v,
+  nop_Enablei,
+  nop_Disablei,
+  nop_IsEnabledi,
+  nop_BeginConditionalRender,
+  nop_EndConditionalRender,
+  nop_ClearBufferiv,
+  nop_ClearBufferuiv,
+  nop_ClearBufferfv,
+  nop_ClearBufferfi,
+  nop_MapBufferRange,
+  nop_FlushMappedBufferRange,
+  nop_BindVertexArray,
+  nop_DeleteVertexArrays,
+  nop_GenVertexArrays,
+  nop_IsVertexArray,
 };
 
 /* The table for execution. */
@@ -8036,6 +8232,25 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_GetObjectParameterfvARB,
   sgl_GetObjectParameterivARB,
   sgl_GetAttachedObjectsARB,
+  sgl_GetStringi,
+  sgl_ColorMaski,
+  sgl_GetBooleani_v,
+  sgl_GetIntegeri_v,
+  sgl_Enablei,
+  sgl_Disablei,
+  sgl_IsEnabledi,
+  sgl_BeginConditionalRender,
+  sgl_EndConditionalRender,
+  sgl_ClearBufferiv,
+  sgl_ClearBufferuiv,
+  sgl_ClearBufferfv,
+  sgl_ClearBufferfi,
+  sgl_MapBufferRange,
+  sgl_FlushMappedBufferRange,
+  sgl_BindVertexArray,
+  sgl_DeleteVertexArrays,
+  sgl_GenVertexArrays,
+  sgl_IsVertexArray,
 };
 
 /* The table for the compilation of a display list. */
@@ -8744,6 +8959,25 @@ const struct sgl_dispatch sgl_save_table = {
   sgl_GetObjectParameterfvARB,
   sgl_GetObjectParameterivARB,
   sgl_GetAttachedObjectsARB,
+  sgl_GetStringi,
+  save_ColorMaski,
+  sgl_GetBooleani_v,
+  sgl_GetIntegeri_v,
+  save_Enablei,
+  save_Disablei,
+  sgl_IsEnabledi,
+  save_BeginConditionalRender,
+  save_EndConditionalRender,
+  save_ClearBufferiv,
+  save_ClearBufferuiv,
+  save_ClearBufferfv,
+  save_ClearBufferfi,
+  sgl_MapBufferRange,
+  sgl_FlushMappedBufferRange,
+  sgl_BindVertexArray,
+  sgl_DeleteVertexArrays,
+  sgl_GenVertexArrays,
+  sgl_IsVertexArray,
 };
 
 /* Plays the generated command with code op and arguments a back. */
@@ -9237,6 +9471,33 @@ void sgl_play_generated(int op, const sgl_cell *a) {
       break;
     case SGL_OP_UniformMatrix4x3fv:
       sgl_UniformMatrix4x3fv((GLint)a[0].i, (GLsizei)a[1].i, (GLboolean)a[2].u, (const GLfloat *)a[3].p);
+      break;
+    case SGL_OP_ColorMaski:
+      sgl_ColorMaski((GLuint)a[0].u, (GLboolean)a[1].u, (GLboolean)a[2].u, (GLboolean)a[3].u, (GLboolean)a[4].u);
+      break;
+    case SGL_OP_Enablei:
+      sgl_Enablei((GLenum)a[0].u, (GLuint)a[1].u);
+      break;
+    case SGL_OP_Disablei:
+      sgl_Disablei((GLenum)a[0].u, (GLuint)a[1].u);
+      break;
+    case SGL_OP_BeginConditionalRender:
+      sgl_BeginConditionalRender((GLuint)a[0].u, (GLenum)a[1].u);
+      break;
+    case SGL_OP_EndConditionalRender:
+      sgl_EndConditionalRender();
+      break;
+    case SGL_OP_ClearBufferiv:
+      sgl_ClearBufferiv((GLenum)a[0].u, (GLint)a[1].i, (const GLint *)a[2].p);
+      break;
+    case SGL_OP_ClearBufferuiv:
+      sgl_ClearBufferuiv((GLenum)a[0].u, (GLint)a[1].i, (const GLuint *)a[2].p);
+      break;
+    case SGL_OP_ClearBufferfv:
+      sgl_ClearBufferfv((GLenum)a[0].u, (GLint)a[1].i, (const GLfloat *)a[2].p);
+      break;
+    case SGL_OP_ClearBufferfi:
+      sgl_ClearBufferfi((GLenum)a[0].u, (GLint)a[1].i, (GLfloat)a[2].f, (GLint)a[3].i);
       break;
     default:
       (void)a;
@@ -12433,6 +12694,101 @@ void APIENTRY glGetAttachedObjectsARB(GLhandleARB containerObj, GLsizei maxCount
 void APIENTRY glGetAttachedObjectsARB(GLhandleARB containerObj, GLsizei maxCount, GLsizei *count, GLhandleARB *obj) {
   SGL_DISPATCH->GetAttachedObjectsARB(containerObj, maxCount, count, obj);
 }
+const GLubyte * APIENTRY glGetStringi(GLenum name, GLuint index);
+/* glGetStringi: an extension, which wglGetProcAddress gives. */
+const GLubyte * APIENTRY glGetStringi(GLenum name, GLuint index) {
+  return SGL_DISPATCH->GetStringi(name, index);
+}
+void APIENTRY glColorMaski(GLuint index, GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha);
+/* glColorMaski: an extension, which wglGetProcAddress gives. */
+void APIENTRY glColorMaski(GLuint index, GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha) {
+  SGL_DISPATCH->ColorMaski(index, red, green, blue, alpha);
+}
+void APIENTRY glGetBooleani_v(GLenum target, GLuint index, GLboolean *data);
+/* glGetBooleani_v: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetBooleani_v(GLenum target, GLuint index, GLboolean *data) {
+  SGL_DISPATCH->GetBooleani_v(target, index, data);
+}
+void APIENTRY glGetIntegeri_v(GLenum target, GLuint index, GLint *data);
+/* glGetIntegeri_v: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetIntegeri_v(GLenum target, GLuint index, GLint *data) {
+  SGL_DISPATCH->GetIntegeri_v(target, index, data);
+}
+void APIENTRY glEnablei(GLenum target, GLuint index);
+/* glEnablei: an extension, which wglGetProcAddress gives. */
+void APIENTRY glEnablei(GLenum target, GLuint index) {
+  SGL_DISPATCH->Enablei(target, index);
+}
+void APIENTRY glDisablei(GLenum target, GLuint index);
+/* glDisablei: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDisablei(GLenum target, GLuint index) {
+  SGL_DISPATCH->Disablei(target, index);
+}
+GLboolean APIENTRY glIsEnabledi(GLenum target, GLuint index);
+/* glIsEnabledi: an extension, which wglGetProcAddress gives. */
+GLboolean APIENTRY glIsEnabledi(GLenum target, GLuint index) {
+  return SGL_DISPATCH->IsEnabledi(target, index);
+}
+void APIENTRY glBeginConditionalRender(GLuint id, GLenum mode);
+/* glBeginConditionalRender: an extension, which wglGetProcAddress gives. */
+void APIENTRY glBeginConditionalRender(GLuint id, GLenum mode) {
+  SGL_DISPATCH->BeginConditionalRender(id, mode);
+}
+void APIENTRY glEndConditionalRender(void);
+/* glEndConditionalRender: an extension, which wglGetProcAddress gives. */
+void APIENTRY glEndConditionalRender(void) {
+  SGL_DISPATCH->EndConditionalRender();
+}
+void APIENTRY glClearBufferiv(GLenum buffer, GLint drawbuffer, const GLint *value);
+/* glClearBufferiv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glClearBufferiv(GLenum buffer, GLint drawbuffer, const GLint *value) {
+  SGL_DISPATCH->ClearBufferiv(buffer, drawbuffer, value);
+}
+void APIENTRY glClearBufferuiv(GLenum buffer, GLint drawbuffer, const GLuint *value);
+/* glClearBufferuiv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glClearBufferuiv(GLenum buffer, GLint drawbuffer, const GLuint *value) {
+  SGL_DISPATCH->ClearBufferuiv(buffer, drawbuffer, value);
+}
+void APIENTRY glClearBufferfv(GLenum buffer, GLint drawbuffer, const GLfloat *value);
+/* glClearBufferfv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glClearBufferfv(GLenum buffer, GLint drawbuffer, const GLfloat *value) {
+  SGL_DISPATCH->ClearBufferfv(buffer, drawbuffer, value);
+}
+void APIENTRY glClearBufferfi(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil);
+/* glClearBufferfi: an extension, which wglGetProcAddress gives. */
+void APIENTRY glClearBufferfi(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil) {
+  SGL_DISPATCH->ClearBufferfi(buffer, drawbuffer, depth, stencil);
+}
+void * APIENTRY glMapBufferRange(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access);
+/* glMapBufferRange: an extension, which wglGetProcAddress gives. */
+void * APIENTRY glMapBufferRange(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access) {
+  return SGL_DISPATCH->MapBufferRange(target, offset, length, access);
+}
+void APIENTRY glFlushMappedBufferRange(GLenum target, GLintptr offset, GLsizeiptr length);
+/* glFlushMappedBufferRange: an extension, which wglGetProcAddress gives. */
+void APIENTRY glFlushMappedBufferRange(GLenum target, GLintptr offset, GLsizeiptr length) {
+  SGL_DISPATCH->FlushMappedBufferRange(target, offset, length);
+}
+void APIENTRY glBindVertexArray(GLuint array);
+/* glBindVertexArray: an extension, which wglGetProcAddress gives. */
+void APIENTRY glBindVertexArray(GLuint array) {
+  SGL_DISPATCH->BindVertexArray(array);
+}
+void APIENTRY glDeleteVertexArrays(GLsizei n, const GLuint *arrays);
+/* glDeleteVertexArrays: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDeleteVertexArrays(GLsizei n, const GLuint *arrays) {
+  SGL_DISPATCH->DeleteVertexArrays(n, arrays);
+}
+void APIENTRY glGenVertexArrays(GLsizei n, GLuint *arrays);
+/* glGenVertexArrays: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGenVertexArrays(GLsizei n, GLuint *arrays) {
+  SGL_DISPATCH->GenVertexArrays(n, arrays);
+}
+GLboolean APIENTRY glIsVertexArray(GLuint array);
+/* glIsVertexArray: an extension, which wglGetProcAddress gives. */
+GLboolean APIENTRY glIsVertexArray(GLuint array) {
+  return SGL_DISPATCH->IsVertexArray(array);
+}
 void APIENTRY glActiveTextureARB(GLenum texture);
 /* glActiveTextureARB: the name of glActiveTexture in an extension. */
 void APIENTRY glActiveTextureARB(GLenum texture) {
@@ -12447,6 +12803,11 @@ void APIENTRY glAttachObjectARB(GLuint program, GLuint shader);
 /* glAttachObjectARB: the name of glAttachShader in an extension. */
 void APIENTRY glAttachObjectARB(GLuint program, GLuint shader) {
   SGL_DISPATCH->AttachShader(program, shader);
+}
+void APIENTRY glBeginConditionalRenderNV(GLuint id, GLenum mode);
+/* glBeginConditionalRenderNV: the name of glBeginConditionalRender in an extension. */
+void APIENTRY glBeginConditionalRenderNV(GLuint id, GLenum mode) {
+  SGL_DISPATCH->BeginConditionalRender(id, mode);
 }
 void APIENTRY glBeginQueryARB(GLenum target, GLuint id);
 /* glBeginQueryARB: the name of glBeginQuery in an extension. */
@@ -12507,6 +12868,11 @@ void APIENTRY glClientActiveTextureARB(GLenum texture);
 /* glClientActiveTextureARB: the name of glClientActiveTexture in an extension. */
 void APIENTRY glClientActiveTextureARB(GLenum texture) {
   SGL_DISPATCH->ClientActiveTexture(texture);
+}
+void APIENTRY glColorMaskIndexedEXT(GLuint index, GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha);
+/* glColorMaskIndexedEXT: the name of glColorMaski in an extension. */
+void APIENTRY glColorMaskIndexedEXT(GLuint index, GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha) {
+  SGL_DISPATCH->ColorMaski(index, red, green, blue, alpha);
 }
 void APIENTRY glColorSubTable(GLenum target, GLsizei start, GLsizei count, GLenum format, GLenum type, const void *data);
 /* glColorSubTable: the name of glColorSubTableEXT in an extension. */
@@ -12678,6 +13044,11 @@ void APIENTRY glDetachObjectARB(GLuint program, GLuint shader);
 void APIENTRY glDetachObjectARB(GLuint program, GLuint shader) {
   SGL_DISPATCH->DetachShader(program, shader);
 }
+void APIENTRY glDisableIndexedEXT(GLenum target, GLuint index);
+/* glDisableIndexedEXT: the name of glDisablei in an extension. */
+void APIENTRY glDisableIndexedEXT(GLenum target, GLuint index) {
+  SGL_DISPATCH->Disablei(target, index);
+}
 void APIENTRY glDisableVertexAttribArray(GLuint index);
 /* glDisableVertexAttribArray: the name of glDisableVertexAttribArrayARB in an extension. */
 void APIENTRY glDisableVertexAttribArray(GLuint index) {
@@ -12698,10 +13069,20 @@ void APIENTRY glDrawRangeElementsEXT(GLenum mode, GLuint start, GLuint end, GLsi
 void APIENTRY glDrawRangeElementsEXT(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices) {
   SGL_DISPATCH->DrawRangeElements(mode, start, end, count, type, indices);
 }
+void APIENTRY glEnableIndexedEXT(GLenum target, GLuint index);
+/* glEnableIndexedEXT: the name of glEnablei in an extension. */
+void APIENTRY glEnableIndexedEXT(GLenum target, GLuint index) {
+  SGL_DISPATCH->Enablei(target, index);
+}
 void APIENTRY glEnableVertexAttribArray(GLuint index);
 /* glEnableVertexAttribArray: the name of glEnableVertexAttribArrayARB in an extension. */
 void APIENTRY glEnableVertexAttribArray(GLuint index) {
   SGL_DISPATCH->EnableVertexAttribArrayARB(index);
+}
+void APIENTRY glEndConditionalRenderNV(void);
+/* glEndConditionalRenderNV: the name of glEndConditionalRender in an extension. */
+void APIENTRY glEndConditionalRenderNV(void) {
+  SGL_DISPATCH->EndConditionalRender();
 }
 void APIENTRY glEndQueryARB(GLenum target);
 /* glEndQueryARB: the name of glEndQuery in an extension. */
@@ -12767,6 +13148,11 @@ GLint APIENTRY glGetAttribLocationARB(GLuint program, const GLchar *name);
 /* glGetAttribLocationARB: the name of glGetAttribLocation in an extension. */
 GLint APIENTRY glGetAttribLocationARB(GLuint program, const GLchar *name) {
   return SGL_DISPATCH->GetAttribLocation(program, name);
+}
+void APIENTRY glGetBooleanIndexedvEXT(GLenum target, GLuint index, GLboolean *data);
+/* glGetBooleanIndexedvEXT: the name of glGetBooleani_v in an extension. */
+void APIENTRY glGetBooleanIndexedvEXT(GLenum target, GLuint index, GLboolean *data) {
+  SGL_DISPATCH->GetBooleani_v(target, index, data);
 }
 void APIENTRY glGetBufferParameterivARB(GLenum target, GLenum pname, GLint *params);
 /* glGetBufferParameterivARB: the name of glGetBufferParameteriv in an extension. */
@@ -12847,6 +13233,11 @@ void APIENTRY glGetHistogramParameterivEXT(GLenum target, GLenum pname, GLint *p
 /* glGetHistogramParameterivEXT: the name of glGetHistogramParameteriv in an extension. */
 void APIENTRY glGetHistogramParameterivEXT(GLenum target, GLenum pname, GLint *params) {
   SGL_DISPATCH->GetHistogramParameteriv(target, pname, params);
+}
+void APIENTRY glGetIntegerIndexedvEXT(GLenum target, GLuint index, GLint *data);
+/* glGetIntegerIndexedvEXT: the name of glGetIntegeri_v in an extension. */
+void APIENTRY glGetIntegerIndexedvEXT(GLenum target, GLuint index, GLint *data) {
+  SGL_DISPATCH->GetIntegeri_v(target, index, data);
 }
 void APIENTRY glGetMinmaxEXT(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values);
 /* glGetMinmaxEXT: the name of glGetMinmax in an extension. */
@@ -12952,6 +13343,11 @@ GLboolean APIENTRY glIsBufferARB(GLuint buffer);
 /* glIsBufferARB: the name of glIsBuffer in an extension. */
 GLboolean APIENTRY glIsBufferARB(GLuint buffer) {
   return SGL_DISPATCH->IsBuffer(buffer);
+}
+GLboolean APIENTRY glIsEnabledIndexedEXT(GLenum target, GLuint index);
+/* glIsEnabledIndexedEXT: the name of glIsEnabledi in an extension. */
+GLboolean APIENTRY glIsEnabledIndexedEXT(GLenum target, GLuint index) {
+  return SGL_DISPATCH->IsEnabledi(target, index);
 }
 GLboolean APIENTRY glIsProgramNV(GLuint program);
 /* glIsProgramNV: the name of glIsProgramARB in an extension. */
@@ -14259,9 +14655,29 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetObjectParameterfvARB", (void (*)(void))glGetObjectParameterfvARB},
   {"glGetObjectParameterivARB", (void (*)(void))glGetObjectParameterivARB},
   {"glGetAttachedObjectsARB", (void (*)(void))glGetAttachedObjectsARB},
+  {"glGetStringi", (void (*)(void))glGetStringi},
+  {"glColorMaski", (void (*)(void))glColorMaski},
+  {"glGetBooleani_v", (void (*)(void))glGetBooleani_v},
+  {"glGetIntegeri_v", (void (*)(void))glGetIntegeri_v},
+  {"glEnablei", (void (*)(void))glEnablei},
+  {"glDisablei", (void (*)(void))glDisablei},
+  {"glIsEnabledi", (void (*)(void))glIsEnabledi},
+  {"glBeginConditionalRender", (void (*)(void))glBeginConditionalRender},
+  {"glEndConditionalRender", (void (*)(void))glEndConditionalRender},
+  {"glClearBufferiv", (void (*)(void))glClearBufferiv},
+  {"glClearBufferuiv", (void (*)(void))glClearBufferuiv},
+  {"glClearBufferfv", (void (*)(void))glClearBufferfv},
+  {"glClearBufferfi", (void (*)(void))glClearBufferfi},
+  {"glMapBufferRange", (void (*)(void))glMapBufferRange},
+  {"glFlushMappedBufferRange", (void (*)(void))glFlushMappedBufferRange},
+  {"glBindVertexArray", (void (*)(void))glBindVertexArray},
+  {"glDeleteVertexArrays", (void (*)(void))glDeleteVertexArrays},
+  {"glGenVertexArrays", (void (*)(void))glGenVertexArrays},
+  {"glIsVertexArray", (void (*)(void))glIsVertexArray},
   {"glActiveTextureARB", (void (*)(void))glActiveTextureARB},
   {"glAreTexturesResidentEXT", (void (*)(void))glAreTexturesResidentEXT},
   {"glAttachObjectARB", (void (*)(void))glAttachObjectARB},
+  {"glBeginConditionalRenderNV", (void (*)(void))glBeginConditionalRenderNV},
   {"glBeginQueryARB", (void (*)(void))glBeginQueryARB},
   {"glBindAttribLocationARB", (void (*)(void))glBindAttribLocationARB},
   {"glBindBufferARB", (void (*)(void))glBindBufferARB},
@@ -14274,6 +14690,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glBufferDataARB", (void (*)(void))glBufferDataARB},
   {"glBufferSubDataARB", (void (*)(void))glBufferSubDataARB},
   {"glClientActiveTextureARB", (void (*)(void))glClientActiveTextureARB},
+  {"glColorMaskIndexedEXT", (void (*)(void))glColorMaskIndexedEXT},
   {"glColorSubTable", (void (*)(void))glColorSubTable},
   {"glColorTable", (void (*)(void))glColorTable},
   {"glColorTableParameterfvSGI", (void (*)(void))glColorTableParameterfvSGI},
@@ -14308,11 +14725,14 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glDeleteQueriesARB", (void (*)(void))glDeleteQueriesARB},
   {"glDeleteTexturesEXT", (void (*)(void))glDeleteTexturesEXT},
   {"glDetachObjectARB", (void (*)(void))glDetachObjectARB},
+  {"glDisableIndexedEXT", (void (*)(void))glDisableIndexedEXT},
   {"glDisableVertexAttribArray", (void (*)(void))glDisableVertexAttribArray},
   {"glDrawBuffersARB", (void (*)(void))glDrawBuffersARB},
   {"glDrawBuffersATI", (void (*)(void))glDrawBuffersATI},
   {"glDrawRangeElementsEXT", (void (*)(void))glDrawRangeElementsEXT},
+  {"glEnableIndexedEXT", (void (*)(void))glEnableIndexedEXT},
   {"glEnableVertexAttribArray", (void (*)(void))glEnableVertexAttribArray},
+  {"glEndConditionalRenderNV", (void (*)(void))glEndConditionalRenderNV},
   {"glEndQueryARB", (void (*)(void))glEndQueryARB},
   {"glFogCoordPointerEXT", (void (*)(void))glFogCoordPointerEXT},
   {"glFogCoorddEXT", (void (*)(void))glFogCoorddEXT},
@@ -14326,6 +14746,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetActiveAttribARB", (void (*)(void))glGetActiveAttribARB},
   {"glGetActiveUniformARB", (void (*)(void))glGetActiveUniformARB},
   {"glGetAttribLocationARB", (void (*)(void))glGetAttribLocationARB},
+  {"glGetBooleanIndexedvEXT", (void (*)(void))glGetBooleanIndexedvEXT},
   {"glGetBufferParameterivARB", (void (*)(void))glGetBufferParameterivARB},
   {"glGetBufferPointervARB", (void (*)(void))glGetBufferPointervARB},
   {"glGetBufferSubDataARB", (void (*)(void))glGetBufferSubDataARB},
@@ -14342,6 +14763,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetHistogramEXT", (void (*)(void))glGetHistogramEXT},
   {"glGetHistogramParameterfvEXT", (void (*)(void))glGetHistogramParameterfvEXT},
   {"glGetHistogramParameterivEXT", (void (*)(void))glGetHistogramParameterivEXT},
+  {"glGetIntegerIndexedvEXT", (void (*)(void))glGetIntegerIndexedvEXT},
   {"glGetMinmaxEXT", (void (*)(void))glGetMinmaxEXT},
   {"glGetMinmaxParameterfvEXT", (void (*)(void))glGetMinmaxParameterfvEXT},
   {"glGetMinmaxParameterivEXT", (void (*)(void))glGetMinmaxParameterivEXT},
@@ -14363,6 +14785,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetVertexAttribivNV", (void (*)(void))glGetVertexAttribivNV},
   {"glHistogramEXT", (void (*)(void))glHistogramEXT},
   {"glIsBufferARB", (void (*)(void))glIsBufferARB},
+  {"glIsEnabledIndexedEXT", (void (*)(void))glIsEnabledIndexedEXT},
   {"glIsProgramNV", (void (*)(void))glIsProgramNV},
   {"glIsQueryARB", (void (*)(void))glIsQueryARB},
   {"glIsTextureEXT", (void (*)(void))glIsTextureEXT},

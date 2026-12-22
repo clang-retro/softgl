@@ -53,6 +53,14 @@
 #define SGL_ALWAYS_INLINE inline
 #endif
 
+/* Asks the compiler to keep a function that is not of the usual path
+ * out of its callers, so that it does not make the inner loop bigger. */
+#if defined(__GNUC__) || defined(__clang__)
+#define SGL_NOINLINE __attribute__((noinline))
+#else
+#define SGL_NOINLINE
+#endif
+
 /* A thread-local variable on systems with threads. The classic Mac OS,
  * AmigaOS, Atari TOS and OS-9 (the CD-i) have no thread-local storage: there, one
  * context is current for the whole program. */
@@ -313,6 +321,10 @@ typedef struct sgl_buffer {
   size_t size;
   GLenum usage, access;
   GLboolean mapped;
+  /* OpenGL 3.0 (glMapBufferRange): the range and the GL_MAP_* bits of
+   * the map. glMapBuffer maps all of the buffer. */
+  size_t map_offset, map_length;
+  GLbitfield map_flags;
   struct sgl_buffer *next;
 } sgl_buffer;
 
@@ -540,6 +552,11 @@ typedef struct sgl_attrib {
   GLfloat blend_color[4];
   GLfloat clear_color[4], clear_index;
   GLboolean color_mask[4];
+  /* OpenGL 3.0: the color mask and the blend switch of each draw buffer
+   * after 0 (glColorMaski and glEnablei). Draw buffer 0 uses color_mask
+   * and enabled[SGL_BLEND]; entry 0 of these arrays is not used. */
+  GLboolean color_mask_i[SGL_MAX_DRAW_BUFFERS][4];
+  uint8_t blend_i[SGL_MAX_DRAW_BUFFERS];
   GLuint index_mask;
   /* GL_STENCIL_BUFFER_BIT */
   GLenum stencil_func, stencil_fail, stencil_zfail, stencil_zpass;
@@ -596,6 +613,21 @@ typedef struct sgl_array {
   sgl_buffer *buf;         /* OpenGL 1.5: the buffer of the array, or NULL */
   GLboolean normalized;    /* a generic attribute: integers map to [0, 1] or [-1, 1] */
 } sgl_array;
+
+/* The arrays of a client state in the order of sgl_client_arrays: the
+ * vertex, normal, color, index, edge, secondary color and fog arrays,
+ * then the texture coordinates and the generic attributes. */
+#define SGL_VAO_ARRAYS (7 + SGL_MAX_TEXTURE_UNITS + SGL_MAX_VERTEX_ATTRIBS)
+
+/* A vertex array object (OpenGL 3.0). The bound object is in the client
+ * state (sgl_client); this holds the arrays and the element buffer of an
+ * object that is not bound. Each context has its own objects. */
+typedef struct sgl_vao {
+  GLuint name;
+  sgl_array arrays[SGL_VAO_ARRAYS];
+  sgl_buffer *element_buffer;
+  struct sgl_vao *next;
+} sgl_vao;
 
 /* The pixel store of packing or unpacking. */
 typedef struct sgl_pixelstore {
@@ -720,6 +752,21 @@ struct sgl_context {
   sgl_query *queries[16];
   GLuint next_query;
   sgl_query *query;
+  /* OpenGL 3.0: the query of glBeginConditionalRender, or NULL. */
+  sgl_query *cond_query;
+
+  /* OpenGL 3.0: the vertex array objects, a hash table by name. vao is
+   * the bound object, or NULL for object 0. vao0 holds the arrays of
+   * object 0 while another object is bound. */
+  sgl_vao *vaos[16];
+  /* OpenGL 3.0 (glGetStringi): a copy of the extension string with a
+   * NUL after each name, and the names. Made on first use. */
+  char *ext_copy;
+  const char **ext_names;
+  int ext_count;
+  sgl_vao *vao;
+  sgl_vao vao0;
+  GLuint next_vao;
 
   /* The paletted texture of GL_PROXY_TEXTURE_2D. */
   int proxy_palette_size;
@@ -890,12 +937,26 @@ sgl_node *sgl_list_add_hand(void (*play)(const sgl_cell *), int count, void *dat
 /* buffer.c */
 void sgl_buffer_release(sgl_buffer *b);
 void sgl_buffer_set(sgl_buffer **slot, sgl_buffer *b);
+int sgl_client_arrays(sgl_client *cl, sgl_array **out);
 void sgl_client_refs(sgl_client *cl, int delta);
 void sgl_pixel_refs(sgl_client *cl, int delta);
 int sgl_pbo_unpack(sgl_context *c, const void **p, size_t bytes);
 int sgl_pbo_pack(sgl_context *c, void **p, size_t bytes);
 void sgl_buffer_free_all(sgl_shared *s);
 void sgl_query_free_all(sgl_context *c);
+
+/* array.c */
+GLfloat sgl_half_to_float(GLushort h);
+
+/* gl30.c */
+void sgl_vao_free_all(sgl_context *c);
+void sgl_init_client(sgl_client *c);
+/* OpenGL 3.0: tells if conditional rendering discards the commands that
+ * draw. The result of a query is ready at once, thus all the modes wait
+ * for it. */
+static inline int sgl_cond_discard(const sgl_context *c) {
+  return c->cond_query && c->cond_query->result == 0;
+}
 
 /* backend.c */
 void sgl_be_finish_work(sgl_context *c);

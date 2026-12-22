@@ -112,12 +112,18 @@ enum { SRC_CONSTANT = -1, SRC_PRIMARY = -2, SRC_PREVIOUS = -3, SRC_WHITE = -4 };
 #define AA_GRID 4
 #define AA_FULL (AA_GRID * AA_GRID)
 
+/* Gives the bits of a pixel that the color mask m keeps. */
+static uint32_t keep_bits(const GLboolean m[4]) {
+  return (m[3] ? 0 : 0xFF000000u) | (m[0] ? 0 : 0x00FF0000u) | (m[1] ? 0 : 0x0000FF00u) | (m[2] ? 0 : 0x000000FFu);
+}
+
 typedef struct frag {
   sgl_context *c;
   int x0, y0, x1, y1;          /* the pixels that can change: [x0, x1) x [y0, y1) */
   int depth_test, depth_write;
   GLenum depth_func;
   int blend;
+  int blend_on;                 /* the blend function changes the color, when blending is on */
   GLenum bsrc, bdst, bsrc_a, bdst_a; /* the factors of RGB and of alpha */
   GLenum beq, beq_a;            /* the blend equations of RGB and of alpha */
   int bc[4];                    /* the constant color of blending, 0 to 255 */
@@ -162,6 +168,10 @@ typedef struct frag {
   unsigned ms_mask;             /* GL_SAMPLE_COVERAGE: the samples that can change */
   int ms_a2c, ms_a21;           /* GL_SAMPLE_ALPHA_TO_COVERAGE, GL_SAMPLE_ALPHA_TO_ONE */
   int32_t ms_dz[SGL_MS_SAMPLES];
+  /* OpenGL 3.0: the keep bits and the blend switch of each draw buffer
+   * after 0 (glColorMaski and glEnablei). Entry 0 is not used. */
+  uint32_t keep_i[SGL_MAX_DRAW_BUFFERS];
+  uint8_t blend_i[SGL_MAX_DRAW_BUFFERS];
 } frag;
 
 /* The positions of the samples of multisample in a pixel, in 1/8 pixel
@@ -361,10 +371,12 @@ static void setup_frag(frag *f, sgl_context *c) {
   f->depth_test = a->enabled[SGL_DEPTH_TEST] && c->depth;
   f->depth_write = f->depth_test && a->depth_mask;
   f->depth_func = a->depth_func;
-  /* Blending that gives the source is off. */
-  f->blend = a->enabled[SGL_BLEND] &&
-             !(a->blend_eq == GL_FUNC_ADD && a->blend_eq_alpha == GL_FUNC_ADD && a->blend_src == GL_ONE && a->blend_dst == GL_ZERO &&
+  /* Blending that gives the source is off. The other draw buffers can
+   * blend while draw buffer 0 does not. */
+  f->blend_on = (a->enabled[SGL_BLEND] || c->mrt) &&
+                !(a->blend_eq == GL_FUNC_ADD && a->blend_eq_alpha == GL_FUNC_ADD && a->blend_src == GL_ONE && a->blend_dst == GL_ZERO &&
                a->blend_src_alpha == GL_ONE && a->blend_dst_alpha == GL_ZERO);
+  f->blend = a->enabled[SGL_BLEND] && f->blend_on;
   f->bsrc = a->blend_src;
   f->bdst = a->blend_dst;
   f->bsrc_a = a->blend_src_alpha;
@@ -398,11 +410,20 @@ static void setup_frag(frag *f, sgl_context *c) {
     f->st.zfail = a->stencil_zfail;
     f->st.zpass = a->stencil_zpass;
   }
-  f->keep = (a->color_mask[3] ? 0 : 0xFF000000u) | (a->color_mask[0] ? 0 : 0x00FF0000u) |
-            (a->color_mask[1] ? 0 : 0x0000FF00u) | (a->color_mask[2] ? 0 : 0x000000FFu);
+  f->keep = keep_bits(a->color_mask);
   f->masked = f->keep != 0;
   f->mrt = c->index_mode ? 0 : c->mrt;
-  f->write_color = f->keep != 0xFFFFFFFFu && (a->draw_buffers[0] != GL_NONE || f->mrt);
+  f->write_color = f->keep != 0xFFFFFFFFu && a->draw_buffers[0] != GL_NONE;
+  {
+    /* The other draw buffers: some color is written when one of them
+     * has a mask that is not all off. */
+    int k;
+    for (k = 1; k < f->mrt && k < SGL_MAX_DRAW_BUFFERS; k++) {
+      f->keep_i[k] = keep_bits(a->color_mask_i[k]);
+      f->blend_i[k] = (uint8_t)(f->blend_on && a->blend_i[k]);
+      if (f->keep_i[k] != 0xFFFFFFFFu) f->write_color = 1;
+    }
+  }
   f->ntex = 0;
   f->combine = 0;
   f->count = c->query ? &c->query->result : NULL;
@@ -422,7 +443,11 @@ static void setup_frag(frag *f, sgl_context *c) {
   } else {
     f->logic = a->enabled[SGL_COLOR_LOGIC_OP] && a->logic_op != GL_COPY;
     /* The logical operation replaces blending. */
-    if (f->logic) f->blend = 0;
+    if (f->logic) {
+      int k;
+      f->blend = 0;
+      for (k = 1; k < SGL_MAX_DRAW_BUFFERS; k++) f->blend_i[k] = 0;
+    }
     f->srgb = a->enabled[SGL_FRAMEBUFFER_SRGB];
     if (f->srgb) srgb_init();
   }
@@ -1041,8 +1066,10 @@ static inline int test_z(const frag *f, size_t i, uint32_t z) {
 }
 
 /* Runs the operations after the texture on a fragment and writes it to
- * the pixel px. rgba is 0 to 255; fogf is the fog factor 0 to 255. */
-static inline void finish(const frag *f, uint32_t *px, int rgba[4], int fogf) {
+ * the pixel px of a draw buffer whose color mask keeps the bits keep
+ * and that blends when blend is not 0. rgba is 0 to 255; fogf is the
+ * fog factor 0 to 255. */
+static SGL_ALWAYS_INLINE void finish_buf(const frag *f, uint32_t *px, int rgba[4], int fogf, uint32_t keep, int blend) {
   uint32_t out;
   if (f->fog) {
     int g = 255 - fogf;
@@ -1050,7 +1077,7 @@ static inline void finish(const frag *f, uint32_t *px, int rgba[4], int fogf) {
     rgba[1] = mul255(rgba[1], fogf) + mul255(f->fogc[1], g);
     rgba[2] = mul255(rgba[2], fogf) + mul255(f->fogc[2], g);
   }
-  if (f->blend) {
+  if (blend) {
     uint32_t d = *px;
     int dc[3], i, da = (int)(d >> 24), sa = rgba[3], ca = f->bc[3];
     dc[0] = (int)((d >> 16) & 0xFF);
@@ -1076,21 +1103,32 @@ static inline void finish(const frag *f, uint32_t *px, int rgba[4], int fogf) {
   }
   out = ((uint32_t)rgba[3] << 24) | ((uint32_t)rgba[0] << 16) | ((uint32_t)rgba[1] << 8) | (uint32_t)rgba[2];
   if (f->logic) out = logic(f->logic_op, out, *px);
-  if (f->masked) out = (out & ~f->keep) | (*px & f->keep);
+  if (keep) out = (out & ~keep) | (*px & keep);
   *px = out;
+}
+
+/* Runs the operations after the texture on a fragment and writes it to
+ * the pixel px of draw buffer 0. */
+static inline void finish(const frag *f, uint32_t *px, int rgba[4], int fogf) {
+  finish_buf(f, px, rgba, fogf, f->keep, f->blend);
+}
+
+/* As finish, for the pixel px of draw buffer k after 0. */
+static inline void finish_k(const frag *f, int k, uint32_t *px, int rgba[4], int fogf) {
+  finish_buf(f, px, rgba, fogf, f->keep_i[k], f->blend_i[k]);
 }
 
 /* Writes the color rgba of a fragment at row (from the top) and x to the
  * draw buffers after 0 (glDrawBuffers into a framebuffer object): the
  * same color goes to each, with its own blending. */
-static void write_more(const frag *f, long row, int x, const int rgba[4], int fogf) {
+static SGL_NOINLINE void write_more(const frag *f, long row, int x, const int rgba[4], int fogf) {
   const sgl_context *c = f->c;
   int k;
   for (k = 1; k < f->mrt && k < SGL_MAX_DRAW_BUFFERS; k++) {
     int v[4];
     if (!c->mrt_color[k]) continue;
     memcpy(v, rgba, sizeof v);
-    finish(f, c->mrt_color[k] + row * c->mrt_rowpixels[k] + x, v, fogf);
+    finish_k(f, k, c->mrt_color[k] + row * c->mrt_rowpixels[k] + x, v, fogf);
   }
 }
 
@@ -1994,7 +2032,7 @@ static void fp_fragment(fpstate *s, int x, int y, GLfloat z, GLfloat (*in)[4], G
       if (!c->mrt_color[k]) continue;
       for (j = 0; j < 4; j++) v[j] = (int)(sgl_clamp01(out[SGL_FP_OUT_COLOR + k][j]) * 255.0f + 0.5f);
       apply_cov(f, v);
-      finish(f, c->mrt_color[k] + row * c->mrt_rowpixels[k] + x, v, fogf);
+      finish_k(f, k, c->mrt_color[k] + row * c->mrt_rowpixels[k] + x, v, fogf);
     }
     finish(f, c->color + row * c->rowpixels + x, rgba, fogf);
   } else {

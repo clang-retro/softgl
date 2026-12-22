@@ -29,8 +29,9 @@ void sgl_buffer_set(sgl_buffer **slot, sgl_buffer *b) {
   *slot = b;
 }
 
-/* Gives the arrays of a client state, for the loops over them. */
-static int client_arrays(sgl_client *cl, sgl_array **out) {
+/* Gives the arrays of a client state, for the loops over them, in the
+ * order that SGL_VAO_ARRAYS tells. Gives their number. */
+int sgl_client_arrays(sgl_client *cl, sgl_array **out) {
   int n = 0, u;
   out[n++] = &cl->vertex;
   out[n++] = &cl->normal;
@@ -48,9 +49,9 @@ static int client_arrays(sgl_client *cl, sgl_array **out) {
  * vertex array state of cl binds: glPushClientAttrib copies them, and
  * glPopClientAttrib and the end of a context let go of them. */
 void sgl_client_refs(sgl_client *cl, int delta) {
-  sgl_array *arr[7 + SGL_MAX_TEXTURE_UNITS + SGL_MAX_VERTEX_ATTRIBS];
-  sgl_buffer *b[2 + 7 + SGL_MAX_TEXTURE_UNITS + SGL_MAX_VERTEX_ATTRIBS];
-  int i, n = client_arrays(cl, arr), m = 0;
+  sgl_array *arr[SGL_VAO_ARRAYS];
+  sgl_buffer *b[2 + SGL_VAO_ARRAYS];
+  int i, n = sgl_client_arrays(cl, arr), m = 0;
   b[m++] = cl->array_buffer;
   b[m++] = cl->element_buffer;
   for (i = 0; i < n; i++) b[m++] = arr[i]->buf;
@@ -241,14 +242,14 @@ void APIENTRY sgl_DeleteBuffers(GLsizei n, const GLuint *buffers) {
   }
   for (i = 0; i < n; i++) {
     sgl_buffer *b = buffers[i] ? find_buffer(c->shared, buffers[i]) : NULL, **pp;
-    sgl_array *arr[7 + SGL_MAX_TEXTURE_UNITS + SGL_MAX_VERTEX_ATTRIBS];
+    sgl_array *arr[SGL_VAO_ARRAYS];
     int k, m;
     if (!b) continue;
     if (c->c.array_buffer == b) sgl_buffer_set(&c->c.array_buffer, NULL);
     if (c->c.element_buffer == b) sgl_buffer_set(&c->c.element_buffer, NULL);
     if (c->c.pack_buffer == b) sgl_buffer_set(&c->c.pack_buffer, NULL);
     if (c->c.unpack_buffer == b) sgl_buffer_set(&c->c.unpack_buffer, NULL);
-    m = client_arrays(&c->c, arr);
+    m = sgl_client_arrays(&c->c, arr);
     for (k = 0; k < m; k++)
       if (arr[k]->buf == b) sgl_buffer_set(&arr[k]->buf, NULL);
     for (pp = &c->shared->buffers[b->name & 63]; *pp; pp = &(*pp)->next)
@@ -309,6 +310,8 @@ void APIENTRY sgl_BufferData(GLenum target, GLsizeiptr size, const void *data, G
   b->usage = usage;
   b->mapped = GL_FALSE;
   b->access = GL_READ_WRITE;
+  b->map_offset = b->map_length = 0;
+  b->map_flags = 0;
 }
 
 /* Gives the buffer bound to target when [offset, offset + size) is in
@@ -341,9 +344,22 @@ void APIENTRY sgl_GetBufferSubData(GLenum target, GLintptr offset, GLsizeiptr si
   if (b && size > 0) memcpy(data, b->data + offset, (size_t)size);
 }
 
+/* Maps length bytes of buffer b from offset with the GL_MAP_* bits
+ * flags, and gives their address. The checks are done. */
+static void *map_range(sgl_buffer *b, size_t offset, size_t length, GLbitfield flags) {
+  GLbitfield rw = flags & (GL_MAP_READ_BIT | GL_MAP_WRITE_BIT);
+  b->mapped = GL_TRUE;
+  b->access = rw == GL_MAP_READ_BIT ? GL_READ_ONLY : rw == GL_MAP_WRITE_BIT ? GL_WRITE_ONLY : GL_READ_WRITE;
+  b->map_offset = offset;
+  b->map_length = length;
+  b->map_flags = flags;
+  return b->data ? b->data + offset : NULL;
+}
+
 /* glMapBuffer: gives the address of the memory of the buffer bound to
  * target. The renderer does not check that the program obeys access. */
 void *APIENTRY sgl_MapBuffer(GLenum target, GLenum access) {
+  static const GLbitfield bits[3] = {GL_MAP_READ_BIT, GL_MAP_WRITE_BIT, GL_MAP_READ_BIT | GL_MAP_WRITE_BIT};
   sgl_buffer *b;
   if (access != GL_READ_ONLY && access != GL_WRITE_ONLY && access != GL_READ_WRITE) {
     sgl_error(GL_INVALID_ENUM);
@@ -355,9 +371,45 @@ void *APIENTRY sgl_MapBuffer(GLenum target, GLenum access) {
     sgl_error(GL_INVALID_OPERATION);
     return NULL;
   }
-  b->mapped = GL_TRUE;
-  b->access = access;
-  return b->data;
+  return map_range(b, 0, b->size, bits[access - GL_READ_ONLY]);
+}
+
+/* glMapBufferRange (OpenGL 3.0): gives the address of length bytes of
+ * the buffer bound to target, from offset. The memory of the buffer is
+ * the memory of the map, thus the invalidate, flush and unsynchronized
+ * bits change nothing. */
+void *APIENTRY sgl_MapBufferRange(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access) {
+  const GLbitfield all = GL_MAP_READ_BIT | GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT |
+                         GL_MAP_INVALIDATE_BUFFER_BIT | GL_MAP_FLUSH_EXPLICIT_BIT | GL_MAP_UNSYNCHRONIZED_BIT;
+  sgl_buffer *b = bound_buffer(target);
+  if (!b) return NULL;
+  if (offset < 0 || length <= 0 || (size_t)offset + (size_t)length > b->size || (access & ~all)) {
+    sgl_error(GL_INVALID_VALUE);
+    return NULL;
+  }
+  /* There must be a read or a write. A read cannot invalidate or be
+   * unsynchronized, and the explicit flush needs a write. */
+  if (!(access & (GL_MAP_READ_BIT | GL_MAP_WRITE_BIT)) ||
+      ((access & GL_MAP_READ_BIT) &&
+       (access & (GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT | GL_MAP_UNSYNCHRONIZED_BIT))) ||
+      ((access & GL_MAP_FLUSH_EXPLICIT_BIT) && !(access & GL_MAP_WRITE_BIT)) || b->mapped) {
+    sgl_error(GL_INVALID_OPERATION);
+    return NULL;
+  }
+  return map_range(b, (size_t)offset, (size_t)length, access);
+}
+
+/* glFlushMappedBufferRange (OpenGL 3.0): tells that the program wrote
+ * length bytes of the map from offset. The map is the memory of the
+ * buffer, thus only the checks are done. */
+void APIENTRY sgl_FlushMappedBufferRange(GLenum target, GLintptr offset, GLsizeiptr length) {
+  sgl_buffer *b = bound_buffer(target);
+  if (!b) return;
+  if (offset < 0 || length < 0 || (size_t)offset + (size_t)length > b->map_length) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  if (!b->mapped || !(b->map_flags & GL_MAP_FLUSH_EXPLICIT_BIT)) sgl_error(GL_INVALID_OPERATION);
 }
 
 /* glUnmapBuffer: ends the map of the buffer bound to target. The data
@@ -370,6 +422,8 @@ GLboolean APIENTRY sgl_UnmapBuffer(GLenum target) {
     return GL_FALSE;
   }
   b->mapped = GL_FALSE;
+  b->map_offset = b->map_length = 0;
+  b->map_flags = 0;
   return GL_TRUE;
 }
 
@@ -383,6 +437,9 @@ void APIENTRY sgl_GetBufferParameteriv(GLenum target, GLenum pname, GLint *param
     case GL_BUFFER_USAGE: params[0] = (GLint)b->usage; break;
     case GL_BUFFER_ACCESS: params[0] = (GLint)b->access; break;
     case GL_BUFFER_MAPPED: params[0] = b->mapped; break;
+    case GL_BUFFER_ACCESS_FLAGS: params[0] = (GLint)b->map_flags; break;
+    case GL_BUFFER_MAP_OFFSET: params[0] = (GLint)b->map_offset; break;
+    case GL_BUFFER_MAP_LENGTH: params[0] = (GLint)b->map_length; break;
     default: sgl_error(GL_INVALID_ENUM); break;
   }
 }
@@ -396,7 +453,7 @@ void APIENTRY sgl_GetBufferPointerv(GLenum target, GLenum pname, void **params) 
     sgl_error(GL_INVALID_ENUM);
     return;
   }
-  params[0] = b->mapped ? (void *)b->data : NULL;
+  params[0] = b->mapped && b->data ? (void *)(b->data + b->map_offset) : NULL;
 }
 
 /* Gives the query of a name in context c, or NULL. */
@@ -457,6 +514,7 @@ void APIENTRY sgl_DeleteQueries(GLsizei n, const GLuint *ids) {
         sgl_query *q = *pp;
         *pp = q->next;
         if (c->query == q) c->query = NULL;
+        if (c->cond_query == q) c->cond_query = NULL;
         free(q);
         break;
       }
