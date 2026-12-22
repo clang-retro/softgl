@@ -274,7 +274,7 @@ static int can_draw(gr_state *s, sgl_context *c, int kind) {
   if (a->color_mask[0] != a->color_mask[1] || a->color_mask[0] != a->color_mask[2]) return 0;
   if (a->enabled[SGL_FOG] && (a->fog_source == GL_FOG_COORDINATE || !perspective(c))) return 0;
   if (a->enabled[SGL_BLEND]) {
-    if (a->blend_eq != GL_FUNC_ADD || a->blend_src != a->blend_src_alpha || a->blend_dst != a->blend_dst_alpha ||
+    if (a->blend_eq != GL_FUNC_ADD || a->blend_eq_alpha != GL_FUNC_ADD || a->blend_src != a->blend_src_alpha || a->blend_dst != a->blend_dst_alpha ||
         blend_factor(a->blend_src, 0) < 0 || blend_factor(a->blend_dst, 1) < 0)
       return 0;
   }

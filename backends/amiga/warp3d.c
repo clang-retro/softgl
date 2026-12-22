@@ -300,7 +300,7 @@ static int can_draw(w3d_state *s, sgl_context *c, int kind) {
   if (a->enabled[SGL_SCISSOR_TEST] && !(s->features & F_SCISSOR)) return 0;
   if (c->sec_on && !(s->features & F_SPEC)) return 0;
   if (a->enabled[SGL_BLEND]) {
-    if (!(s->features & F_BLEND) || a->blend_eq != GL_FUNC_ADD || a->blend_src != a->blend_src_alpha ||
+    if (!(s->features & F_BLEND) || a->blend_eq != GL_FUNC_ADD || a->blend_eq_alpha != GL_FUNC_ADD || a->blend_src != a->blend_src_alpha ||
         a->blend_dst != a->blend_dst_alpha || !blend_factor(a->blend_src) || !blend_factor(a->blend_dst))
       return 0;
   }

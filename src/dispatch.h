@@ -655,6 +655,8 @@ struct sgl_dispatch {
   void (APIENTRY *AlphaFragmentOp2ATI)(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod);
   void (APIENTRY *AlphaFragmentOp3ATI)(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod, GLuint arg3, GLuint arg3Rep, GLuint arg3Mod);
   void (APIENTRY *SetFragmentShaderConstantATI)(GLuint dst, const GLfloat *value);
+  void (APIENTRY *BlendEquationSeparate)(GLenum modeRGB, GLenum modeAlpha);
+  void (APIENTRY *DrawBuffers)(GLsizei n, const GLenum *bufs);
 };
 
 /* The operation codes of the commands in a display list. */
@@ -796,6 +798,8 @@ enum sgl_op {
   SGL_OP_TrackMatrixNV,
   SGL_OP_BindFragmentShaderATI,
   SGL_OP_SetFragmentShaderConstantATI,
+  SGL_OP_BlendEquationSeparate,
+  SGL_OP_DrawBuffers,
   SGL_OP_COUNT
 };
 
@@ -1164,6 +1168,8 @@ void APIENTRY sgl_AlphaFragmentOp1ATI(GLenum op, GLuint dst, GLuint dstMod, GLui
 void APIENTRY sgl_AlphaFragmentOp2ATI(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod);
 void APIENTRY sgl_AlphaFragmentOp3ATI(GLenum op, GLuint dst, GLuint dstMod, GLuint arg1, GLuint arg1Rep, GLuint arg1Mod, GLuint arg2, GLuint arg2Rep, GLuint arg2Mod, GLuint arg3, GLuint arg3Rep, GLuint arg3Mod);
 void APIENTRY sgl_SetFragmentShaderConstantATI(GLuint dst, const GLfloat *value);
+void APIENTRY sgl_BlendEquationSeparate(GLenum modeRGB, GLenum modeAlpha);
+void APIENTRY sgl_DrawBuffers(GLsizei n, const GLenum *bufs);
 
 /* The hand-written save functions (list.c). */
 void APIENTRY save_TexImage1D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLint border, GLenum format, GLenum type, const void *pixels);

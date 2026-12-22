@@ -109,7 +109,7 @@ typedef struct frag {
   GLenum depth_func;
   int blend;
   GLenum bsrc, bdst, bsrc_a, bdst_a; /* the factors of RGB and of alpha */
-  GLenum beq;                   /* the blend equation */
+  GLenum beq, beq_a;            /* the blend equations of RGB and of alpha */
   int bc[4];                    /* the constant color of blending, 0 to 255 */
   int alpha_test;
   GLenum afunc;
@@ -304,13 +304,14 @@ static void setup_frag(frag *f, sgl_context *c) {
   f->depth_func = a->depth_func;
   /* Blending that gives the source is off. */
   f->blend = a->enabled[SGL_BLEND] &&
-             !(a->blend_eq == GL_FUNC_ADD && a->blend_src == GL_ONE && a->blend_dst == GL_ZERO &&
+             !(a->blend_eq == GL_FUNC_ADD && a->blend_eq_alpha == GL_FUNC_ADD && a->blend_src == GL_ONE && a->blend_dst == GL_ZERO &&
                a->blend_src_alpha == GL_ONE && a->blend_dst_alpha == GL_ZERO);
   f->bsrc = a->blend_src;
   f->bdst = a->blend_dst;
   f->bsrc_a = a->blend_src_alpha;
   f->bdst_a = a->blend_dst_alpha;
   f->beq = a->blend_eq;
+  f->beq_a = a->blend_eq_alpha;
   f->bc[0] = (int)(a->blend_color[0] * 255.0f + 0.5f);
   f->bc[1] = (int)(a->blend_color[1] * 255.0f + 0.5f);
   f->bc[2] = (int)(a->blend_color[2] * 255.0f + 0.5f);
@@ -944,7 +945,7 @@ static inline void finish(const frag *f, uint32_t *px, int rgba[4], int fogf) {
     }
     /* For alpha, the color factors are those of alpha, and
      * GL_SRC_ALPHA_SATURATE is 1. */
-    rgba[3] = blend_eq(f->beq, sa, da,
+    rgba[3] = blend_eq(f->beq_a, sa, da,
                        f->bsrc_a == GL_SRC_ALPHA_SATURATE ? 255 : factor(f->bsrc_a, sa, da, sa, da, ca, ca),
                        factor(f->bdst_a, sa, da, sa, da, ca, ca));
   }
