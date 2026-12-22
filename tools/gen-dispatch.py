@@ -481,6 +481,8 @@ GL30 = [
     ("void", "TexParameterIuiv", "GLenum target, GLenum pname, const GLuint *params"),
     ("void", "GetTexParameterIiv", "GLenum target, GLenum pname, GLint *params"),
     ("void", "GetTexParameterIuiv", "GLenum target, GLenum pname, GLuint *params"),
+    # GL_EXT_texture_array (fbo.c).
+    ("void", "FramebufferTextureLayer", "GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer"),
 ]
 EXTENSIONS += GL30
 
@@ -571,6 +573,7 @@ EXTENSIONS += SC2
 # wglGetProcAddress, and calls the entry of the core name.
 ALIASES = dict(
     [("DrawRangeElementsEXT", "DrawRangeElements"), ("TexImage3DEXT", "TexImage3D"),
+     ("FramebufferTextureLayerEXT", "FramebufferTextureLayer"),
      ("TexSubImage3DEXT", "TexSubImage3D"), ("CopyTexSubImage3DEXT", "CopyTexSubImage3D"),("ActiveTextureARB", "ActiveTexture"), ("ClientActiveTextureARB", "ClientActiveTexture")]
     + [(name + "ARB", name) for _, name, _ in multitexcoord()]
     + [(n + "ARB", n) for n in ("LoadTransposeMatrixf", "LoadTransposeMatrixd",
@@ -722,6 +725,7 @@ GenFragmentShadersATI DeleteFragmentShaderATI BeginFragmentShaderATI EndFragment
 PassTexCoordATI SampleMapATI ColorFragmentOp1ATI ColorFragmentOp2ATI ColorFragmentOp3ATI
 AlphaFragmentOp1ATI AlphaFragmentOp2ATI AlphaFragmentOp3ATI
 MapBufferRange FlushMappedBufferRange BindVertexArray DeleteVertexArrays GenVertexArrays
+FramebufferTextureLayer
 PointSizePointerOES DrawTexsOES DrawTexiOES DrawTexxOES DrawTexfOES DrawTexsvOES DrawTexivOES
 DrawTexxvOES DrawTexfvOES QueryMatrixxOES ReleaseShaderCompiler ShaderBinary ProgramBinary TexStorage2D ReadnPixels
 """.split()) | set(n for _, n, _ in FBO) | set(

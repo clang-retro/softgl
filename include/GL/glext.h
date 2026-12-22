@@ -2466,6 +2466,18 @@ GLAPI void APIENTRY glGetnUniformiv(GLuint program, GLint location, GLsizei bufS
 #define GL_BGRA_INTEGER 0x8D9B
 #define GL_INT 0x1404
 
+/* GL_EXT_texture_array (OpenGL 3.0). */
+#define GL_TEXTURE_1D_ARRAY 0x8C18
+#define GL_PROXY_TEXTURE_1D_ARRAY 0x8C19
+#define GL_TEXTURE_2D_ARRAY 0x8C1A
+#define GL_PROXY_TEXTURE_2D_ARRAY 0x8C1B
+#define GL_TEXTURE_BINDING_1D_ARRAY 0x8C1C
+#define GL_TEXTURE_BINDING_2D_ARRAY 0x8C1D
+#define GL_MAX_ARRAY_TEXTURE_LAYERS 0x88FF
+#define GL_SAMPLER_1D_ARRAY 0x8DC0
+#define GL_SAMPLER_2D_ARRAY 0x8DC1
+GLAPI void APIENTRY glFramebufferTextureLayer(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer);
+
 #ifdef __cplusplus
 }
 #endif

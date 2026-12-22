@@ -79,6 +79,8 @@ static void bind_defaults(sgl_context *c) {
     c->tex_3d[u] = &c->default_3d;
     c->tex_cube[u] = &c->default_cube;
     c->tex_rect[u] = &c->default_rect;
+    c->tex_1d_array[u] = &c->default_1d_array;
+    c->tex_2d_array[u] = &c->default_2d_array;
   }
 }
 
@@ -90,6 +92,8 @@ void sgl_texture_init(sgl_context *c) {
   init_texture(&c->default_3d, 0, GL_TEXTURE_3D);
   init_texture(&c->default_cube, 0, GL_TEXTURE_CUBE_MAP);
   init_texture(&c->default_rect, 0, GL_TEXTURE_RECTANGLE_ARB);
+  init_texture(&c->default_1d_array, 0, GL_TEXTURE_1D_ARRAY);
+  init_texture(&c->default_2d_array, 0, GL_TEXTURE_2D_ARRAY);
   bind_defaults(c);
 }
 
@@ -101,6 +105,8 @@ void sgl_texture_release(sgl_context *c) {
   free_levels(&c->default_3d);
   free_levels(&c->default_cube);
   free_levels(&c->default_rect);
+  free_levels(&c->default_1d_array);
+  free_levels(&c->default_2d_array);
   bind_defaults(c);
 }
 
@@ -200,6 +206,8 @@ static sgl_texture *bound(sgl_context *c, GLenum target) {
   if (target == GL_TEXTURE_1D) return c->tex_1d[u];
   if (target == GL_TEXTURE_3D) return c->tex_3d[u];
   if (target == GL_TEXTURE_RECTANGLE_ARB) return c->tex_rect[u];
+  if (target == GL_TEXTURE_1D_ARRAY) return c->tex_1d_array[u];
+  if (target == GL_TEXTURE_2D_ARRAY) return c->tex_2d_array[u];
   if (target == GL_TEXTURE_CUBE_MAP || is_face(target))
     return c->tex_cube[u];
   return NULL;
@@ -362,18 +370,29 @@ static void expand_all(sgl_texture *t, const uint32_t *pal, int size, GLenum bas
         }
 }
 
-/* Tells if the levels lv of a texture are all the levels of a mipmap,
- * from the base level b to the maximum level max. */
-static int chain_complete(const sgl_level *lv, int b, int max) {
-  int i, w, h, d;
+/* Gives the dimension that has the layers of an array texture of
+ * target: 1 for a 1D array (the rows), 2 for a 2D array (the images), or
+ * 0 for a texture that is not an array. The layers stay the same in all
+ * the levels. */
+static int layer_dim(GLenum target) {
+  if (target == GL_TEXTURE_1D_ARRAY || target == GL_PROXY_TEXTURE_1D_ARRAY) return 1;
+  if (target == GL_TEXTURE_2D_ARRAY || target == GL_PROXY_TEXTURE_2D_ARRAY) return 2;
+  return 0;
+}
+
+/* Tells if the levels lv of a texture of target are all the levels of
+ * a mipmap, from the base level b to the maximum level max. */
+static int chain_complete(GLenum target, const sgl_level *lv, int b, int max) {
+  int i, w, h, d, ld = layer_dim(target);
   if (b >= SGL_MAX_TEXTURE_LEVELS || !lv[b].texels) return 0;
   w = lv[b].width;
   h = lv[b].height;
   d = lv[b].depth;
-  for (i = b + 1; i < SGL_MAX_TEXTURE_LEVELS && i <= max && (w > 1 || h > 1 || d > 1); i++) {
+  for (i = b + 1; i < SGL_MAX_TEXTURE_LEVELS && i <= max && (w > 1 || (h > 1 && ld != 1) || (d > 1 && ld != 2));
+       i++) {
     w = w > 1 ? w / 2 : 1;
-    h = h > 1 ? h / 2 : 1;
-    d = d > 1 ? d / 2 : 1;
+    h = h > 1 && ld != 1 ? h / 2 : h;
+    d = d > 1 && ld != 2 ? d / 2 : d;
     if (!lv[i].texels || lv[i].width != w || lv[i].height != h || lv[i].depth != d) return 0;
   }
   return 1;
@@ -384,14 +403,14 @@ static int chain_complete(const sgl_level *lv, int b, int max) {
 static void check_complete(sgl_texture *t) {
   int f;
   sgl_texture_touch(t);
-  t->complete = chain_complete(t->level, t->base_level, t->max_level);
+  t->complete = chain_complete(t->target, t->level, t->base_level, t->max_level);
   if (t->target != GL_TEXTURE_CUBE_MAP || !t->complete) return;
   if (!t->faces) {
     t->complete = 0;
     return;
   }
   for (f = 0; f < 5; f++)
-    if (!chain_complete(t->faces[f], t->base_level, t->max_level)) t->complete = 0;
+    if (!chain_complete(t->target, t->faces[f], t->base_level, t->max_level)) t->complete = 0;
 }
 
 /* Gives the pixel store of image z of a 3D image of rows of height h:
@@ -406,6 +425,10 @@ static sgl_pixelstore image_store(const sgl_pixelstore *ps, int three, int h, in
 /* Tells if target is a target of glTexImage3D. */
 static int is_3d(GLenum target) { return target == GL_TEXTURE_3D || target == GL_PROXY_TEXTURE_3D; }
 
+/* Tells if the images of target have a depth: a 3D texture, or a 2D
+ * array texture (its layers). */
+static int has_depth(GLenum target) { return is_3d(target) || layer_dim(target) == 2; }
+
 /* The dimensions of the convolution for a copy to a 3D texture: 2 in
  * glCopyTexSubImage3D, else 0. */
 static int copy_dims;
@@ -416,7 +439,7 @@ static int copy_dims;
 static int image_dims(GLenum target) {
   if (copy_dims) return copy_dims;
   if (target == GL_TEXTURE_1D || target == GL_PROXY_TEXTURE_1D) return 1;
-  return is_3d(target) ? 3 : 2;
+  return has_depth(target) || layer_dim(target) ? 3 : 2;
 }
 
 /* Gives in *w and *h the size of a color image of target after the
@@ -433,7 +456,7 @@ static void reduced_size(sgl_context *c, GLenum target, GLenum format, int *w, i
  * (see reduced_size). Gives 0 for an invalid format or type. */
 static int unpack_images(const sgl_pixelstore *ps, GLenum target, int W, int H, int d, GLenum format,
                          GLenum type, const void *pixels, uint8_t *rgba) {
-  int z, ok = 1, three = is_3d(target);
+  int z, ok = 1, three = has_depth(target);
   sgl_pixel_dims = image_dims(target);
   sgl_pixel_reduce = 1;
   for (z = 0; z < d && ok; z++) {
@@ -467,7 +490,9 @@ static void generate_mipmaps(sgl_texture *t, int face) {
     const sgl_level *src = &lv[i];
     sgl_level *dst = &lv[i + 1];
     int w = src->width, h = src->height, d = src->depth, x, y, z;
-    int sx = w > 1 ? 2 : 1, sy = h > 1 ? 2 : 1, sz = d > 1 ? 2 : 1, n = sx * sy * sz;
+    /* The layers of an array texture are not made smaller. */
+    int ld = layer_dim(t->target);
+    int sx = w > 1 ? 2 : 1, sy = h > 1 && ld != 1 ? 2 : 1, sz = d > 1 && ld != 2 ? 2 : 1, n = sx * sy * sz;
     /* n is 2, 4 or 8: the mean is a shift, without a 64-bit division. */
     int sh = (sx > 1) + (sy > 1) + (sz > 1);
     int nw = w / sx, nh = h / sy, nd = d / sz;
@@ -536,11 +561,13 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
   sgl_texture *t;
   sgl_level *lv;
   GLenum base = base_format(internal);
-  int three = is_3d(target), db = three ? border : 0;
-  /* A 1D image has no border rows: tb is the border above and below. */
-  int tb = target == GL_TEXTURE_1D || target == GL_PROXY_TEXTURE_1D ? 0 : border;
+  int three = has_depth(target), ld = layer_dim(target), db = is_3d(target) ? border : 0;
+  /* A 1D image has no border rows: tb is the border above and below.
+   * The layers of an array texture have no border. */
+  int tb = target == GL_TEXTURE_1D || target == GL_PROXY_TEXTURE_1D || ld == 1 ? 0 : border;
   int wl = log2_exact(w - 2 * border), hl = log2_exact(h - 2 * tb), dl = log2_exact(d - 2 * db);
-  int max = three ? SGL_MAX_3D_TEXTURE_SIZE : SGL_MAX_TEXTURE_SIZE;
+  int max = is_3d(target) ? SGL_MAX_3D_TEXTURE_SIZE : SGL_MAX_TEXTURE_SIZE;
+  int hmax = ld == 1 ? SGL_MAX_ARRAY_TEXTURE_LAYERS : max, dmax = ld == 2 ? SGL_MAX_ARRAY_TEXTURE_LAYERS : max;
   int W, H, D = d, x, y, z, iw = w, ih = h;
   size_t n;
   /* The image of a gl call can be in the pixel unpack buffer. */
@@ -558,7 +585,7 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
   /* GL_ARB_texture_non_power_of_two: a size is not always a power of
    * two (then its log is -1). */
   if (level < 0 || level >= SGL_MAX_TEXTURE_LEVELS || border < 0 || border > 1 || w - 2 * border < 1 ||
-      h - 2 * tb < 1 || d - 2 * db < 1 || w > max + 2 || h > max + 2 || d > max + 2) {
+      h - 2 * tb < 1 || d - 2 * db < 1 || w > max + 2 || h > hmax + 2 || d > dmax + 2 || (ld && border)) {
     sgl_error(GL_INVALID_VALUE);
     return 0;
   }
@@ -574,7 +601,8 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
     return 0;
   }
   if (target == GL_PROXY_TEXTURE_2D || target == GL_PROXY_TEXTURE_1D || target == GL_PROXY_TEXTURE_3D ||
-      target == GL_PROXY_TEXTURE_CUBE_MAP || target == GL_PROXY_TEXTURE_RECTANGLE_ARB)
+      target == GL_PROXY_TEXTURE_CUBE_MAP || target == GL_PROXY_TEXTURE_RECTANGLE_ARB ||
+      target == GL_PROXY_TEXTURE_1D_ARRAY || target == GL_PROXY_TEXTURE_2D_ARRAY)
     return 1;
   t = bound(c, target);
   if (!t || face_of(target) < 0) {
@@ -760,7 +788,8 @@ void APIENTRY sgl_TexImage2D(GLenum target, GLint level, GLint internal, GLsizei
                              GLint border, GLenum format, GLenum type, const void *pixels) {
   sgl_context *c = sgl_ctx;
   if (target != GL_TEXTURE_2D && target != GL_PROXY_TEXTURE_2D && target != GL_PROXY_TEXTURE_CUBE_MAP &&
-      target != GL_TEXTURE_RECTANGLE_ARB && target != GL_PROXY_TEXTURE_RECTANGLE_ARB && !is_face(target)) {
+      target != GL_TEXTURE_RECTANGLE_ARB && target != GL_PROXY_TEXTURE_RECTANGLE_ARB && !is_face(target) &&
+      layer_dim(target) != 1) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
@@ -829,7 +858,7 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
   /* The image of a gl call can be in the pixel unpack buffer. */
   if (ps == &c->c.unpack && !sgl_pbo_unpack(c, &pixels, sgl_image3d_bytes(ps, w, h, d, format, type))) return;
   if (t) sgl_texture_touch(t);
-  int i, j, k, bx, by, three = is_3d(target), iw = w, ih = h;
+  int i, j, k, bx, by, three = has_depth(target), iw = w, ih = h;
   if (!t) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -940,7 +969,8 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
 /* glTexSubImage2D: changes a rectangle of a level of the 2D texture. */
 void APIENTRY sgl_TexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei w, GLsizei h,
                                 GLenum format, GLenum type, const void *pixels) {
-  if (target != GL_TEXTURE_2D && target != GL_TEXTURE_RECTANGLE_ARB && !is_face(target)) {
+  if (target != GL_TEXTURE_2D && target != GL_TEXTURE_RECTANGLE_ARB && !is_face(target) &&
+      target != GL_TEXTURE_1D_ARRAY) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
@@ -1039,7 +1069,7 @@ void APIENTRY sgl_CopyTexImage2D(GLenum target, GLint level, GLenum internal, GL
   sgl_context *c = sgl_ctx;
   uint8_t *p;
   if (!sgl_fb_ready(c)) return;
-  if (is_3d(target)) {
+  if (has_depth(target)) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
@@ -1064,7 +1094,7 @@ void APIENTRY sgl_CopyTexImage1D(GLenum target, GLint level, GLenum internal, GL
   sgl_context *c = sgl_ctx;
   uint8_t *p;
   if (!sgl_fb_ready(c)) return;
-  if (is_3d(target)) {
+  if (has_depth(target)) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
@@ -1126,7 +1156,7 @@ void APIENTRY sgl_CopyTexSubImage1D(GLenum target, GLint level, GLint xoff, GLin
 void APIENTRY sgl_TexImage3D(GLenum target, GLint level, GLint internal, GLsizei w, GLsizei h,
                              GLsizei d, GLint border, GLenum format, GLenum type, const void *pixels) {
   sgl_context *c = sgl_ctx;
-  if (!is_3d(target)) {
+  if (!has_depth(target)) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
@@ -1136,7 +1166,7 @@ void APIENTRY sgl_TexImage3D(GLenum target, GLint level, GLint internal, GLsizei
 /* glTexSubImage3D: changes a box of a level of the 3D texture. */
 void APIENTRY sgl_TexSubImage3D(GLenum target, GLint level, GLint x, GLint y, GLint z, GLsizei w,
                                 GLsizei h, GLsizei d, GLenum format, GLenum type, const void *pixels) {
-  if (target != GL_TEXTURE_3D) {
+  if (target != GL_TEXTURE_3D && target != GL_TEXTURE_2D_ARRAY) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
@@ -1150,7 +1180,7 @@ void APIENTRY sgl_CopyTexSubImage3D(GLenum target, GLint level, GLint xoff, GLin
   sgl_context *c = sgl_ctx;
   uint8_t *p;
   if (!sgl_fb_ready(c)) return;
-  if (target != GL_TEXTURE_3D) {
+  if (target != GL_TEXTURE_3D && target != GL_TEXTURE_2D_ARRAY) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
@@ -1711,7 +1741,7 @@ void APIENTRY sgl_BindTexture(GLenum target, GLuint name) {
   sgl_shared *s = c->shared;
   sgl_texture *t;
   if (target != GL_TEXTURE_1D && target != GL_TEXTURE_2D && target != GL_TEXTURE_3D &&
-      target != GL_TEXTURE_CUBE_MAP && target != GL_TEXTURE_RECTANGLE_ARB) {
+      target != GL_TEXTURE_CUBE_MAP && target != GL_TEXTURE_RECTANGLE_ARB && !layer_dim(target)) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
@@ -1719,6 +1749,8 @@ void APIENTRY sgl_BindTexture(GLenum target, GLuint name) {
     t = target == GL_TEXTURE_2D ? &c->default_2d
         : target == GL_TEXTURE_3D ? &c->default_3d
         : target == GL_TEXTURE_RECTANGLE_ARB ? &c->default_rect
+        : target == GL_TEXTURE_1D_ARRAY ? &c->default_1d_array
+        : target == GL_TEXTURE_2D_ARRAY ? &c->default_2d_array
         : target == GL_TEXTURE_CUBE_MAP ? &c->default_cube : &c->default_1d;
   } else {
     t = sgl_find_texture(s, name);
@@ -1744,6 +1776,10 @@ void APIENTRY sgl_BindTexture(GLenum target, GLuint name) {
     c->tex_cube[c->a.active_texture] = t;
   else if (target == GL_TEXTURE_RECTANGLE_ARB)
     c->tex_rect[c->a.active_texture] = t;
+  else if (target == GL_TEXTURE_1D_ARRAY)
+    c->tex_1d_array[c->a.active_texture] = t;
+  else if (target == GL_TEXTURE_2D_ARRAY)
+    c->tex_2d_array[c->a.active_texture] = t;
   else
     c->tex_1d[c->a.active_texture] = t;
 }
@@ -1768,6 +1804,8 @@ void APIENTRY sgl_DeleteTextures(GLsizei n, const GLuint *textures) {
       if (c->tex_3d[u] == t) c->tex_3d[u] = &c->default_3d;
       if (c->tex_cube[u] == t) c->tex_cube[u] = &c->default_cube;
       if (c->tex_rect[u] == t) c->tex_rect[u] = &c->default_rect;
+      if (c->tex_1d_array[u] == t) c->tex_1d_array[u] = &c->default_1d_array;
+      if (c->tex_2d_array[u] == t) c->tex_2d_array[u] = &c->default_2d_array;
     }
     sgl_fb_texture_deleted(c, t);
     {

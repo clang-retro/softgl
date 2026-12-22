@@ -704,7 +704,10 @@ static void predefine(pp *s, const char *name) {
  * softgl. */
 static void set_version(pp *s, int version) {
   s->version = version;
-  if (version != 100) return;
+  if (version != 100) {
+    predefine(s, "GL_EXT_texture_array");
+    return;
+  }
   predefine(s, "GL_ES");
   predefine(s, "GL_FRAGMENT_PRECISION_HIGH");
   predefine(s, "GL_OES_standard_derivatives");
@@ -712,7 +715,8 @@ static void set_version(pp *s, int version) {
 
 /* Tells if softgl has the GLSL extension name. */
 static int has_extension(const pp *s, const char *name) {
-  return s->version == 100 && strcmp(name, "GL_OES_standard_derivatives") == 0;
+  if (s->version == 100) return strcmp(name, "GL_OES_standard_derivatives") == 0;
+  return strcmp(name, "GL_EXT_texture_array") == 0;
 }
 
 /* The state of one #if group. */
@@ -830,8 +834,8 @@ glsl_token *glsl_preprocess(glsl_arena *a, const char *src, sgl_strbuf *log, int
           set_version(&s, (int)args[0].ival);
         }
       } else if (strcmp(name, "extension") == 0) {
-        /* The only GLSL extension of softgl is
-         * GL_OES_standard_derivatives of GLSL ES. For the others, "all"
+        /* The GLSL extensions of softgl are GL_OES_standard_derivatives
+         * of GLSL ES and GL_EXT_texture_array. For the others, "all"
          * with warn or disable is correct, "require" is an error, and the
          * others warn. */
         const char *ext = nd >= 1 && args[0].kind == TK_IDENT ? args[0].text : NULL;
