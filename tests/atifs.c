@@ -251,8 +251,18 @@ static void test_errors(void) {
   check("glBindFragmentShaderATI in a definition", glGetError() == GL_INVALID_OPERATION);
   glPassTexCoordATI(GL_REG_0_ATI, GL_REG_1_ATI, GL_SWIZZLE_STR_ATI);
   check("a register as coordinates in the first pass", glGetError() == GL_INVALID_OPERATION);
-  glSampleMapATI(GL_REG_2_ATI, GL_TEXTURE0_ARB, GL_SWIZZLE_STR_ATI);
-  check("a sample into a register with no texture unit", glGetError() == GL_INVALID_ENUM);
+  {
+    /* A register past the last texture unit (only with fewer units than
+     * registers), and a register past REG_5_ATI. */
+    GLint units = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_UNITS, &units);
+    if (units < 6) {
+      glSampleMapATI(GL_REG_0_ATI + (GLuint)units, GL_TEXTURE0_ARB, GL_SWIZZLE_STR_ATI);
+      check("a sample into a register with no texture unit", glGetError() == GL_INVALID_ENUM);
+    }
+    glSampleMapATI(GL_REG_5_ATI + 1, GL_TEXTURE0_ARB, GL_SWIZZLE_STR_ATI);
+    check("a sample into a register past REG_5_ATI", glGetError() == GL_INVALID_ENUM);
+  }
   glColorFragmentOp3ATI(GL_MAD_ATI, GL_REG_0_ATI, GL_NONE, GL_NONE, GL_CON_0_ATI, GL_NONE, GL_NONE, GL_CON_1_ATI,
                         GL_NONE, GL_NONE, GL_CON_2_ATI, GL_NONE, GL_NONE);
   check("three different constants", glGetError() == GL_INVALID_OPERATION);

@@ -39,7 +39,7 @@ The status words are:
 | 1.2 | Separate specular color, rescale normal | Done | |
 | 1.2 | Edge clamp, LOD control, `glDrawRangeElements` | Done | |
 | 1.2 | Imaging subset (`GL_ARB_imaging`) | Done | `tests/imaging.c`. All the stages and functions. `GL_REDUCE` makes a texture image smaller. |
-| 1.3 | Multitexture, cube maps, compressed textures | Done | `tests/gl13.c`. 2 texture units by default. |
+| 1.3 | Multitexture, cube maps, compressed textures | Done | `tests/gl13.c`, `tests/d3d.c`. 8 texture units by default. |
 | 1.3 | `GL_COMBINE`, `GL_ADD`, `GL_DOT3`, border clamp | Done | |
 | 1.3 | Multisample | State only | `GL_SAMPLE_BUFFERS` is 0. |
 | 1.3 | Transpose matrices | Done | |
@@ -119,5 +119,5 @@ These extensions are in the extension string.
 | `GL_ARB_pixel_buffer_object` | Done | `tests/pbo.c`. All the pixel commands that read or write an image. |
 | `GL_NV_register_combiners`, `GL_NV_register_combiners2` | Done | `tests/combiners.c`. 8 general stages and the constants of each stage. Refer to "Vendor shader extensions" in `software-opengl.md`. |
 | `GL_NV_vertex_program`, `GL_NV_vertex_program1_1` | Partial | `tests/nvvp.c`. The programs, the vertex state programs, the tracked matrices and the attribute arrays. There are no evaluator maps of the vertex attributes. |
-| `GL_ATI_fragment_shader` | Done | `tests/atifs.c`. 6 registers, 8 constants, 2 passes. 2 texture units. |
+| `GL_ATI_fragment_shader` | Done | `tests/atifs.c`. 6 registers, 8 constants, 2 passes. |
 | `GL_ARB_shader_objects`, `GL_ARB_vertex_shader`, `GL_ARB_fragment_shader`, `GL_ARB_shading_language_100` | Done | `tests/glsl.c`. The ARB names of the GLSL functions. |

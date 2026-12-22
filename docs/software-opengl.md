@@ -207,7 +207,7 @@ OpenGL 1.2 and GLSL 1.10. It exports the OpenGL 1.1 functions, as
   coordinates. `glMultiDrawArrays` and `glMultiDrawElements` draw
   some ranges of the arrays in one call.
 - Normals: `GL_NORMALIZE` and `GL_RESCALE_NORMAL`.
-- Multitexture: 2 texture units (see below). Each unit has its own
+- Multitexture: 8 texture units (see below). Each unit has its own
   enables, binding, environment, coordinate generation, texture
   matrix, current coordinates and coordinate array.
 - Per-fragment operations: fog, scissor, alpha test, stencil (with
@@ -457,9 +457,9 @@ The vertex programs of NVIDIA (`GL_NV_vertex_program` and
 The fragment shaders of ATI (`GL_ATI_fragment_shader`):
 
 - There are 6 registers, 8 constants and 2 passes of 8 instruction
-  pairs. The texture units are 2, thus `glSampleMapATI` and
-  `glPassTexCoordATI` can write only `GL_REG_0_ATI` and
-  `GL_REG_1_ATI`. The color instruction and the alpha instruction of a
+  pairs. `glSampleMapATI` and `glPassTexCoordATI` can write a register
+  only when a texture unit has the same number (all 6 registers with
+  the default 8 units). The color instruction and the alpha instruction of a
   pair read the registers before the pair writes them.
 - softgl writes a fragment program for the shader at the first
   primitive after `glEndFragmentShaderATI`, and again when the enabled
@@ -614,9 +614,9 @@ the texture matrix.
 
 ### Texture units
 
-The number of texture units is `SGL_MAX_TEXTURE_UNITS` (default 2,
-maximum 32). Each unit adds 16 bytes to each vertex and some time to
-each textured pixel. A build for a small machine can set 1:
+The number of texture units is `SGL_MAX_TEXTURE_UNITS` (default 8, as
+the 8 texture stages of Direct3D 8 and 9, maximum 32). Each unit adds
+16 bytes to each vertex. A build for a small machine can set 1:
 
 ```sh
 make CFLAGS="-O2 -DSGL_MAX_TEXTURE_UNITS=1"
@@ -625,7 +625,12 @@ make CFLAGS="-O2 -DSGL_MAX_TEXTURE_UNITS=1"
 The units apply in order: unit 0 uses the primary color, and each
 next unit uses the result of the unit before it. The rasterizer does
 the work only for the units that have a texture on. Thus a program
-that uses one unit is not slower with 2 units in the build.
+that uses one unit is almost as fast with 8 units in the build as
+with 2. A test with 20,000 small lit triangles in each frame gave 3%
+more instructions with 8 units.
+
+The Glide and Warp3D back ends use the hardware only when units 2 to 7
+are off.
 
 ### 3D textures
 
@@ -903,6 +908,8 @@ removes these two functions from `dispatch.c`.
 | `sgl_destroy_context` | Destroys a context. |
 | `sgl_make_current` | Makes a context the current context of the thread. |
 | `sgl_set_buffer` | Gives the color buffer to the context. The context makes its depth, stencil and accumulation buffers in the same size. |
+| `sgl_set_depth_buffer` | Gives depth and stencil memory of the caller to the context (see below). |
+| `sgl_depth_bits` | Gives the bits of each depth buffer element: 16 or 32. |
 | `sgl_copy_context` | Copies attribute groups (`wglCopyContext`). |
 | `sgl_share_lists` | Shares display lists (`wglShareLists`). |
 | `sgl_get_proc` | Gives an extension function by its name (`wglGetProcAddress`). |
@@ -910,6 +917,25 @@ removes these two functions from `dispatch.c`.
 The color buffer has one 32-bit value for each pixel, `0xAARRGGBB` in
 the byte order of the machine. The top row is first. The width and the
 height must not be more than 32767 pixels.
+
+`sgl_set_depth_buffer(ctx, depth, stencil)` lets a layer keep more than
+one depth buffer, for example one for each Direct3D depth stencil
+surface. Each surface keeps its contents when the layer changes the
+render target. Obey these rules:
+
+- Call it after `sgl_set_buffer`. The memory has the size of that
+  buffer.
+- `depth` holds width x height elements of `sgl_depth_bits()` bits
+  (`uint16_t` or `uint32_t`). The top row is first, and there is no
+  gap between rows. 0 is the near value. The far value is `0xFFFF`
+  for 16 bits, and `0x7FFFFFFF` or more for 32 bits.
+- `stencil` holds width x height bytes, in the same order.
+- The memory must stay valid while the context uses it. softgl does
+  not free it.
+- `NULL` gives a buffer back to softgl. A new depth buffer is cleared
+  to the far value, and a new stencil buffer is cleared to 0.
+- `sgl_set_buffer` with a different size, and `sgl_set_backend`, give
+  both buffers back to softgl.
 
 To use the renderer on a different system, write a file that has the
 same function as `opengl_soft.cpp`: give a buffer to the context, and
@@ -960,6 +986,10 @@ values that OpenGL gives back:
   display list, a texture with perspective, vertex arrays, an
   evaluator mesh, blending and the scissor. The output is
   `PASS softgl render`.
+- `tests/d3d.c`: the features that a Direct3D layer uses: 8 texture
+  units (the fixed function and a fragment program), and depth and
+  stencil memory of the caller (`sgl_set_depth_buffer`). The output is
+  `PASS softgl d3d`.
 - `tests/gl11.c`: points, selection, feedback, the logical operation,
   the polygon stipple, color index images through the pixel maps,
   stencil and depth images, GLU NURBS (drawn and tessellated), and
