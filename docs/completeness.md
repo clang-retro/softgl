@@ -95,6 +95,7 @@ These extensions are in the extension string.
 | `GL_EXT_texture_mirror_clamp`, `GL_ATI_texture_mirror_once` | Done | `tests/d3d.c`. |
 | `GL_ATI_texture_env_combine3` | Done | `tests/d3d.c`. |
 | `GL_EXT_framebuffer_sRGB` | Done | `tests/d3d.c`. Blending is linear. 8-bit tables. |
+| `GL_EXT_texture_sRGB` | Done | `tests/gl21.c`. Texels become linear before the filter. Also the sRGB S3TC formats. |
 | `GL_SGIS_texture_lod`, `GL_EXT_texture_lod_bias`, `GL_SGIS_generate_mipmap` | Done | |
 | `GL_EXT_packed_pixels`, `GL_EXT_texture3D`, `GL_EXT_draw_range_elements` | Done | |
 | `GL_EXT_separate_specular_color`, `GL_EXT_rescale_normal` | Done | |

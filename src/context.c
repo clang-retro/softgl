@@ -43,7 +43,7 @@ static const char kExtensions[] =
     "GL_NV_register_combiners GL_NV_register_combiners2 GL_NV_vertex_program GL_NV_vertex_program1_1 "
     "GL_ATI_fragment_shader GL_ARB_shader_objects GL_ARB_vertex_shader GL_ARB_fragment_shader "
     "GL_ARB_shading_language_100 GL_ATI_texture_env_combine3 GL_EXT_texture_mirror_clamp "
-    "GL_ATI_texture_mirror_once GL_EXT_framebuffer_sRGB";
+    "GL_ATI_texture_mirror_once GL_EXT_framebuffer_sRGB GL_EXT_texture_sRGB";
 
 /* Records error e, if no error is recorded yet. */
 void sgl_error(GLenum e) {

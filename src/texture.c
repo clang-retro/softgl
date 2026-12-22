@@ -239,8 +239,34 @@ static GLenum base_format(GLint internal) {
     case GL_COLOR_INDEX1_EXT: case GL_COLOR_INDEX2_EXT: case GL_COLOR_INDEX4_EXT:
     case GL_COLOR_INDEX8_EXT: case GL_COLOR_INDEX12_EXT: case GL_COLOR_INDEX16_EXT:
       return GL_COLOR_INDEX;
+    /* GL_EXT_texture_sRGB (OpenGL 2.1). */
+    case GL_SRGB_EXT: case GL_SRGB8_EXT: case GL_COMPRESSED_SRGB_EXT: case GL_COMPRESSED_SRGB_S3TC_DXT1_EXT:
+      return GL_RGB;
+    case GL_SRGB_ALPHA_EXT: case GL_SRGB8_ALPHA8_EXT: case GL_COMPRESSED_SRGB_ALPHA_EXT:
+    case GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT: case GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT3_EXT:
+    case GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT:
+      return GL_RGBA;
+    case GL_SLUMINANCE_EXT: case GL_SLUMINANCE8_EXT: case GL_COMPRESSED_SLUMINANCE_EXT:
+      return GL_LUMINANCE;
+    case GL_SLUMINANCE_ALPHA_EXT: case GL_SLUMINANCE8_ALPHA8_EXT: case GL_COMPRESSED_SLUMINANCE_ALPHA_EXT:
+      return GL_LUMINANCE_ALPHA;
     default:
       return 0;
+  }
+}
+
+/* Tells if an internal format is an sRGB format (see sgl.h). */
+int sgl_is_srgb(GLenum internal) { return internal >= GL_SRGB_EXT && internal <= GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT; }
+
+/* Gives the S3TC format with the same blocks as an sRGB S3TC format,
+ * or format for another format. */
+static GLenum linear_s3tc(GLenum format) {
+  switch (format) {
+    case GL_COMPRESSED_SRGB_S3TC_DXT1_EXT: return GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
+    case GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT: return GL_COMPRESSED_RGBA_S3TC_DXT1_EXT;
+    case GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT3_EXT: return GL_COMPRESSED_RGBA_S3TC_DXT3_EXT;
+    case GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT: return GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
+    default: return format;
   }
 }
 
@@ -1838,7 +1864,7 @@ void APIENTRY sgl_MultiTexCoord4f(GLenum target, GLfloat s, GLfloat t, GLfloat r
  * a format that is not compressed. An S3TC block is 4 x 4 texels, an
  * FXT1 block is 8 x 4 texels. */
 static int s3tc_block_bytes(GLenum format) {
-  switch (format) {
+  switch (linear_s3tc(format)) {
     case GL_COMPRESSED_RGB_S3TC_DXT1_EXT: case GL_COMPRESSED_RGBA_S3TC_DXT1_EXT: return 8;
     case GL_COMPRESSED_RGBA_S3TC_DXT3_EXT: case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT: return 16;
     case GL_COMPRESSED_RGB_FXT1_3DFX: case GL_COMPRESSED_RGBA_FXT1_3DFX: return 16;
@@ -1849,6 +1875,7 @@ static int s3tc_block_bytes(GLenum format) {
 /* Gives the width in texels of a block of a compressed format: 8 for
  * FXT1, else 4. */
 static int block_width(GLenum format) {
+  format = linear_s3tc(format);
   return format == GL_COMPRESSED_RGB_FXT1_3DFX || format == GL_COMPRESSED_RGBA_FXT1_3DFX ? 8 : 4;
 }
 
@@ -2016,6 +2043,7 @@ static void decode_dxt5_alpha(const uint8_t *p, uint8_t out[16][4]) {
  * first, as the blocks are). */
 static void s3tc_decode(GLenum format, int w, int h, const uint8_t *src, uint8_t *rgba) {
   int bx, by, i, bytes = s3tc_block_bytes(format);
+  format = linear_s3tc(format);
   if (block_width(format) == 8) {
     /* FXT1: blocks of 8 x 4 texels. */
     for (by = 0; by < (h + 3) / 4; by++)
