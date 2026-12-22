@@ -225,8 +225,45 @@ void APIENTRY sgl_CompileShader(GLuint shader) {
   free(o->log.s);
   memset(&o->log, 0, sizeof o->log);
   glsl_unit_free(o->unit);
-  o->unit = glsl_compile(o->type == GL_FRAGMENT_SHADER, o->source ? o->source : "", &o->log);
+  o->unit = glsl_compile(o->type == GL_FRAGMENT_SHADER, o->source ? o->source : "", c->profile == SGL_PROFILE_ES2,
+                         &o->log);
   o->compiled = o->unit != NULL;
+}
+
+/* glReleaseShaderCompiler (OpenGL ES 2.0): the compiler keeps no
+ * memory between compilations, thus this does nothing. */
+void APIENTRY sgl_ReleaseShaderCompiler(void) {}
+
+/* glShaderBinary (OpenGL ES 2.0): softgl has no shader binary formats
+ * (GL_NUM_SHADER_BINARY_FORMATS is 0), thus each format is wrong. */
+void APIENTRY sgl_ShaderBinary(GLsizei count, const GLuint *shaders, GLenum binaryformat, const void *binary,
+                               GLsizei length) {
+  (void)shaders;
+  (void)binaryformat;
+  (void)binary;
+  if (!outside()) return;
+  sgl_error(count < 0 || length < 0 ? GL_INVALID_VALUE : GL_INVALID_ENUM);
+}
+
+/* glGetShaderPrecisionFormat (OpenGL ES 2.0): gives the range (as
+ * powers of 2) and the precision (in bits) of a precision qualifier.
+ * All the precisions are the same: a float is a float of 32 bits, and
+ * an int is a float with an exact integer value. */
+void APIENTRY sgl_GetShaderPrecisionFormat(GLenum shadertype, GLenum precisiontype, GLint *range,
+                                           GLint *precision) {
+  if (!outside()) return;
+  if ((shadertype != GL_VERTEX_SHADER && shadertype != GL_FRAGMENT_SHADER) || precisiontype < GL_LOW_FLOAT ||
+      precisiontype > GL_HIGH_INT) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  if (precisiontype <= GL_HIGH_FLOAT) {
+    range[0] = range[1] = 127;
+    *precision = 23;
+  } else {
+    range[0] = range[1] = 24;
+    *precision = 0;
+  }
 }
 
 /* glDeleteShader: deletes a shader. An attached shader stays until it
@@ -966,6 +1003,11 @@ int sgl_glsl_get(sgl_context *c, GLenum pname, GLfloat *v) {
     case GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS: v[0] = SGL_MAX_TEXTURE_UNITS; return 1;
     case GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS: v[0] = SGL_MAX_TEXTURE_UNITS; return 1;
     case GL_FRAGMENT_SHADER_DERIVATIVE_HINT: v[0] = (GLfloat)c->a.hint_derivative; return 1;
+    /* OpenGL ES 2.0 (GL_ARB_ES2_compatibility). */
+    case GL_MAX_VERTEX_UNIFORM_VECTORS: case GL_MAX_FRAGMENT_UNIFORM_VECTORS: v[0] = SGL_MAX_GLSL_UNIFORMS; return 1;
+    case GL_MAX_VARYING_VECTORS: v[0] = SGL_MAX_VARYINGS; return 1;
+    case GL_SHADER_COMPILER: v[0] = 1.0f; return 1;
+    case GL_NUM_SHADER_BINARY_FORMATS: v[0] = 0.0f; return 1;
     default: return 0;
   }
 }

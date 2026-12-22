@@ -38,8 +38,13 @@ GLfloat sgl_half_to_float(GLushort h) {
   return v;
 }
 
+/* Gives the type of an array: GL_HALF_FLOAT_OES (OpenGL ES 2.0) is
+ * GL_HALF_FLOAT. */
+GLenum sgl_array_type(GLenum type) { return type == GL_HALF_FLOAT_OES ? GL_HALF_FLOAT : type; }
+
 /* Sets the values of an array. */
 static void set_array(sgl_array *a, GLint size, GLenum type, GLsizei stride, const void *p) {
+  type = sgl_array_type(type);
   if (stride < 0 || elem_size(type) == 0) {
     sgl_error(stride < 0 ? GL_INVALID_VALUE : GL_INVALID_ENUM);
     return;

@@ -479,8 +479,9 @@ softgl has GLSL 1.20 and the shader and program objects of OpenGL 2.0
 and 2.1.
 It also has the same functions with the names of
 `GL_ARB_shader_objects`, `GL_ARB_vertex_shader`,
-`GL_ARB_fragment_shader` and `GL_ARB_shading_language_100`. The files
-are:
+`GL_ARB_fragment_shader` and `GL_ARB_shading_language_100`. It also
+compiles GLSL ES 1.00 (`#version 100`). Refer to
+[opengl-es.md](opengl-es.md). The files are:
 
 - `src/shader.c`: the shader and program objects, the uniforms and the
   attributes.
@@ -1265,6 +1266,9 @@ values that OpenGL gives back:
   fixed-point functions, `glGetFixedv`, the matrix queries, the point
   size array, paletted textures and texture rectangles. The output is
   `PASS softgl es1`.
+- `tests/es2.c`: OpenGL ES 2.0: the strings and limits, GLSL ES 1.00,
+  `GL_FIXED` and half-float attributes, a framebuffer object and a
+  vertex array object. The output is `PASS softgl es2`.
 - `tests/egl.c`: EGL 1.4: the configs, a pbuffer, a window with a
   present function, the errors, an OpenGL context and
   `eglGetProcAddress`. The output is `PASS softgl egl`.

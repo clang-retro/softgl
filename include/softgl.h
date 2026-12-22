@@ -42,7 +42,8 @@ sgl_context *sgl_create_context(sgl_context *share);
 sgl_context *sgl_create_index_context(sgl_context *share, int index_bits);
 
 /* Makes an OpenGL ES rendering context. version is 1 (OpenGL ES 1.1,
- * the common profile, which also runs OpenGL ES 1.0 programs). The context has the functions of OpenGL ES and
+ * the common profile, which also runs OpenGL ES 1.0 programs) or 2
+ * (OpenGL ES 2.0, with GLSL ES 1.00). The context has the functions of OpenGL ES and
  * of the OES extensions, and glGetString gives the OpenGL ES strings.
  * share is as for sgl_create_context. Gives NULL for a version that is
  * not available or when there is not sufficient memory. */
