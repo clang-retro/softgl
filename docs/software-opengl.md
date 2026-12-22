@@ -1102,6 +1102,7 @@ removes these two functions from `dispatch.c`.
 | `sgl_make_current` | Makes a context the current context of the thread. |
 | `sgl_set_buffer` | Gives the color buffer to the context. The context makes its depth, stencil and accumulation buffers in the same size. |
 | `sgl_set_depth_buffer` | Gives depth and stencil memory of the caller to the context (see below). |
+| `sgl_set_color_buffers` | Gives the window more color buffers of the caller, for multiple render targets (see below). |
 | `sgl_depth_bits` | Gives the bits of each depth buffer element: 16 or 32. |
 | `sgl_set_samples` | Gives the window 4 samples for each pixel, or removes them (see "Multisample"). |
 | `sgl_copy_context` | Copies attribute groups (`wglCopyContext`). |
@@ -1111,6 +1112,21 @@ removes these two functions from `dispatch.c`.
 The color buffer has one 32-bit value for each pixel, `0xAARRGGBB` in
 the byte order of the machine. The top row is first. The width and the
 height must not be more than 32767 pixels.
+
+`sgl_set_color_buffers(ctx, n, pixels, rowpixels)` gives the window the
+color buffers 1 to n, for the multiple render targets of Direct3D 9:
+
+- Buffer k gets `gl_FragData[k]` of a fragment shader. Without a
+  shader, it gets the color of buffer 0. Each buffer has its own blend.
+- `glClear` clears them with buffer 0.
+- Each buffer has the format, the width and the height of the buffer
+  of `sgl_set_buffer`. `rowpixels[i]` is the number of pixels from one
+  row to the next.
+- n is 0 (no extra buffers) to `GL_MAX_DRAW_BUFFERS` - 1.
+- Call it after `sgl_set_buffer`. A call to `sgl_set_buffer` removes the
+  extra buffers.
+- The extra buffers stay with the window while a framebuffer object is
+  bound.
 
 `sgl_set_depth_buffer(ctx, depth, stencil)` lets a layer keep more than
 one depth buffer, for example one for each Direct3D depth stencil

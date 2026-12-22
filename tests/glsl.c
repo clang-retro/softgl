@@ -877,6 +877,42 @@ static void test_fragment_lod(void) {
 }
 
 /* Runs the tests. */
+/* The window color buffers 1 and 2 of sgl_set_color_buffers get
+ * gl_FragData[1] and gl_FragData[2], and glClear clears them. */
+static void test_window_mrt(sgl_context *ctx) {
+  static uint32_t b1[W * H], b2[W * H];
+  void *bufs[2];
+  long rows[2] = {W, W};
+  GLuint p = program(NULL, "void main() {\n"
+                           "  gl_FragData[0] = vec4(1.0, 0.0, 0.0, 1.0);\n"
+                           "  gl_FragData[1] = vec4(0.0, 1.0, 0.0, 1.0);\n"
+                           "  gl_FragData[2] = vec4(0.0, 0.0, 1.0, 1.0);\n"
+                           "}\n");
+  bufs[0] = b1;
+  bufs[1] = b2;
+  memset(b1, 0x55, sizeof b1);
+  memset(b2, 0x55, sizeof b2);
+  reset();
+  check("a long row is refused", !sgl_set_color_buffers(ctx, 4, bufs, rows));
+  check("two extra color buffers", sgl_set_color_buffers(ctx, 2, bufs, rows));
+  glClearColor(0, 0, 0, 0);
+  glClear(GL_COLOR_BUFFER_BIT);
+  check("glClear clears buffer 1", (b1[5] & 0xFFFFFF) == 0);
+  if (p) {
+    glUseProgram(p);
+    fill();
+    glUseProgram(0);
+    glDeleteProgram(p);
+  }
+  expect("buffer 0 gets gl_FragData[0]", 32, 32, 0xFF0000, 0);
+  check("buffer 1 gets gl_FragData[1]", (b1[32 * W + 32] & 0xFFFFFF) == 0x00FF00);
+  check("buffer 2 gets gl_FragData[2]", (b2[32 * W + 32] & 0xFFFFFF) == 0x0000FF);
+  check("no extra color buffers", sgl_set_color_buffers(ctx, 0, NULL, NULL));
+  b1[0] = 0x123456;
+  glClear(GL_COLOR_BUFFER_BIT);
+  check("buffer 1 is no longer cleared", b1[0] == 0x123456);
+}
+
 int main(int argc, char **argv) {
   sgl_context *ctx;
   if (argc > 1) prefix = argv[1];
@@ -901,6 +937,7 @@ int main(int argc, char **argv) {
   test_noise();
   test_vertex_texture();
   test_fragment_lod();
+  test_window_mrt(ctx);
   test_glsl120();
   {
     GLenum e = glGetError();

@@ -529,6 +529,35 @@ int sgl_set_buffer(sgl_context *c, int w, int h, void *pixels, long rowpixels) {
   if (!c) return 0;
   f = sgl_fb_suspend(c);
   ok = set_buffer(c, w, h, pixels, rowpixels);
+  /* The extra color buffers have the old size. */
+  memset(c->mrt_color, 0, sizeof c->mrt_color);
+  c->mrt = 0;
+  sgl_fb_resume(c, f);
+  return ok;
+}
+
+/* Points the window color buffers 1 to n of a context at memory of the
+ * caller (see softgl.h). */
+int sgl_set_color_buffers(sgl_context *c, int n, void *const *pixels, const long *rowpixels) {
+  sgl_framebuffer *f;
+  int i;
+  int ok = 1;
+  if (!c || n < 0 || n >= SGL_MAX_DRAW_BUFFERS || (n && (!pixels || !rowpixels)) || c->index_mode)
+    return 0;
+  f = sgl_fb_suspend(c);
+  for (i = 0; i < n; i++)
+    if (!pixels[i] || rowpixels[i] < c->width) ok = 0;
+  if (ok && c->color) {
+    sgl_be_wait(c);
+    memset(c->mrt_color, 0, sizeof c->mrt_color);
+    for (i = 0; i < n; i++) {
+      c->mrt_color[i + 1] = (uint32_t *)pixels[i];
+      c->mrt_rowpixels[i + 1] = rowpixels[i];
+    }
+    c->mrt = n ? n + 1 : 0;
+  } else {
+    ok = 0;
+  }
   sgl_fb_resume(c, f);
   return ok;
 }

@@ -579,6 +579,9 @@ static void save_window(sgl_context *c) {
   w->be_user = c->be_user;
   memcpy(w->draw_buffers, c->a.draw_buffers, sizeof w->draw_buffers);
   w->read_buffer = c->a.read_buffer;
+  memcpy(w->mrt_color, c->mrt_color, sizeof w->mrt_color);
+  memcpy(w->mrt_rowpixels, c->mrt_rowpixels, sizeof w->mrt_rowpixels);
+  w->mrt = c->mrt;
   c->be = NULL;
   c->be_user = NULL;
 }
@@ -597,7 +600,9 @@ static void restore_window(sgl_context *c) {
   c->be = w->be;
   c->be_user = w->be_user;
   memcpy(c->a.draw_buffers, w->draw_buffers, sizeof c->a.draw_buffers);
-  c->mrt = 0;
+  memcpy(c->mrt_color, w->mrt_color, sizeof c->mrt_color);
+  memcpy(c->mrt_rowpixels, w->mrt_rowpixels, sizeof c->mrt_rowpixels);
+  c->mrt = w->mrt;
   c->a.read_buffer = w->read_buffer;
 }
 
