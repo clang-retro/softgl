@@ -11,7 +11,7 @@ Rage 128 card, on the graphics of a SiS 530 or SiS 620 chipset and on
 a 3Dlabs Permedia 2 card, on an S3 Savage3D, Savage/MX, Savage/IX or
 Savage4 card, on the graphics of an Intel i810 or i815 chipset, on an
 NVIDIA RIVA 128, TNT or TNT2 card and on an NVIDIA GeForce 256,
-GeForce2, GeForce3 or GeForce4 Ti card. The drivers for the Permedia 2,
+GeForce2, GeForce3, GeForce4 Ti or GeForce4 MX card. The drivers for the Permedia 2,
 the Savage, the i810 and the NVIDIA cards are not tested. The
 code is in
 `backends/glide/`.
@@ -958,20 +958,24 @@ in software:
 `backends/glide/glide_nv10.c` has the same Glide 2 functions for the
 Celsius 3D engine of the NVIDIA GeForce 256 (NV10, PCI ID 10DEh:0100h
 to 0103h), the GeForce2 MX (NV11, 0110h to 0113h) and the GeForce2 GTS
-family (NV15, 0150h to 0153h). The register facts come from the open
+family (NV15, 0150h to 0153h), and the GeForce4 MX (NV17, 0170h to
+017Ch, and NV18, 0181h to 018Dh). The register facts come from the open
 source NVIDIA drivers: the XFree86 4.3 `riva` driver (the fixed state
 of the NV10), the Mesa `nouveau` classic driver (`nv10_*.c`, the
 Celsius methods and the register combiners) and envytools. 86Box does
-not emulate the cards. **The driver is not tested.** The GeForce2 Go
-and the GeForce4 MX (NV17 and up) need other methods, and the driver
-does not find them. The GeForce3 and the GeForce4 Ti have their own
+not emulate the cards. **The driver is not tested.** The nForce
+graphics (NV1A and NV1F) use system memory, and the driver does not
+find them. The GeForce3 and the GeForce4 Ti have their own
 driver (see below).
 
 The driver does these steps:
 
 1. `grGlideInit` finds the card, enables its memory space and maps the
    registers (region 0, 16 MB). The Celsius class is 56h on the NV10
-   and 96h on the NV11 and the NV15.
+   and 96h on the NV11 and the NV15. On the NV17 and the NV18, it is
+   99h: the driver also sets the methods 1ACh, D84h and the enable of
+   the color mask, as the Mesa driver does. It does not use the
+   hierarchical Z buffer of these chips.
 2. `grSstWinOpen` sets a VBE mode of 16-bit color (5:6:5) with the
    linear frame buffer. Video memory holds two color buffers, a 16-bit
    Z buffer, the textures of TMU 0 and the textures of TMU 1. The top
