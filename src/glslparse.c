@@ -1,0 +1,2107 @@
+/* glslparse.c - the parser of the GLSL 1.10 compiler of the software
+ * OpenGL (see glsl.h).
+ *
+ * The parser reads the tokens of the preprocessor and makes the syntax
+ * tree. It also finds the symbols and the types of the expressions,
+ * gives the errors of the language, and computes the values of the
+ * constant expressions.
+ *
+ * The built-in variables, structures, constants and functions come
+ * from a prelude: a text in GLSL that the parser reads before each
+ * shader, with the names that start with "gl_" permitted.
+ *
+ * Part of clang-retro softgl, a software implementation of OpenGL.
+ * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+ */
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "glsl.h"
+
+/* ---- Types ---- */
+
+/* Gives a type of base with rows and cols. */
+static glsl_type mk_type(int base, int rows, int cols) {
+  glsl_type t;
+  memset(&t, 0, sizeof t);
+  t.base = (unsigned char)base;
+  t.rows = (unsigned char)rows;
+  t.cols = (unsigned char)cols;
+  return t;
+}
+
+/* Gives the registers of one element of type t (not of the array). */
+int glsl_elem_regs(const glsl_type *t) {
+  switch (t->base) {
+    case B_STRUCT: return t->st->regs;
+    case B_SAMPLER: return 1;
+    case B_VOID: case B_ERROR: return 0;
+    default: return t->cols;
+  }
+}
+
+/* Gives the registers of a value of type t. */
+int glsl_regs(const glsl_type *t) { return glsl_elem_regs(t) * (t->array ? t->array : 1); }
+
+/* Gives the components of a scalar, vector or matrix type, else 0. */
+int glsl_components(const glsl_type *t) {
+  if (t->array || t->base == B_STRUCT || t->base == B_SAMPLER || t->base == B_VOID || t->base == B_ERROR)
+    return 0;
+  return t->rows * t->cols;
+}
+
+/* Tells if the types a and b are the same. */
+int glsl_same_type(const glsl_type *a, const glsl_type *b) {
+  if (a->base != b->base || a->rows != b->rows || a->cols != b->cols || a->array != b->array) return 0;
+  if (a->base == B_SAMPLER) return a->sampler == b->sampler && a->shadow == b->shadow;
+  if (a->base == B_STRUCT) return a->st == b->st;
+  return 1;
+}
+
+/* Writes the name of type t into buf. */
+void glsl_type_name(const glsl_type *t, char *buf, size_t n) {
+  static const char *const samplers[] = {"sampler1D", "sampler2D", "sampler3D", "samplerCube", "sampler2DRect"};
+  char base[64];
+  switch (t->base) {
+    case B_VOID: strcpy(base, "void"); break;
+    case B_ERROR: strcpy(base, "<error>"); break;
+    case B_STRUCT: snprintf(base, sizeof base, "%s", t->st->name); break;
+    case B_SAMPLER:
+      snprintf(base, sizeof base, "%s%s", samplers[t->sampler < 5 ? t->sampler : 0], t->shadow ? "Shadow" : "");
+      break;
+    default:
+      if (t->cols > 1)
+        snprintf(base, sizeof base, "mat%d", t->cols);
+      else if (t->rows > 1)
+        snprintf(base, sizeof base, "%svec%d", t->base == B_BOOL ? "b" : t->base == B_INT ? "i" : "", t->rows);
+      else
+        strcpy(base, t->base == B_BOOL ? "bool" : t->base == B_INT ? "int" : "float");
+      break;
+  }
+  if (t->array)
+    snprintf(buf, n, "%s[%d]", base, t->array);
+  else
+    snprintf(buf, n, "%s", base);
+}
+
+/* Tells if t is a scalar of base. */
+static int is_scalar(const glsl_type *t, int base) {
+  return t->base == base && t->rows == 1 && t->cols == 1 && !t->array;
+}
+
+/* Tells if t is a scalar, a vector or a matrix of int or float. */
+static int is_numeric(const glsl_type *t) {
+  return (t->base == B_INT || t->base == B_FLOAT) && !t->array;
+}
+
+/* ---- The parser ---- */
+
+/* The state of the parser. */
+typedef struct parser {
+  glsl_arena *a;
+  sgl_strbuf *log;
+  glsl_unit *u;
+  glsl_token *t;
+  int n, pos;
+  int errors;
+  int prelude;                /* reading the prelude: "gl_" names are permitted */
+  glsl_symbol *scope;         /* the symbols, the innermost first */
+  int depth;                  /* the depth of the scopes: 0 is the outer level */
+  glsl_symbol *func;          /* the function being defined */
+  int loops;                  /* the loops around the statement */
+  glsl_node *inits_tail;
+} parser;
+
+/* Writes an error at line. */
+static void error(parser *p, int line, const char *fmt, ...) {
+  char buf[400];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(buf, sizeof buf, fmt, ap);
+  va_end(ap);
+  if (p->errors < 50) glsl_log(p->log, "ERROR", line, "%s", buf);
+  p->errors++;
+}
+
+/* Gives the current token. */
+static glsl_token *peek(parser *p) { return &p->t[p->pos]; }
+
+/* Gives the token n places on. */
+static glsl_token *peek_at(parser *p, int n) {
+  int i = p->pos + n;
+  return &p->t[i < p->n ? i : p->n - 1];
+}
+
+/* Gives the current token and goes to the next. */
+static glsl_token *next(parser *p) {
+  glsl_token *t = &p->t[p->pos];
+  if (t->kind != TK_EOF) p->pos++;
+  return t;
+}
+
+/* Goes past a token of kind when it is the current token. */
+static int accept(parser *p, int kind) {
+  if (peek(p)->kind == kind) {
+    next(p);
+    return 1;
+  }
+  return 0;
+}
+
+/* Gives a readable form of token t. */
+static const char *tok_text(const glsl_token *t) {
+  static const char *const names[] = {
+      "end of shader", NULL, NULL, NULL, NULL, "(", ")", "[", "]", "{", "}", ".", ",", ":", ";", "?", "+", "-",
+      "*", "/", "%", "++", "--", "!", "~", "<", ">", "<=", ">=", "==", "!=", "&&", "||", "^^", "&", "|", "^",
+      "<<", ">>", "=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=", "^=", "|=", "#", "end of line", NULL};
+  if (t->text) return t->text;
+  if (t->kind >= 0 && t->kind < (int)(sizeof names / sizeof names[0]) && names[t->kind]) return names[t->kind];
+  return "?";
+}
+
+/* Goes past a token of kind, or writes an error. */
+static int expect(parser *p, int kind, const char *what) {
+  if (accept(p, kind)) return 1;
+  error(p, peek(p)->line, "'%s' expected, not '%s'", what, tok_text(peek(p)));
+  return 0;
+}
+
+/* Tells if the current token is the identifier name. */
+static int is_word(parser *p, const char *name) {
+  return peek(p)->kind == TK_IDENT && strcmp(peek(p)->text, name) == 0;
+}
+
+/* Makes a node of kind at line. */
+static glsl_node *mk_node(parser *p, int kind, int line) {
+  glsl_node *n = (glsl_node *)glsl_alloc(p->a, sizeof *n);
+  if (!n) {
+    static glsl_node dummy;
+    memset(&dummy, 0, sizeof dummy);
+    dummy.type.base = B_ERROR;
+    return &dummy;
+  }
+  n->kind = kind;
+  n->line = line;
+  return n;
+}
+
+/* The type of an expression with an error. */
+static glsl_type err_type(void) { return mk_type(B_ERROR, 1, 1); }
+
+/* ---- Symbols ---- */
+
+/* Gives the symbol named name in the scopes, or NULL. */
+static glsl_symbol *lookup(parser *p, const char *name) {
+  glsl_symbol *s;
+  for (s = p->scope; s; s = s->next)
+    if (strcmp(s->name, name) == 0) return s;
+  return NULL;
+}
+
+/* Adds a symbol to the innermost scope. */
+static glsl_symbol *add_symbol(parser *p, const char *name, int kind) {
+  glsl_symbol *s = (glsl_symbol *)glsl_alloc(p->a, sizeof *s);
+  if (!s) return NULL;
+  s->name = name;
+  s->kind = kind;
+  s->global = p->depth == 0;
+  s->depth = p->depth;
+  s->stage = p->u->stage;
+  s->next = p->scope;
+  p->scope = s;
+  return s;
+}
+
+/* The words that GLSL 1.10 keeps for later use. */
+static const char *const reserved[] = {
+    "asm", "class", "union", "enum", "typedef", "template", "this", "packed", "goto", "switch", "default",
+    "inline", "noinline", "volatile", "public", "static", "extern", "external", "interface", "long",
+    "short", "double", "half", "fixed", "unsigned", "input", "output", "hvec2", "hvec3", "hvec4",
+    "dvec2", "dvec3", "dvec4", "fvec2", "fvec3", "fvec4", "sampler2DRect", "sampler3DRect",
+    "sampler2DRectShadow", "sizeof", "cast", "namespace", "using", "lowp", "mediump", "highp",
+    "precision", "invariant", "case", "flat", "smooth", "centroid", NULL};
+
+/* The words of the language. */
+static const char *const keywords[] = {
+    "attribute", "const", "uniform", "varying", "break", "continue", "do", "for", "while", "if", "else",
+    "in", "out", "inout", "float", "int", "void", "bool", "true", "false", "discard", "return", "mat2",
+    "mat3", "mat4", "vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4", "bvec2", "bvec3", "bvec4",
+    "sampler1D", "sampler2D", "sampler3D", "samplerCube", "sampler1DShadow", "sampler2DShadow", "struct",
+    NULL};
+
+/* Tells if name is a word of list. */
+static int in_list(const char *const *list, const char *name) {
+  int i;
+  for (i = 0; list[i]; i++)
+    if (strcmp(list[i], name) == 0) return 1;
+  return 0;
+}
+
+/* Checks that name can be the name of a new symbol at line. */
+static int check_name(parser *p, const char *name, int line) {
+  if (in_list(keywords, name) || in_list(reserved, name)) {
+    error(p, line, "'%s' is a reserved word", name);
+    return 0;
+  }
+  if (!p->prelude && strncmp(name, "gl_", 3) == 0) {
+    error(p, line, "names that start with 'gl_' are reserved");
+    return 0;
+  }
+  if (strstr(name, "__")) {
+    /* Reserved for the implementation; permitted with a warning in
+     * some implementations, an error here. */
+    error(p, line, "names with '__' are reserved");
+    return 0;
+  }
+  return 1;
+}
+
+/* ---- Constant values ---- */
+
+/* Makes a constant node of type t with the values v. */
+static glsl_node *mk_const(parser *p, int line, glsl_type t, const GLfloat *v) {
+  glsl_node *n = mk_node(p, N_CONST, line);
+  int k = glsl_components(&t);
+  n->type = t;
+  n->is_const = 1;
+  n->value = (GLfloat *)glsl_alloc(p->a, (size_t)(k ? k : 1) * sizeof(GLfloat));
+  if (n->value && v) memcpy(n->value, v, (size_t)k * sizeof(GLfloat));
+  return n;
+}
+
+/* Gives the value of a component of type base from a float: an int is
+ * cut toward 0, a bool is 1 or 0. */
+static GLfloat convert(int base, GLfloat v) {
+  if (base == B_INT) return v < 0.0f ? ceilf(v) : floorf(v);
+  if (base == B_BOOL) return v != 0.0f ? 1.0f : 0.0f;
+  return v;
+}
+
+/* Makes node n a constant with the value v (of its type), when the
+ * type has components. */
+static void set_const(parser *p, glsl_node *n, const GLfloat *v) {
+  int k = glsl_components(&n->type);
+  if (!k) return;
+  n->value = (GLfloat *)glsl_alloc(p->a, (size_t)k * sizeof(GLfloat));
+  if (!n->value) return;
+  memcpy(n->value, v, (size_t)k * sizeof(GLfloat));
+  n->is_const = 1;
+}
+
+/* Gives component i of a constant node (a scalar gives its value for
+ * each i). */
+static GLfloat cval(const glsl_node *n, int i) {
+  int k = glsl_components(&n->type);
+  return k == 1 ? n->value[0] : n->value[i < k ? i : k - 1];
+}
+
+/* ---- Types of the declarations ---- */
+
+static glsl_node *parse_expr(parser *p);
+static glsl_node *parse_assign(parser *p);
+static glsl_node *parse_cond(parser *p);
+static glsl_node *parse_statement(parser *p);
+static glsl_node *parse_block(parser *p, int new_scope);
+
+/* Gives the basic type named by word, or a type of base B_VOID with
+ * rows 0 when it is not a type name. */
+static glsl_type basic_type(const char *w) {
+  static const struct {
+    const char *name;
+    int base, rows, cols, sampler, shadow;
+  } types[] = {
+      {"void", B_VOID, 1, 1, 0, 0}, {"float", B_FLOAT, 1, 1, 0, 0}, {"int", B_INT, 1, 1, 0, 0},
+      {"bool", B_BOOL, 1, 1, 0, 0}, {"vec2", B_FLOAT, 2, 1, 0, 0}, {"vec3", B_FLOAT, 3, 1, 0, 0},
+      {"vec4", B_FLOAT, 4, 1, 0, 0}, {"ivec2", B_INT, 2, 1, 0, 0}, {"ivec3", B_INT, 3, 1, 0, 0},
+      {"ivec4", B_INT, 4, 1, 0, 0}, {"bvec2", B_BOOL, 2, 1, 0, 0}, {"bvec3", B_BOOL, 3, 1, 0, 0},
+      {"bvec4", B_BOOL, 4, 1, 0, 0}, {"mat2", B_FLOAT, 2, 2, 0, 0}, {"mat3", B_FLOAT, 3, 3, 0, 0},
+      {"mat4", B_FLOAT, 4, 4, 0, 0}, {"sampler1D", B_SAMPLER, 1, 1, SGL_TT_1D, 0},
+      {"sampler2D", B_SAMPLER, 1, 1, SGL_TT_2D, 0}, {"sampler3D", B_SAMPLER, 1, 1, SGL_TT_3D, 0},
+      {"samplerCube", B_SAMPLER, 1, 1, SGL_TT_CUBE, 0}, {"sampler1DShadow", B_SAMPLER, 1, 1, SGL_TT_1D, 1},
+      {"sampler2DShadow", B_SAMPLER, 1, 1, SGL_TT_2D, 1},
+  };
+  size_t i;
+  glsl_type t = mk_type(B_VOID, 0, 0);
+  for (i = 0; i < sizeof types / sizeof types[0]; i++)
+    if (strcmp(types[i].name, w) == 0) {
+      t = mk_type(types[i].base, types[i].rows, types[i].cols);
+      t.sampler = (unsigned char)types[i].sampler;
+      t.shadow = (unsigned char)types[i].shadow;
+      break;
+    }
+  return t;
+}
+
+/* Tells if the current token starts a type: a basic type, "struct" or
+ * the name of a structure. */
+static int at_type(parser *p) {
+  glsl_token *t = peek(p);
+  glsl_symbol *s;
+  if (t->kind != TK_IDENT) return 0;
+  if (basic_type(t->text).rows) return 1;
+  if (strcmp(t->text, "struct") == 0) return 1;
+  s = lookup(p, t->text);
+  return s && s->kind == SYM_STRUCT;
+}
+
+/* Tells if the current token is a qualifier. */
+static int at_qualifier(parser *p) {
+  return is_word(p, "const") || is_word(p, "attribute") || is_word(p, "uniform") || is_word(p, "varying");
+}
+
+/* Parses a constant integer expression for the size of an array. Gives
+ * the size, or 0 after an error. */
+static int parse_array_size(parser *p) {
+  int line = peek(p)->line;
+  glsl_node *e = parse_cond(p);
+  if (e->type.base == B_ERROR) return 0;
+  if (!is_scalar(&e->type, B_INT) || !e->is_const) {
+    error(p, line, "the size of an array must be a constant integer expression");
+    return 0;
+  }
+  if (e->value[0] < 1.0f) {
+    error(p, line, "the size of an array must be more than 0");
+    return 0;
+  }
+  return (int)e->value[0];
+}
+
+static glsl_type parse_type(parser *p);
+
+/* Parses a structure after "struct": its name (optional) and its
+ * members. */
+static glsl_type parse_struct(parser *p) {
+  glsl_struct *st = (glsl_struct *)glsl_alloc(p->a, sizeof *st);
+  glsl_member *members = (glsl_member *)glsl_alloc(p->a, 64 * sizeof *members);
+  int line = peek(p)->line, n = 0, reg = 0;
+  glsl_type t = err_type();
+  if (!st || !members) return t;
+  st->name = "";
+  if (peek(p)->kind == TK_IDENT) {
+    glsl_token *nt = next(p);
+    st->name = nt->text;
+  }
+  if (!expect(p, TK_LBRACE, "{")) return t;
+  while (peek(p)->kind != TK_RBRACE && peek(p)->kind != TK_EOF) {
+    glsl_type mt;
+    int mline = peek(p)->line;
+    if (at_qualifier(p)) error(p, mline, "a member of a structure cannot have a qualifier");
+    mt = parse_type(p);
+    if (mt.base == B_VOID) error(p, mline, "a member cannot be void");
+    if (mt.base == B_SAMPLER) error(p, mline, "a sampler in a structure is not supported");
+    do {
+      glsl_token *name = peek(p);
+      glsl_type it = mt;
+      int i;
+      if (!expect(p, TK_IDENT, "member name")) return t;
+      if (accept(p, TK_LBRACKET)) {
+        it.array = parse_array_size(p);
+        expect(p, TK_RBRACKET, "]");
+      }
+      for (i = 0; i < n; i++)
+        if (strcmp(members[i].name, name->text) == 0) error(p, name->line, "member '%s' is there two times", name->text);
+      if (n == 64) {
+        error(p, name->line, "too many members");
+        return t;
+      }
+      members[n].name = name->text;
+      members[n].type = it;
+      members[n].reg = reg;
+      members[n].comp = 0;
+      reg += glsl_regs(&it);
+      n++;
+    } while (accept(p, TK_COMMA));
+    expect(p, TK_SEMI, ";");
+  }
+  expect(p, TK_RBRACE, "}");
+  if (n == 0) error(p, line, "a structure needs a member");
+  st->n = n;
+  st->m = members;
+  st->regs = reg;
+  t = mk_type(B_STRUCT, 1, 1);
+  t.st = st;
+  if (st->name[0] && check_name(p, st->name, line)) {
+    glsl_symbol *old = lookup(p, st->name), *s;
+    if (old && old->depth == p->depth)
+      error(p, line, "'%s' is declared two times", st->name);
+    else if ((s = add_symbol(p, st->name, SYM_STRUCT)) != NULL)
+      s->type = t;
+  }
+  return t;
+}
+
+/* Parses a type: a basic type, a structure or the name of a structure. */
+static glsl_type parse_type(parser *p) {
+  glsl_token *t = peek(p);
+  glsl_type ty;
+  if (t->kind != TK_IDENT) {
+    error(p, t->line, "type expected, not '%s'", tok_text(t));
+    return err_type();
+  }
+  if (strcmp(t->text, "struct") == 0) {
+    next(p);
+    return parse_struct(p);
+  }
+  ty = basic_type(t->text);
+  if (ty.rows) {
+    next(p);
+    return ty;
+  }
+  {
+    glsl_symbol *s = lookup(p, t->text);
+    if (s && s->kind == SYM_STRUCT) {
+      next(p);
+      return s->type;
+    }
+  }
+  error(p, t->line, "'%s' is not a type", t->text);
+  next(p);
+  return err_type();
+}
+
+/* ---- Expressions ---- */
+
+/* Tells if node n can be the left side of an assignment, and writes an
+ * error when it cannot. whole is 0 when n is a part of the left side
+ * (the array of an element, for example). */
+static int lvalue(parser *p, glsl_node *n, int whole) {
+  switch (n->kind) {
+    case N_VAR: {
+      glsl_symbol *s = n->sym;
+      if (s->readonly || s->qual == Q_CONST || s->qual == Q_UNIFORM || s->qual == Q_ATTRIBUTE ||
+          (s->qual == Q_VARYING && s->stage == 1)) {
+        error(p, n->line, "'%s' cannot change", s->name);
+        return 0;
+      }
+      if (whole && n->type.array) {
+        error(p, n->line, "an array cannot be assigned");
+        return 0;
+      }
+      return 1;
+    }
+    case N_FIELD: case N_INDEX: return lvalue(p, n->a, 0);
+    case N_SWIZZLE: {
+      int i, k;
+      for (i = 0; i < n->nswz; i++)
+        for (k = 0; k < i; k++)
+          if (n->swz[i] == n->swz[k]) {
+            error(p, n->line, "a swizzle with a component two times cannot be assigned");
+            return 0;
+          }
+      return lvalue(p, n->a, 0);
+    }
+    default:
+      if (n->type.base != B_ERROR) error(p, n->line, "the left side cannot be assigned");
+      return 0;
+  }
+}
+
+/* Tells if node n can be the left side of an assignment. */
+static int check_lvalue(parser *p, glsl_node *n) { return lvalue(p, n, 1); }
+
+/* Makes the node of a variable. */
+static glsl_node *var_node(parser *p, glsl_symbol *s, int line) {
+  glsl_node *n = mk_node(p, N_VAR, line);
+  n->sym = s;
+  n->type = s->type;
+  if (s->has_value && s->value) set_const(p, n, s->value);
+  return n;
+}
+
+/* Makes the node of a[b]. */
+static glsl_node *index_node(parser *p, glsl_node *a, glsl_node *b, int line) {
+  glsl_node *n = mk_node(p, N_INDEX, line);
+  int size = 0;
+  n->a = a;
+  n->b = b;
+  if (a->type.base == B_ERROR || b->type.base == B_ERROR) {
+    n->type = err_type();
+    return n;
+  }
+  if (!is_scalar(&b->type, B_INT)) {
+    error(p, line, "an index must be an int");
+    n->type = err_type();
+    return n;
+  }
+  if (a->type.array) {
+    n->type = a->type;
+    n->type.array = 0;
+    size = a->type.array;
+  } else if (a->type.cols > 1 && (a->type.base == B_FLOAT)) {
+    n->type = mk_type(B_FLOAT, a->type.rows, 1);
+    size = a->type.cols;
+  } else if (a->type.rows > 1 && a->type.cols == 1 && a->type.base != B_STRUCT && a->type.base != B_SAMPLER) {
+    n->type = mk_type(a->type.base, 1, 1);
+    size = a->type.rows;
+  } else {
+    error(p, line, "only an array, a matrix or a vector can have an index");
+    n->type = err_type();
+    return n;
+  }
+  if (b->is_const) {
+    int i = (int)b->value[0];
+    if (i < 0 || i >= size) {
+      error(p, line, "index %d is out of range", i);
+      n->type = err_type();
+      return n;
+    }
+    if (a->is_const && glsl_components(&n->type)) {
+      int k = glsl_components(&n->type);
+      set_const(p, n, a->value + i * k);
+    }
+  }
+  return n;
+}
+
+/* Gives the component of swizzle letter c, or -1, and its set in *set
+ * (0: xyzw, 1: rgba, 2: stpq). */
+static int swizzle_comp(char c, int *set) {
+  static const char *const sets[3] = {"xyzw", "rgba", "stpq"};
+  int s;
+  for (s = 0; s < 3; s++) {
+    const char *f = strchr(sets[s], c);
+    if (f && c) {
+      *set = s;
+      return (int)(f - sets[s]);
+    }
+  }
+  return -1;
+}
+
+/* Makes the node of a.name: a member of a structure or a swizzle. */
+static glsl_node *field_node(parser *p, glsl_node *a, const char *name, int line) {
+  glsl_node *n;
+  if (a->type.base == B_ERROR) return a;
+  if (a->type.base == B_STRUCT && !a->type.array) {
+    int i;
+    glsl_struct *st = a->type.st;
+    for (i = 0; i < st->n; i++)
+      if (strcmp(st->m[i].name, name) == 0) break;
+    if (i == st->n) {
+      error(p, line, "'%s' has no member '%s'", st->name, name);
+      return mk_const(p, line, err_type(), NULL);
+    }
+    n = mk_node(p, N_FIELD, line);
+    n->a = a;
+    n->member = i;
+    n->type = st->m[i].type;
+    return n;
+  }
+  if ((a->type.base == B_FLOAT || a->type.base == B_INT || a->type.base == B_BOOL) && a->type.cols == 1 &&
+      !a->type.array && a->type.rows > 1) {
+    int i, set0 = -1, len = (int)strlen(name);
+    n = mk_node(p, N_SWIZZLE, line);
+    n->a = a;
+    if (len > 4) {
+      error(p, line, "a swizzle has 4 components or less");
+      n->type = err_type();
+      return n;
+    }
+    for (i = 0; i < len; i++) {
+      int set, c = swizzle_comp(name[i], &set);
+      if (c < 0 || c >= a->type.rows || (set0 >= 0 && set != set0)) {
+        error(p, line, "bad swizzle '%s'", name);
+        n->type = err_type();
+        return n;
+      }
+      set0 = set;
+      n->swz[i] = (unsigned char)c;
+    }
+    n->nswz = len;
+    n->type = mk_type(a->type.base, len, 1);
+    if (a->is_const) {
+      GLfloat v[4];
+      for (i = 0; i < len; i++) v[i] = a->value[n->swz[i]];
+      set_const(p, n, v);
+    }
+    return n;
+  }
+  error(p, line, "'.%s' needs a structure or a vector", name);
+  return mk_const(p, line, err_type(), NULL);
+}
+
+/* Gives the result type of the arithmetic a op b (op: TK_PLUS,
+ * TK_MINUS, TK_STAR or TK_SLASH), or an error type. */
+static glsl_type arith_type(parser *p, int op, const glsl_type *a, const glsl_type *b, int line) {
+  if (a->base == B_ERROR || b->base == B_ERROR) return err_type();
+  if (!is_numeric(a) || !is_numeric(b) || a->base != b->base) {
+    char x[64], y[64];
+    glsl_type_name(a, x, sizeof x);
+    glsl_type_name(b, y, sizeof y);
+    error(p, line, "no operation '%s' for %s and %s", op == TK_PLUS ? "+" : op == TK_MINUS ? "-" : op == TK_STAR ? "*" : "/",
+          x, y);
+    return err_type();
+  }
+  if (a->rows == 1 && a->cols == 1) return *b;
+  if (b->rows == 1 && b->cols == 1) return *a;
+  if (op == TK_STAR && (a->cols > 1 || b->cols > 1)) {
+    /* The products of linear algebra. */
+    if (a->cols > 1 && b->cols > 1 && a->cols == b->rows) return mk_type(B_FLOAT, a->rows, b->cols);
+    if (a->cols > 1 && b->cols == 1 && b->rows == a->cols) return mk_type(B_FLOAT, a->rows, 1);
+    if (a->cols == 1 && b->cols > 1 && a->rows == b->rows) return mk_type(B_FLOAT, b->cols, 1);
+  } else if (a->rows == b->rows && a->cols == b->cols) {
+    return *a;
+  }
+  error(p, line, "the sizes of the operands do not agree");
+  return err_type();
+}
+
+/* Folds the constant arithmetic of node n (a op b) when both are known
+ * and the operation is for each component. */
+static void fold_arith(parser *p, glsl_node *n) {
+  glsl_node *a = n->a, *b = n->b;
+  GLfloat v[16];
+  int i, k = glsl_components(&n->type);
+  if (!a->is_const || !b->is_const || !k) return;
+  if (n->op == TK_STAR && (a->type.cols > 1 || b->type.cols > 1) &&
+      !(a->type.rows == 1 && a->type.cols == 1) && !(b->type.rows == 1 && b->type.cols == 1))
+    return; /* linear algebra: not folded */
+  for (i = 0; i < k; i++) {
+    GLfloat x = cval(a, i), y = cval(b, i);
+    switch (n->op) {
+      case TK_PLUS: v[i] = x + y; break;
+      case TK_MINUS: v[i] = x - y; break;
+      case TK_STAR: v[i] = x * y; break;
+      default:
+        if (y == 0.0f) return; /* left for the run */
+        v[i] = n->type.base == B_INT ? convert(B_INT, x / y) : x / y;
+        break;
+    }
+  }
+  set_const(p, n, v);
+}
+
+/* Makes the node of a op b for the arithmetic, the comparisons and the
+ * logical operations. */
+static glsl_node *binary_node(parser *p, int op, glsl_node *a, glsl_node *b, int line) {
+  glsl_node *n = mk_node(p, N_BINARY, line);
+  n->op = op;
+  n->a = a;
+  n->b = b;
+  if (a->type.base == B_ERROR || b->type.base == B_ERROR) {
+    n->type = err_type();
+    return n;
+  }
+  switch (op) {
+    case TK_PLUS: case TK_MINUS: case TK_STAR: case TK_SLASH:
+      n->type = arith_type(p, op, &a->type, &b->type, line);
+      if (n->type.base != B_ERROR) fold_arith(p, n);
+      break;
+    case TK_LT: case TK_GT: case TK_LE: case TK_GE:
+      if (!((is_scalar(&a->type, B_FLOAT) && is_scalar(&b->type, B_FLOAT)) ||
+            (is_scalar(&a->type, B_INT) && is_scalar(&b->type, B_INT)))) {
+        error(p, line, "a comparison needs two int or two float scalars");
+        n->type = err_type();
+        break;
+      }
+      n->type = mk_type(B_BOOL, 1, 1);
+      if (a->is_const && b->is_const) {
+        GLfloat x = a->value[0], y = b->value[0], v;
+        v = (GLfloat)(op == TK_LT ? x < y : op == TK_GT ? x > y : op == TK_LE ? x <= y : x >= y);
+        set_const(p, n, &v);
+      }
+      break;
+    case TK_EQ: case TK_NE:
+      if (!glsl_same_type(&a->type, &b->type) || a->type.array || a->type.base == B_SAMPLER ||
+          a->type.base == B_VOID) {
+        error(p, line, "'%s' needs two values of the same type", op == TK_EQ ? "==" : "!=");
+        n->type = err_type();
+        break;
+      }
+      n->type = mk_type(B_BOOL, 1, 1);
+      if (a->is_const && b->is_const) {
+        int i, k = glsl_components(&a->type), eq = 1;
+        GLfloat v;
+        for (i = 0; i < k; i++)
+          if (a->value[i] != b->value[i]) eq = 0;
+        v = (GLfloat)(op == TK_EQ ? eq : !eq);
+        set_const(p, n, &v);
+      }
+      break;
+    case TK_XOR:
+      if (!is_scalar(&a->type, B_BOOL) || !is_scalar(&b->type, B_BOOL)) {
+        error(p, line, "'^^' needs two bool values");
+        n->type = err_type();
+        break;
+      }
+      n->type = mk_type(B_BOOL, 1, 1);
+      if (a->is_const && b->is_const) {
+        GLfloat v = (GLfloat)((a->value[0] != 0.0f) != (b->value[0] != 0.0f));
+        set_const(p, n, &v);
+      }
+      break;
+    default:
+      {
+        glsl_token t;
+        memset(&t, 0, sizeof t);
+        t.kind = op;
+        error(p, line, "operator '%s' is reserved", tok_text(&t));
+      }
+      n->type = err_type();
+      break;
+  }
+  return n;
+}
+
+/* Makes the node of a && b or a || b. */
+static glsl_node *logic_node(parser *p, int kind, glsl_node *a, glsl_node *b, int line) {
+  glsl_node *n = mk_node(p, kind, line);
+  n->a = a;
+  n->b = b;
+  n->type = mk_type(B_BOOL, 1, 1);
+  if (a->type.base == B_ERROR || b->type.base == B_ERROR) {
+    n->type = err_type();
+    return n;
+  }
+  if (!is_scalar(&a->type, B_BOOL) || !is_scalar(&b->type, B_BOOL)) {
+    error(p, line, "'%s' needs two bool values", kind == N_AND ? "&&" : "||");
+    n->type = err_type();
+    return n;
+  }
+  if (a->is_const && b->is_const) {
+    GLfloat v = (GLfloat)(kind == N_AND ? (a->value[0] != 0.0f && b->value[0] != 0.0f)
+                                        : (a->value[0] != 0.0f || b->value[0] != 0.0f));
+    set_const(p, n, &v);
+  }
+  return n;
+}
+
+/* Parses the arguments of a call after '(' up to ')': a list of nodes
+ * in *list; gives the count. "f(void)" has no arguments. */
+static int parse_args(parser *p, glsl_node **list) {
+  glsl_node *tail = NULL;
+  int n = 0;
+  *list = NULL;
+  if (accept(p, TK_RPAREN)) return 0;
+  if (is_word(p, "void") && peek_at(p, 1)->kind == TK_RPAREN) {
+    next(p);
+    next(p);
+    return 0;
+  }
+  do {
+    glsl_node *e = parse_assign(p);
+    if (tail)
+      tail->next = e;
+    else
+      *list = e;
+    tail = e;
+    n++;
+  } while (accept(p, TK_COMMA));
+  expect(p, TK_RPAREN, ")");
+  return n;
+}
+
+/* Makes the node of a constructor of type t with the arguments args (n
+ * of them), and checks them. */
+static glsl_node *ctor_node(parser *p, glsl_type t, glsl_node *args, int nargs, int line) {
+  glsl_node *n = mk_node(p, N_CTOR, line);
+  glsl_node *x;
+  int need, have = 0, i, known = 1;
+  n->type = t;
+  n->list = args;
+  for (x = args; x; x = x->next)
+    if (x->type.base == B_ERROR) {
+      n->type = err_type();
+      return n;
+    }
+  if (t.array) {
+    error(p, line, "arrays have no constructors in GLSL 1.10");
+    n->type = err_type();
+    return n;
+  }
+  if (t.base == B_STRUCT) {
+    glsl_struct *st = t.st;
+    if (nargs != st->n) {
+      error(p, line, "constructor of '%s' needs %d arguments", st->name, st->n);
+      n->type = err_type();
+      return n;
+    }
+    for (i = 0, x = args; x; x = x->next, i++)
+      if (!glsl_same_type(&x->type, &st->m[i].type)) {
+        error(p, line, "argument %d of the constructor of '%s' has the wrong type", i + 1, st->name);
+        n->type = err_type();
+        return n;
+      }
+    return n;
+  }
+  if (t.base == B_SAMPLER || t.base == B_VOID) {
+    error(p, line, "no constructor for this type");
+    n->type = err_type();
+    return n;
+  }
+  if (nargs == 0) {
+    error(p, line, "a constructor needs arguments");
+    n->type = err_type();
+    return n;
+  }
+  for (x = args; x; x = x->next) {
+    int k = glsl_components(&x->type);
+    if (!k || x->type.base == B_VOID) {
+      error(p, line, "bad argument of a constructor");
+      n->type = err_type();
+      return n;
+    }
+    if (!x->is_const) known = 0;
+  }
+  need = glsl_components(&t);
+  if (nargs == 1 && glsl_components(&args->type) == 1) {
+    /* One scalar: all the components, or the diagonal of a matrix. */
+    if (known) {
+      GLfloat v[16];
+      GLfloat s = convert(t.base, args->value[0]);
+      for (i = 0; i < need; i++) v[i] = t.cols > 1 ? (i % (t.rows + 1) == 0 ? s : 0.0f) : s;
+      set_const(p, n, v);
+    }
+    return n;
+  }
+  if (nargs == 1 && args->type.cols > 1 && t.cols > 1) {
+    error(p, line, "a matrix from a matrix is not in GLSL 1.10");
+    n->type = err_type();
+    return n;
+  }
+  /* The components of the arguments, in order. All of an argument must
+   * be used, except the last. */
+  for (x = args; x; x = x->next) {
+    if (have >= need) {
+      error(p, line, "too many arguments for the constructor");
+      n->type = err_type();
+      return n;
+    }
+    have += glsl_components(&x->type);
+  }
+  if (have < need && !(need == 1)) {
+    error(p, line, "not enough arguments for the constructor");
+    n->type = err_type();
+    return n;
+  }
+  if (known) {
+    GLfloat v[16];
+    int j = 0;
+    for (x = args; x && j < need; x = x->next) {
+      int k = glsl_components(&x->type);
+      for (i = 0; i < k && j < need; i++) v[j++] = convert(t.base, x->value[i]);
+    }
+    set_const(p, n, v);
+  }
+  return n;
+}
+
+/* Makes the mangled name of a function: its name and the types of its
+ * parameters. */
+static const char *mangle(parser *p, const char *name, const glsl_type *types, int n) {
+  char buf[512];
+  size_t len;
+  int i;
+  snprintf(buf, sizeof buf, "%s(", name);
+  for (i = 0; i < n; i++) {
+    char tn[64];
+    glsl_type_name(&types[i], tn, sizeof tn);
+    len = strlen(buf);
+    snprintf(buf + len, sizeof buf - len, "%s%s", i ? "," : "", tn);
+  }
+  len = strlen(buf);
+  snprintf(buf + len, sizeof buf - len, ")");
+  return glsl_strdup(p->a, buf, strlen(buf));
+}
+
+/* Makes the node of a call of the function named name with the
+ * arguments args. */
+static glsl_node *call_node(parser *p, const char *name, glsl_node *args, int nargs, int line) {
+  glsl_type types[32];
+  glsl_node *x, *n;
+  glsl_symbol *s, *found = NULL;
+  const char *m;
+  int i = 0, any = 0;
+  for (x = args; x; x = x->next) {
+    if (x->type.base == B_ERROR) return mk_const(p, line, err_type(), NULL);
+    if (i < 32) types[i++] = x->type;
+  }
+  if (nargs > 32) {
+    error(p, line, "too many arguments");
+    return mk_const(p, line, err_type(), NULL);
+  }
+  m = mangle(p, name, types, nargs);
+  for (s = p->scope; s; s = s->next) {
+    if (strcmp(s->name, name) != 0) continue;
+    if (s->kind != SYM_FUNC) {
+      if (!any) {
+        error(p, line, "'%s' is not a function", name);
+        return mk_const(p, line, err_type(), NULL);
+      }
+      break;
+    }
+    any = 1;
+    if (strcmp(s->mangled, m) == 0) {
+      found = s;
+      break;
+    }
+  }
+  if (!found) {
+    if (any)
+      error(p, line, "no function %s", m);
+    else
+      error(p, line, "'%s' is not declared", name);
+    return mk_const(p, line, err_type(), NULL);
+  }
+  /* The arguments of out and inout parameters must be able to change. */
+  for (i = 0, x = args; x; x = x->next, i++)
+    if (found->params[i].qual != Q_IN && !check_lvalue(p, x)) return mk_const(p, line, err_type(), NULL);
+  n = mk_node(p, found->builtin ? N_BUILTIN : N_CALL, line);
+  n->sym = found;
+  n->op = found->builtin;
+  n->list = args;
+  n->type = found->type;
+  return n;
+}
+
+/* Parses a primary expression: a name, a constant, a constructor, a
+ * call or an expression in parentheses. */
+static glsl_node *parse_primary(parser *p) {
+  glsl_token *t = peek(p);
+  int line = t->line;
+  switch (t->kind) {
+    case TK_INTCONST: {
+      GLfloat v = (GLfloat)t->ival;
+      next(p);
+      return mk_const(p, line, mk_type(B_INT, 1, 1), &v);
+    }
+    case TK_FLOATCONST: {
+      GLfloat v = (GLfloat)t->fval;
+      next(p);
+      return mk_const(p, line, mk_type(B_FLOAT, 1, 1), &v);
+    }
+    case TK_LPAREN: {
+      glsl_node *e;
+      next(p);
+      e = parse_expr(p);
+      expect(p, TK_RPAREN, ")");
+      return e;
+    }
+    case TK_IDENT: break;
+    default:
+      error(p, line, "expression expected, not '%s'", tok_text(t));
+      next(p);
+      return mk_const(p, line, err_type(), NULL);
+  }
+  if (strcmp(t->text, "true") == 0 || strcmp(t->text, "false") == 0) {
+    GLfloat v = t->text[0] == 't' ? 1.0f : 0.0f;
+    next(p);
+    return mk_const(p, line, mk_type(B_BOOL, 1, 1), &v);
+  }
+  if (at_type(p) && !is_word(p, "struct")) {
+    /* A constructor. */
+    glsl_type ty = parse_type(p);
+    glsl_node *args;
+    int nargs;
+    if (accept(p, TK_LBRACKET)) {
+      error(p, line, "arrays have no constructors in GLSL 1.10");
+      return mk_const(p, line, err_type(), NULL);
+    }
+    if (!expect(p, TK_LPAREN, "(")) return mk_const(p, line, err_type(), NULL);
+    nargs = parse_args(p, &args);
+    return ctor_node(p, ty, args, nargs, line);
+  }
+  next(p);
+  if (peek(p)->kind == TK_LPAREN) {
+    glsl_node *args;
+    int nargs;
+    next(p);
+    nargs = parse_args(p, &args);
+    return call_node(p, t->text, args, nargs, line);
+  }
+  {
+    glsl_symbol *s = lookup(p, t->text);
+    if (!s) {
+      error(p, line, "'%s' is not declared", t->text);
+      return mk_const(p, line, err_type(), NULL);
+    }
+    if (s->kind != SYM_VAR) {
+      error(p, line, "'%s' is not a variable", t->text);
+      return mk_const(p, line, err_type(), NULL);
+    }
+    return var_node(p, s, line);
+  }
+}
+
+/* Makes the node of ++ or -- (kind) on a. */
+static glsl_node *incdec_node(parser *p, int kind, glsl_node *a, int line) {
+  glsl_node *n = mk_node(p, kind, line);
+  n->a = a;
+  n->type = a->type;
+  if (a->type.base == B_ERROR) return n;
+  if (!is_numeric(&a->type)) {
+    error(p, line, "'++' and '--' need an int or float value");
+    n->type = err_type();
+    return n;
+  }
+  if (!check_lvalue(p, a)) n->type = err_type();
+  return n;
+}
+
+/* Parses a postfix expression: [index], .field, ++ and --. */
+static glsl_node *parse_postfix(parser *p) {
+  glsl_node *e = parse_primary(p);
+  for (;;) {
+    int line = peek(p)->line;
+    if (accept(p, TK_LBRACKET)) {
+      glsl_node *i = parse_expr(p);
+      expect(p, TK_RBRACKET, "]");
+      e = index_node(p, e, i, line);
+    } else if (accept(p, TK_DOT)) {
+      glsl_token *f = peek(p);
+      if (!expect(p, TK_IDENT, "name")) return mk_const(p, line, err_type(), NULL);
+      if (peek(p)->kind == TK_LPAREN) {
+        error(p, line, "methods are not in GLSL 1.10");
+        return mk_const(p, line, err_type(), NULL);
+      }
+      e = field_node(p, e, f->text, line);
+    } else if (accept(p, TK_INC)) {
+      e = incdec_node(p, N_POSTINC, e, line);
+    } else if (accept(p, TK_DEC)) {
+      e = incdec_node(p, N_POSTDEC, e, line);
+    } else {
+      return e;
+    }
+  }
+}
+
+/* Parses a unary expression: + - ! ++ -- and the postfix forms. */
+static glsl_node *parse_unary(parser *p) {
+  glsl_token *t = peek(p);
+  int line = t->line;
+  glsl_node *a, *n;
+  switch (t->kind) {
+    case TK_INC: next(p); return incdec_node(p, N_PREINC, parse_unary(p), line);
+    case TK_DEC: next(p); return incdec_node(p, N_PREDEC, parse_unary(p), line);
+    case TK_PLUS: case TK_MINUS: case TK_BANG: case TK_TILDE: break;
+    default: return parse_postfix(p);
+  }
+  next(p);
+  a = parse_unary(p);
+  if (t->kind == TK_PLUS) {
+    if (a->type.base != B_ERROR && !is_numeric(&a->type)) error(p, line, "'+' needs an int or float value");
+    return a;
+  }
+  n = mk_node(p, N_UNARY, line);
+  n->op = t->kind;
+  n->a = a;
+  n->type = a->type;
+  if (a->type.base == B_ERROR) return n;
+  if (t->kind == TK_TILDE) {
+    error(p, line, "operator '~' is reserved");
+    n->type = err_type();
+  } else if (t->kind == TK_MINUS) {
+    if (!is_numeric(&a->type)) {
+      error(p, line, "'-' needs an int or float value");
+      n->type = err_type();
+    } else if (a->is_const) {
+      GLfloat v[16];
+      int i, k = glsl_components(&a->type);
+      for (i = 0; i < k; i++) v[i] = -a->value[i];
+      set_const(p, n, v);
+    }
+  } else {
+    if (!is_scalar(&a->type, B_BOOL)) {
+      error(p, line, "'!' needs a bool value");
+      n->type = err_type();
+    } else if (a->is_const) {
+      GLfloat v = a->value[0] != 0.0f ? 0.0f : 1.0f;
+      set_const(p, n, &v);
+    }
+  }
+  return n;
+}
+
+/* Gives the precedence of a binary operator (higher binds tighter), or
+ * 0. */
+static int bin_prec(int kind) {
+  switch (kind) {
+    case TK_OR: return 1;
+    case TK_XOR: return 2;
+    case TK_AND: return 3;
+    case TK_BAR: return 4;
+    case TK_CARET: return 5;
+    case TK_AMP: return 6;
+    case TK_EQ: case TK_NE: return 7;
+    case TK_LT: case TK_GT: case TK_LE: case TK_GE: return 8;
+    case TK_SHL: case TK_SHR: return 9;
+    case TK_PLUS: case TK_MINUS: return 10;
+    case TK_STAR: case TK_SLASH: case TK_PERCENT: return 11;
+    default: return 0;
+  }
+}
+
+/* Parses the binary operators of precedence above prec. */
+static glsl_node *parse_binary(parser *p, int prec) {
+  glsl_node *a = parse_unary(p);
+  for (;;) {
+    glsl_token *t = peek(p);
+    int op = t->kind, q = bin_prec(op), line = t->line;
+    glsl_node *b;
+    if (!q || q <= prec) return a;
+    next(p);
+    b = parse_binary(p, q);
+    if (op == TK_AND)
+      a = logic_node(p, N_AND, a, b, line);
+    else if (op == TK_OR)
+      a = logic_node(p, N_OR, a, b, line);
+    else
+      a = binary_node(p, op, a, b, line);
+  }
+}
+
+/* Parses a ? b : c. */
+static glsl_node *parse_cond(parser *p) {
+  glsl_node *c = parse_binary(p, 0), *n, *a, *b;
+  int line = peek(p)->line;
+  if (!accept(p, TK_QUESTION)) return c;
+  a = parse_expr(p);
+  expect(p, TK_COLON, ":");
+  b = parse_assign(p);
+  n = mk_node(p, N_COND, line);
+  n->a = c;
+  n->b = a;
+  n->c = b;
+  n->type = a->type;
+  if (c->type.base == B_ERROR || a->type.base == B_ERROR || b->type.base == B_ERROR) {
+    n->type = err_type();
+    return n;
+  }
+  if (!is_scalar(&c->type, B_BOOL)) {
+    error(p, line, "the condition of '?:' must be a bool");
+    n->type = err_type();
+  } else if (!glsl_same_type(&a->type, &b->type) || a->type.array) {
+    error(p, line, "the two values of '?:' must have the same type");
+    n->type = err_type();
+  } else if (c->is_const && a->is_const && b->is_const) {
+    set_const(p, n, c->value[0] != 0.0f ? a->value : b->value);
+  }
+  return n;
+}
+
+/* Parses an assignment, or a conditional expression. */
+static glsl_node *parse_assign(parser *p) {
+  glsl_node *a = parse_cond(p), *b, *n;
+  glsl_token *t = peek(p);
+  int op, line = t->line;
+  switch (t->kind) {
+    case TK_ASSIGN: op = TK_ASSIGN; break;
+    case TK_ADD_ASSIGN: op = TK_PLUS; break;
+    case TK_SUB_ASSIGN: op = TK_MINUS; break;
+    case TK_MUL_ASSIGN: op = TK_STAR; break;
+    case TK_DIV_ASSIGN: op = TK_SLASH; break;
+    case TK_MOD_ASSIGN: case TK_SHL_ASSIGN: case TK_SHR_ASSIGN: case TK_AND_ASSIGN: case TK_XOR_ASSIGN:
+    case TK_OR_ASSIGN:
+      error(p, line, "operator '%s' is reserved", tok_text(t));
+      next(p);
+      parse_assign(p);
+      return mk_const(p, line, err_type(), NULL);
+    default: return a;
+  }
+  next(p);
+  b = parse_assign(p);
+  n = mk_node(p, N_ASSIGN, line);
+  n->op = op;
+  n->a = a;
+  n->b = b;
+  n->type = a->type;
+  if (a->type.base == B_ERROR || b->type.base == B_ERROR) {
+    n->type = err_type();
+    return n;
+  }
+  if (!check_lvalue(p, a)) {
+    n->type = err_type();
+    return n;
+  }
+  if (op == TK_ASSIGN) {
+    if (!glsl_same_type(&a->type, &b->type)) {
+      char x[64], y[64];
+      glsl_type_name(&a->type, x, sizeof x);
+      glsl_type_name(&b->type, y, sizeof y);
+      error(p, line, "cannot assign %s to %s", y, x);
+      n->type = err_type();
+    }
+  } else {
+    glsl_type r = arith_type(p, op, &a->type, &b->type, line);
+    if (r.base != B_ERROR && !glsl_same_type(&r, &a->type)) {
+      error(p, line, "the result of the operation does not fit the left side");
+      n->type = err_type();
+    }
+  }
+  return n;
+}
+
+/* Parses an expression with commas. */
+static glsl_node *parse_expr(parser *p) {
+  glsl_node *a = parse_assign(p);
+  while (peek(p)->kind == TK_COMMA) {
+    int line = next(p)->line;
+    glsl_node *n = mk_node(p, N_SEQ, line);
+    n->a = a;
+    n->b = parse_assign(p);
+    n->type = n->b->type;
+    a = n;
+  }
+  return a;
+}
+
+/* ---- Declarations ---- */
+
+/* Parses the qualifier of a declaration (or Q_NONE). */
+static int parse_qualifier(parser *p) {
+  if (is_word(p, "const")) {
+    next(p);
+    return Q_CONST;
+  }
+  if (is_word(p, "attribute")) {
+    next(p);
+    return Q_ATTRIBUTE;
+  }
+  if (is_word(p, "uniform")) {
+    next(p);
+    return Q_UNIFORM;
+  }
+  if (is_word(p, "varying")) {
+    next(p);
+    return Q_VARYING;
+  }
+  return Q_NONE;
+}
+
+/* Checks the type t and the qualifier q of a variable at line. */
+static void check_storage(parser *p, int q, const glsl_type *t, int line) {
+  if (p->prelude) return;
+  if (t->base == B_VOID) error(p, line, "a variable cannot be void");
+  if (q == Q_ATTRIBUTE) {
+    if (p->depth > 0) error(p, line, "attributes must be global");
+    if (p->u->stage != 0) error(p, line, "attributes are for vertex shaders");
+    if (!(t->base == B_FLOAT && !t->array)) error(p, line, "an attribute must be float, a vector or a matrix");
+  }
+  if (q == Q_VARYING) {
+    if (p->depth > 0) error(p, line, "varyings must be global");
+    if (t->base != B_FLOAT) error(p, line, "a varying must be float, a vector, a matrix or an array of these");
+  }
+  if (q == Q_UNIFORM && p->depth > 0) error(p, line, "uniforms must be global");
+  if (t->base == B_SAMPLER && q != Q_UNIFORM) error(p, line, "a sampler must be a uniform");
+}
+
+/* Parses the declarators after the type: names, array sizes and
+ * initializers. Gives the N_DECL nodes as a list. */
+static glsl_node *parse_declarators(parser *p, int q, glsl_type t, int line0) {
+  glsl_node *first = NULL, *tail = NULL;
+  check_storage(p, q, &t, line0);
+  do {
+    glsl_token *name = peek(p);
+    glsl_type vt = t;
+    glsl_node *d, *init = NULL;
+    glsl_symbol *s;
+    int line = name->line;
+    if (!expect(p, TK_IDENT, "variable name")) return first;
+    if (accept(p, TK_LBRACKET)) {
+      if (t.array) error(p, line, "arrays of arrays are not in GLSL");
+      if (peek(p)->kind == TK_RBRACKET) {
+        error(p, line, "an array needs a size");
+        vt.array = 1;
+      } else {
+        vt.array = parse_array_size(p);
+        if (!vt.array) vt.array = 1;
+      }
+      expect(p, TK_RBRACKET, "]");
+    }
+    if (accept(p, TK_ASSIGN)) {
+      init = parse_assign(p);
+      if (q == Q_UNIFORM || q == Q_ATTRIBUTE || q == Q_VARYING)
+        error(p, line, "a %s cannot have an initializer",
+              q == Q_UNIFORM ? "uniform" : q == Q_ATTRIBUTE ? "attribute" : "varying");
+      else if (vt.array)
+        error(p, line, "an array cannot have an initializer");
+      else if (init->type.base != B_ERROR && !glsl_same_type(&init->type, &vt))
+        error(p, line, "the initializer of '%s' has the wrong type", name->text);
+    } else if (q == Q_CONST) {
+      error(p, line, "a constant needs an initializer");
+    }
+    if (!check_name(p, name->text, line)) continue;
+    {
+      /* A name can be declared one time in a scope. */
+      glsl_symbol *old = lookup(p, name->text);
+      if (old && old->depth == p->depth && !p->prelude) {
+        error(p, line, "'%s' is declared two times", name->text);
+      }
+    }
+    s = add_symbol(p, name->text, SYM_VAR);
+    if (!s) return first;
+    s->type = vt;
+    s->qual = q;
+    if (q == Q_CONST && init && init->is_const && glsl_same_type(&init->type, &vt)) {
+      s->has_value = 1;
+      s->value = init->value;
+    }
+    d = mk_node(p, N_DECL, line);
+    d->sym = s;
+    d->a = init;
+    d->type = vt;
+    if (tail)
+      tail->next = d;
+    else
+      first = d;
+    tail = d;
+  } while (accept(p, TK_COMMA));
+  return first;
+}
+
+/* Parses the parameters of a function after '(' up to ')'. */
+static int parse_params(parser *p, glsl_param *params, int max) {
+  int n = 0;
+  if (accept(p, TK_RPAREN)) return 0;
+  if (is_word(p, "void") && peek_at(p, 1)->kind == TK_RPAREN) {
+    next(p);
+    next(p);
+    return 0;
+  }
+  do {
+    int line = peek(p)->line, q = Q_IN, is_const = 0;
+    glsl_type t;
+    glsl_param prm;
+    memset(&prm, 0, sizeof prm);
+    if (is_word(p, "const")) {
+      next(p);
+      is_const = 1;
+    }
+    if (is_word(p, "in")) {
+      next(p);
+    } else if (is_word(p, "out")) {
+      next(p);
+      q = Q_OUT;
+    } else if (is_word(p, "inout")) {
+      next(p);
+      q = Q_INOUT;
+    }
+    if (is_const && q != Q_IN) error(p, line, "'const' is only for 'in' parameters");
+    t = parse_type(p);
+    if (t.base == B_VOID) error(p, line, "a parameter cannot be void");
+    if (peek(p)->kind == TK_IDENT) {
+      glsl_token *name = next(p);
+      prm.sym = (glsl_symbol *)glsl_alloc(p->a, sizeof *prm.sym);
+      if (prm.sym) {
+        prm.sym->name = name->text;
+        prm.sym->kind = SYM_VAR;
+        prm.sym->qual = Q_NONE;
+        prm.sym->readonly = is_const;
+        prm.sym->stage = p->u->stage;
+      }
+    }
+    if (accept(p, TK_LBRACKET)) {
+      t.array = parse_array_size(p);
+      expect(p, TK_RBRACKET, "]");
+    }
+    if (prm.sym) prm.sym->type = t;
+    prm.type = t;
+    prm.qual = q;
+    if (n < max) params[n] = prm;
+    n++;
+  } while (accept(p, TK_COMMA));
+  expect(p, TK_RPAREN, ")");
+  if (n > max) error(p, peek(p)->line, "too many parameters");
+  return n < max ? n : max;
+}
+
+/* The names of the built-in functions and their numbers. */
+static const struct {
+  const char *name;
+  int bf;
+} builtin_names[] = {
+    {"radians", BF_RADIANS}, {"degrees", BF_DEGREES}, {"sin", BF_SIN}, {"cos", BF_COS}, {"tan", BF_TAN},
+    {"asin", BF_ASIN}, {"acos", BF_ACOS}, {"atan", BF_ATAN}, {"pow", BF_POW}, {"exp", BF_EXP},
+    {"log", BF_LOG}, {"exp2", BF_EXP2}, {"log2", BF_LOG2}, {"sqrt", BF_SQRT},
+    {"inversesqrt", BF_INVERSESQRT}, {"abs", BF_ABS}, {"sign", BF_SIGN}, {"floor", BF_FLOOR},
+    {"ceil", BF_CEIL}, {"fract", BF_FRACT}, {"mod", BF_MOD}, {"min", BF_MIN}, {"max", BF_MAX},
+    {"clamp", BF_CLAMP}, {"mix", BF_MIX}, {"step", BF_STEP}, {"smoothstep", BF_SMOOTHSTEP},
+    {"length", BF_LENGTH}, {"distance", BF_DISTANCE}, {"dot", BF_DOT}, {"cross", BF_CROSS},
+    {"normalize", BF_NORMALIZE}, {"ftransform", BF_FTRANSFORM}, {"faceforward", BF_FACEFORWARD},
+    {"reflect", BF_REFLECT}, {"refract", BF_REFRACT}, {"matrixCompMult", BF_MATRIXCOMPMULT},
+    {"lessThan", BF_LESSTHAN}, {"lessThanEqual", BF_LESSTHANEQUAL}, {"greaterThan", BF_GREATERTHAN},
+    {"greaterThanEqual", BF_GREATERTHANEQUAL}, {"equal", BF_EQUAL}, {"notEqual", BF_NOTEQUAL},
+    {"any", BF_ANY}, {"all", BF_ALL}, {"not", BF_NOT}, {"texture1D", BF_TEXTURE1D},
+    {"texture1DProj", BF_TEXTURE1DPROJ}, {"texture1DLod", BF_TEXTURE1DLOD},
+    {"texture1DProjLod", BF_TEXTURE1DPROJLOD}, {"texture2D", BF_TEXTURE2D},
+    {"texture2DProj", BF_TEXTURE2DPROJ}, {"texture2DLod", BF_TEXTURE2DLOD},
+    {"texture2DProjLod", BF_TEXTURE2DPROJLOD}, {"texture3D", BF_TEXTURE3D},
+    {"texture3DProj", BF_TEXTURE3DPROJ}, {"texture3DLod", BF_TEXTURE3DLOD},
+    {"texture3DProjLod", BF_TEXTURE3DPROJLOD}, {"textureCube", BF_TEXTURECUBE},
+    {"textureCubeLod", BF_TEXTURECUBELOD}, {"shadow1D", BF_SHADOW1D}, {"shadow1DProj", BF_SHADOW1DPROJ},
+    {"shadow1DLod", BF_SHADOW1DLOD}, {"shadow1DProjLod", BF_SHADOW1DPROJLOD}, {"shadow2D", BF_SHADOW2D},
+    {"shadow2DProj", BF_SHADOW2DPROJ}, {"shadow2DLod", BF_SHADOW2DLOD},
+    {"shadow2DProjLod", BF_SHADOW2DPROJLOD}, {"dFdx", BF_DFDX}, {"dFdy", BF_DFDY}, {"fwidth", BF_FWIDTH},
+    {"noise1", BF_NOISE1}, {"noise2", BF_NOISE2}, {"noise3", BF_NOISE3}, {"noise4", BF_NOISE4},
+};
+
+/* Gives the BF_ number of a built-in function name, or 0. */
+static int builtin_of(const char *name) {
+  size_t i;
+  for (i = 0; i < sizeof builtin_names / sizeof builtin_names[0]; i++)
+    if (strcmp(builtin_names[i].name, name) == 0) return builtin_names[i].bf;
+  return 0;
+}
+
+/* Parses a function prototype or definition after its return type and
+ * name. */
+static void parse_function(parser *p, glsl_type ret, const char *name, int line) {
+  glsl_param params[32];
+  glsl_type types[32];
+  glsl_symbol *f = NULL, *s;
+  const char *m;
+  int n, i;
+  if (p->depth > 0) error(p, line, "functions must be global");
+  n = parse_params(p, params, 32);
+  for (i = 0; i < n; i++) types[i] = params[i].type;
+  m = mangle(p, name, types, n);
+  if (ret.array) error(p, line, "a function cannot give an array");
+  if (strcmp(name, "main") == 0 && (n != 0 || ret.base != B_VOID)) error(p, line, "main must be 'void main()'");
+  /* Find an earlier declaration with the same parameters. */
+  for (s = p->scope; s; s = s->next) {
+    if (strcmp(s->name, name) != 0) continue;
+    if (s->kind != SYM_FUNC) {
+      if (s->depth == 0) error(p, line, "'%s' is declared two times", name);
+      break;
+    }
+    if (strcmp(s->mangled, m) == 0) {
+      f = s;
+      break;
+    }
+  }
+  if (f) {
+    if (!glsl_same_type(&f->type, &ret)) error(p, line, "'%s' is declared again with another return type", name);
+    for (i = 0; i < n; i++)
+      if (f->params[i].qual != params[i].qual) error(p, line, "'%s' is declared again with other qualifiers", name);
+    if (f->builtin && !p->prelude) {
+      error(p, line, "built-in function %s cannot be declared again", m);
+      f = NULL;
+    }
+  }
+  if (!f) {
+    if (!p->prelude && !check_name(p, name, line)) return;
+    f = add_symbol(p, name, SYM_FUNC);
+    if (!f) return;
+    f->type = ret;
+    f->nparams = n;
+    f->params = (glsl_param *)glsl_alloc(p->a, (size_t)(n ? n : 1) * sizeof *f->params);
+    if (f->params) memcpy(f->params, params, (size_t)n * sizeof *f->params);
+    f->mangled = m;
+    if (p->prelude) f->builtin = builtin_of(name);
+  }
+  if (accept(p, TK_SEMI)) return;
+  if (peek(p)->kind != TK_LBRACE) {
+    error(p, peek(p)->line, "'{' or ';' expected after the parameters");
+    return;
+  }
+  if (f->body) {
+    error(p, line, "function %s is defined two times", m);
+  }
+  {
+    glsl_symbol *save = p->scope, *old_func = p->func;
+    glsl_node *body;
+    p->depth++;
+    /* The parameters of this definition. */
+    for (i = 0; i < n; i++) {
+      f->params[i] = params[i];
+      if (params[i].sym) {
+        glsl_symbol *ps = params[i].sym;
+        if (check_name(p, ps->name, line)) {
+          ps->depth = p->depth;
+          ps->next = p->scope;
+          p->scope = ps;
+        }
+      }
+    }
+    p->func = f;
+    body = parse_block(p, 0);
+    p->func = old_func;
+    p->scope = save;
+    p->depth--;
+    f->body = body;
+  }
+}
+
+/* Parses a declaration or a function at the outer level, or a
+ * declaration statement in a function. Gives the N_DECL list (or
+ * NULL). */
+static glsl_node *parse_declaration(parser *p) {
+  int line = peek(p)->line, q = parse_qualifier(p);
+  glsl_type t = parse_type(p);
+  if (t.base == B_ERROR) {
+    /* Go to the next ';' to find more errors. */
+    while (peek(p)->kind != TK_SEMI && peek(p)->kind != TK_EOF) next(p);
+    accept(p, TK_SEMI);
+    return NULL;
+  }
+  if (accept(p, TK_SEMI)) {
+    /* "struct S { ... };" or a type with no name. */
+    if (t.base != B_STRUCT) error(p, line, "a declaration needs a name");
+    return NULL;
+  }
+  if (peek(p)->kind == TK_IDENT && peek_at(p, 1)->kind == TK_LPAREN) {
+    glsl_token *name = next(p);
+    next(p);
+    if (q != Q_NONE) error(p, line, "a function cannot have a qualifier");
+    parse_function(p, t, name->text, line);
+    return NULL;
+  }
+  {
+    glsl_node *d = parse_declarators(p, q, t, line);
+    expect(p, TK_SEMI, ";");
+    return d;
+  }
+}
+
+/* ---- Statements ---- */
+
+/* Parses a block of statements in braces. With new_scope, the block
+ * has its own scope. */
+static glsl_node *parse_block(parser *p, int new_scope) {
+  glsl_node *b = mk_node(p, N_BLOCK, peek(p)->line), *tail = NULL;
+  glsl_symbol *save = p->scope;
+  expect(p, TK_LBRACE, "{");
+  if (new_scope) p->depth++;
+  while (peek(p)->kind != TK_RBRACE && peek(p)->kind != TK_EOF) {
+    glsl_node *s = parse_statement(p);
+    while (s) {
+      glsl_node *nx = s->next;
+      s->next = NULL;
+      if (tail)
+        tail->next = s;
+      else
+        b->list = s;
+      tail = s;
+      if (s->kind != N_DECL) break;
+      s = nx;
+    }
+  }
+  expect(p, TK_RBRACE, "}");
+  if (new_scope) {
+    p->depth--;
+    p->scope = save;
+  }
+  return b;
+}
+
+/* Tells if the statement starts a declaration. */
+static int at_declaration(parser *p) {
+  if (at_qualifier(p)) return 1;
+  if (!at_type(p)) return 0;
+  if (is_word(p, "struct")) return 1;
+  /* "vec4(...)" is a constructor; "vec4 v" and "S s" are declarations. */
+  return peek_at(p, 1)->kind == TK_IDENT || peek_at(p, 1)->kind == TK_LBRACKET;
+}
+
+/* Parses the condition of if, while or for: a bool expression. */
+static glsl_node *parse_condition(parser *p) {
+  int line = peek(p)->line;
+  glsl_node *c;
+  if (at_type(p) && peek_at(p, 1)->kind == TK_IDENT && peek_at(p, 2)->kind == TK_ASSIGN) {
+    /* "while (bool b = x)": a declaration with a value. */
+    glsl_type t = parse_type(p);
+    glsl_node *d = parse_declarators(p, Q_NONE, t, line), *seq;
+    if (!d) return mk_const(p, line, err_type(), NULL);
+    seq = mk_node(p, N_SEQ, line);
+    seq->a = d;
+    seq->b = var_node(p, d->sym, line);
+    seq->type = d->sym->type;
+    c = seq;
+  } else {
+    c = parse_expr(p);
+  }
+  if (c->type.base != B_ERROR && !is_scalar(&c->type, B_BOOL)) error(p, line, "a condition must be a bool");
+  return c;
+}
+
+/* Parses a statement. */
+static glsl_node *parse_statement(parser *p) {
+  glsl_token *t = peek(p);
+  int line = t->line;
+  glsl_node *n;
+  if (t->kind == TK_LBRACE) return parse_block(p, 1);
+  if (t->kind == TK_SEMI) {
+    next(p);
+    return mk_node(p, N_EMPTY, line);
+  }
+  if (t->kind == TK_IDENT) {
+    if (is_word(p, "if")) {
+      glsl_symbol *save = p->scope;
+      next(p);
+      n = mk_node(p, N_IF, line);
+      expect(p, TK_LPAREN, "(");
+      n->a = parse_condition(p);
+      expect(p, TK_RPAREN, ")");
+      p->depth++;
+      n->b = parse_statement(p);
+      p->scope = save;
+      if (is_word(p, "else")) {
+        next(p);
+        n->c = parse_statement(p);
+        p->scope = save;
+      }
+      p->depth--;
+      return n;
+    }
+    if (is_word(p, "while")) {
+      glsl_symbol *save = p->scope;
+      next(p);
+      n = mk_node(p, N_WHILE, line);
+      expect(p, TK_LPAREN, "(");
+      p->depth++;
+      n->a = parse_condition(p);
+      expect(p, TK_RPAREN, ")");
+      p->loops++;
+      n->b = parse_statement(p);
+      p->loops--;
+      p->depth--;
+      p->scope = save;
+      return n;
+    }
+    if (is_word(p, "do")) {
+      next(p);
+      n = mk_node(p, N_DO, line);
+      p->loops++;
+      p->depth++;
+      n->b = parse_statement(p);
+      p->depth--;
+      p->loops--;
+      if (!is_word(p, "while")) error(p, peek(p)->line, "'while' expected after 'do'");
+      next(p);
+      expect(p, TK_LPAREN, "(");
+      n->a = parse_expr(p);
+      if (n->a->type.base != B_ERROR && !is_scalar(&n->a->type, B_BOOL)) error(p, line, "a condition must be a bool");
+      expect(p, TK_RPAREN, ")");
+      expect(p, TK_SEMI, ";");
+      return n;
+    }
+    if (is_word(p, "for")) {
+      glsl_symbol *save = p->scope;
+      next(p);
+      n = mk_node(p, N_FOR, line);
+      expect(p, TK_LPAREN, "(");
+      p->depth++;
+      if (at_declaration(p)) {
+        glsl_node *d = parse_declaration(p);
+        glsl_node *blk = mk_node(p, N_BLOCK, line);
+        blk->list = d;
+        n->c = blk;
+      } else {
+        if (peek(p)->kind != TK_SEMI) {
+          glsl_node *e = mk_node(p, N_EXPR, line);
+          e->a = parse_expr(p);
+          n->c = e;
+        }
+        expect(p, TK_SEMI, ";");
+      }
+      if (peek(p)->kind != TK_SEMI) n->a = parse_condition(p);
+      expect(p, TK_SEMI, ";");
+      if (peek(p)->kind != TK_RPAREN) n->d = parse_expr(p);
+      expect(p, TK_RPAREN, ")");
+      p->loops++;
+      n->b = parse_statement(p);
+      p->loops--;
+      p->depth--;
+      p->scope = save;
+      return n;
+    }
+    if (is_word(p, "break") || is_word(p, "continue")) {
+      int brk = t->text[0] == 'b';
+      next(p);
+      if (!p->loops) error(p, line, "'%s' must be in a loop", brk ? "break" : "continue");
+      expect(p, TK_SEMI, ";");
+      return mk_node(p, brk ? N_BREAK : N_CONTINUE, line);
+    }
+    if (is_word(p, "discard")) {
+      next(p);
+      if (p->u->stage != 1) error(p, line, "'discard' is for fragment shaders");
+      expect(p, TK_SEMI, ";");
+      return mk_node(p, N_DISCARD, line);
+    }
+    if (is_word(p, "return")) {
+      next(p);
+      n = mk_node(p, N_RETURN, line);
+      if (peek(p)->kind != TK_SEMI) n->a = parse_expr(p);
+      expect(p, TK_SEMI, ";");
+      if (p->func) {
+        glsl_type r = p->func->type;
+        if (n->a && n->a->type.base != B_ERROR) {
+          if (r.base == B_VOID)
+            error(p, line, "a void function cannot give a value");
+          else if (!glsl_same_type(&n->a->type, &r))
+            error(p, line, "the value of 'return' has the wrong type");
+        } else if (!n->a && r.base != B_VOID) {
+          error(p, line, "'return' needs a value");
+        }
+      }
+      return n;
+    }
+    if (is_word(p, "else")) {
+      error(p, line, "'else' with no 'if'");
+      next(p);
+      return mk_node(p, N_EMPTY, line);
+    }
+    if (at_declaration(p)) {
+      glsl_node *d = parse_declaration(p);
+      return d ? d : mk_node(p, N_EMPTY, line);
+    }
+  }
+  n = mk_node(p, N_EXPR, line);
+  n->a = parse_expr(p);
+  expect(p, TK_SEMI, ";");
+  return n;
+}
+
+/* Parses the outer level of a shader. */
+static void parse_unit(parser *p) {
+  while (peek(p)->kind != TK_EOF) {
+    int before = p->pos;
+    glsl_node *d = parse_declaration(p);
+    while (d) {
+      glsl_node *nx = d->next;
+      d->next = NULL;
+      d->sym->global = 1;
+      if (!p->prelude) {
+        if (p->inits_tail)
+          p->inits_tail->next = d;
+        else
+          p->u->inits = d;
+        p->inits_tail = d;
+      }
+      d = nx;
+    }
+    if (p->pos == before) next(p); /* no progress: go past the token */
+  }
+}
+
+/* ---- The prelude ---- */
+
+/* Adds the prototypes of the built-in functions to b. */
+static void builtin_protos(sgl_strbuf *b, int stage) {
+  static const char *const gen[] = {"float", "vec2", "vec3", "vec4"};
+  static const char *const unary[] = {"radians", "degrees", "sin", "cos", "tan", "asin", "acos", "atan",
+                                      "exp", "log", "exp2", "log2", "sqrt", "inversesqrt", "abs", "sign",
+                                      "floor", "ceil", "fract", "normalize", NULL};
+  int i, k;
+  for (i = 0; i < 4; i++) {
+    const char *g = gen[i];
+    for (k = 0; unary[k]; k++) sgl_strbuf_printf(b, "%s %s(%s);", g, unary[k], g);
+    sgl_strbuf_printf(b, "%s atan(%s,%s);%s pow(%s,%s);", g, g, g, g, g, g);
+    sgl_strbuf_printf(b, "%s mod(%s,%s);%s min(%s,%s);%s max(%s,%s);", g, g, g, g, g, g, g, g, g);
+    sgl_strbuf_printf(b, "%s clamp(%s,%s,%s);%s mix(%s,%s,%s);", g, g, g, g, g, g, g, g);
+    sgl_strbuf_printf(b, "%s step(%s,%s);%s smoothstep(%s,%s,%s);", g, g, g, g, g, g, g);
+    sgl_strbuf_printf(b, "float length(%s);float distance(%s,%s);float dot(%s,%s);", g, g, g, g, g);
+    sgl_strbuf_printf(b, "%s faceforward(%s,%s,%s);%s reflect(%s,%s);%s refract(%s,%s,float);", g, g, g, g, g,
+                      g, g, g, g, g);
+    sgl_strbuf_printf(b, "float noise1(%s);vec2 noise2(%s);vec3 noise3(%s);vec4 noise4(%s);", g, g, g, g);
+    if (stage == 1) sgl_strbuf_printf(b, "%s dFdx(%s);%s dFdy(%s);%s fwidth(%s);", g, g, g, g, g, g);
+    if (i > 0) {
+      sgl_strbuf_printf(b, "%s mod(%s,float);%s min(%s,float);%s max(%s,float);", g, g, g, g, g, g);
+      sgl_strbuf_printf(b, "%s clamp(%s,float,float);%s mix(%s,%s,float);", g, g, g, g, g);
+      sgl_strbuf_printf(b, "%s step(float,%s);%s smoothstep(float,float,%s);", g, g, g, g);
+    }
+  }
+  sgl_strbuf_printf(b, "vec3 cross(vec3,vec3);");
+  if (stage == 0) sgl_strbuf_printf(b, "vec4 ftransform();");
+  for (i = 2; i <= 4; i++) {
+    sgl_strbuf_printf(b, "mat%d matrixCompMult(mat%d,mat%d);", i, i, i);
+    sgl_strbuf_printf(b, "bvec%d lessThan(vec%d,vec%d);bvec%d lessThan(ivec%d,ivec%d);", i, i, i, i, i, i);
+    sgl_strbuf_printf(b, "bvec%d lessThanEqual(vec%d,vec%d);bvec%d lessThanEqual(ivec%d,ivec%d);", i, i, i, i, i, i);
+    sgl_strbuf_printf(b, "bvec%d greaterThan(vec%d,vec%d);bvec%d greaterThan(ivec%d,ivec%d);", i, i, i, i, i, i);
+    sgl_strbuf_printf(b, "bvec%d greaterThanEqual(vec%d,vec%d);bvec%d greaterThanEqual(ivec%d,ivec%d);", i, i, i,
+                      i, i, i);
+    sgl_strbuf_printf(b, "bvec%d equal(vec%d,vec%d);bvec%d equal(ivec%d,ivec%d);bvec%d equal(bvec%d,bvec%d);", i,
+                      i, i, i, i, i, i, i, i);
+    sgl_strbuf_printf(b,
+                      "bvec%d notEqual(vec%d,vec%d);bvec%d notEqual(ivec%d,ivec%d);bvec%d notEqual(bvec%d,bvec%d);",
+                      i, i, i, i, i, i, i, i, i);
+    sgl_strbuf_printf(b, "bool any(bvec%d);bool all(bvec%d);bvec%d not(bvec%d);", i, i, i, i);
+  }
+  {
+    /* The texture functions: the plain form and the bias (fragment), or
+     * the level of detail (vertex). */
+    static const struct {
+      const char *name, *sampler, *coord;
+    } tex[] = {
+        {"texture1D", "sampler1D", "float"}, {"texture1DProj", "sampler1D", "vec2"},
+        {"texture1DProj", "sampler1D", "vec4"}, {"texture2D", "sampler2D", "vec2"},
+        {"texture2DProj", "sampler2D", "vec3"}, {"texture2DProj", "sampler2D", "vec4"},
+        {"texture3D", "sampler3D", "vec3"}, {"texture3DProj", "sampler3D", "vec4"},
+        {"textureCube", "samplerCube", "vec3"}, {"shadow1D", "sampler1DShadow", "vec3"},
+        {"shadow1DProj", "sampler1DShadow", "vec4"}, {"shadow2D", "sampler2DShadow", "vec3"},
+        {"shadow2DProj", "sampler2DShadow", "vec4"},
+    };
+    size_t t;
+    for (t = 0; t < sizeof tex / sizeof tex[0]; t++) {
+      const char *name = tex[t].name;
+      size_t len = strlen(name);
+      int proj = len > 4 && strcmp(name + len - 4, "Proj") == 0;
+      sgl_strbuf_printf(b, "vec4 %s(%s,%s);", name, tex[t].sampler, tex[t].coord);
+      if (stage == 1) sgl_strbuf_printf(b, "vec4 %s(%s,%s,float);", name, tex[t].sampler, tex[t].coord);
+      if (stage == 0) {
+        if (proj)
+          sgl_strbuf_printf(b, "vec4 %.*sProjLod(%s,%s,float);", (int)(len - 4), name, tex[t].sampler, tex[t].coord);
+        else
+          sgl_strbuf_printf(b, "vec4 %sLod(%s,%s,float);", name, tex[t].sampler, tex[t].coord);
+      }
+    }
+  }
+}
+
+/* Makes the text of the prelude of stage. */
+static void prelude_text(sgl_strbuf *b, int stage) {
+  int units = SGL_MAX_TEXTURE_UNITS;
+  sgl_strbuf_printf(b,
+                    "const int gl_MaxLights=%d;const int gl_MaxClipPlanes=%d;const int gl_MaxTextureUnits=%d;"
+                    "const int gl_MaxTextureCoords=%d;const int gl_MaxVertexAttribs=%d;"
+                    "const int gl_MaxVertexUniformComponents=%d;const int gl_MaxVaryingFloats=%d;"
+                    "const int gl_MaxVertexTextureImageUnits=0;const int gl_MaxCombinedTextureImageUnits=%d;"
+                    "const int gl_MaxTextureImageUnits=%d;const int gl_MaxFragmentUniformComponents=%d;"
+                    "const int gl_MaxDrawBuffers=%d;",
+                    SGL_MAX_LIGHTS, SGL_MAX_CLIP_PLANES, units, units, SGL_MAX_VERTEX_ATTRIBS,
+                    SGL_MAX_GLSL_UNIFORMS * 4, SGL_MAX_VARYINGS * 4, units, units, SGL_MAX_GLSL_UNIFORMS * 4,
+                    SGL_MAX_DRAW_BUFFERS);
+  sgl_strbuf_printf(b,
+                    "uniform mat4 gl_ModelViewMatrix;uniform mat4 gl_ProjectionMatrix;"
+                    "uniform mat4 gl_ModelViewProjectionMatrix;uniform mat4 gl_TextureMatrix[gl_MaxTextureCoords];"
+                    "uniform mat4 gl_ModelViewMatrixInverse;uniform mat4 gl_ProjectionMatrixInverse;"
+                    "uniform mat4 gl_ModelViewProjectionMatrixInverse;"
+                    "uniform mat4 gl_TextureMatrixInverse[gl_MaxTextureCoords];"
+                    "uniform mat4 gl_ModelViewMatrixTranspose;uniform mat4 gl_ProjectionMatrixTranspose;"
+                    "uniform mat4 gl_ModelViewProjectionMatrixTranspose;"
+                    "uniform mat4 gl_TextureMatrixTranspose[gl_MaxTextureCoords];"
+                    "uniform mat4 gl_ModelViewMatrixInverseTranspose;uniform mat4 gl_ProjectionMatrixInverseTranspose;"
+                    "uniform mat4 gl_ModelViewProjectionMatrixInverseTranspose;"
+                    "uniform mat4 gl_TextureMatrixInverseTranspose[gl_MaxTextureCoords];"
+                    "uniform mat3 gl_NormalMatrix;uniform float gl_NormalScale;"
+                    "struct gl_DepthRangeParameters{float near;float far;float diff;};"
+                    "uniform gl_DepthRangeParameters gl_DepthRange;"
+                    "uniform vec4 gl_ClipPlane[gl_MaxClipPlanes];"
+                    "struct gl_PointParameters{float size;float sizeMin;float sizeMax;float fadeThresholdSize;"
+                    "float distanceConstantAttenuation;float distanceLinearAttenuation;"
+                    "float distanceQuadraticAttenuation;};"
+                    "uniform gl_PointParameters gl_Point;"
+                    "struct gl_MaterialParameters{vec4 emission;vec4 ambient;vec4 diffuse;vec4 specular;"
+                    "float shininess;};"
+                    "uniform gl_MaterialParameters gl_FrontMaterial;uniform gl_MaterialParameters gl_BackMaterial;"
+                    "struct gl_LightSourceParameters{vec4 ambient;vec4 diffuse;vec4 specular;vec4 position;"
+                    "vec4 halfVector;vec3 spotDirection;float spotExponent;float spotCutoff;float spotCosCutoff;"
+                    "float constantAttenuation;float linearAttenuation;float quadraticAttenuation;};"
+                    "uniform gl_LightSourceParameters gl_LightSource[gl_MaxLights];"
+                    "struct gl_LightModelParameters{vec4 ambient;};"
+                    "uniform gl_LightModelParameters gl_LightModel;"
+                    "struct gl_LightModelProducts{vec4 sceneColor;};"
+                    "uniform gl_LightModelProducts gl_FrontLightModelProduct;"
+                    "uniform gl_LightModelProducts gl_BackLightModelProduct;"
+                    "struct gl_LightProducts{vec4 ambient;vec4 diffuse;vec4 specular;};"
+                    "uniform gl_LightProducts gl_FrontLightProduct[gl_MaxLights];"
+                    "uniform gl_LightProducts gl_BackLightProduct[gl_MaxLights];"
+                    "uniform vec4 gl_TextureEnvColor[gl_MaxTextureUnits];"
+                    "uniform vec4 gl_EyePlaneS[gl_MaxTextureCoords];uniform vec4 gl_EyePlaneT[gl_MaxTextureCoords];"
+                    "uniform vec4 gl_EyePlaneR[gl_MaxTextureCoords];uniform vec4 gl_EyePlaneQ[gl_MaxTextureCoords];"
+                    "uniform vec4 gl_ObjectPlaneS[gl_MaxTextureCoords];"
+                    "uniform vec4 gl_ObjectPlaneT[gl_MaxTextureCoords];"
+                    "uniform vec4 gl_ObjectPlaneR[gl_MaxTextureCoords];"
+                    "uniform vec4 gl_ObjectPlaneQ[gl_MaxTextureCoords];"
+                    "struct gl_FogParameters{vec4 color;float density;float start;float end;float scale;};"
+                    "uniform gl_FogParameters gl_Fog;");
+  if (stage == 0) {
+    sgl_strbuf_printf(b,
+                      "vec4 gl_Position;float gl_PointSize;vec4 gl_ClipVertex;"
+                      "attribute vec4 gl_Color;attribute vec4 gl_SecondaryColor;attribute vec3 gl_Normal;"
+                      "attribute vec4 gl_Vertex;attribute vec4 gl_MultiTexCoord0;attribute vec4 gl_MultiTexCoord1;"
+                      "attribute vec4 gl_MultiTexCoord2;attribute vec4 gl_MultiTexCoord3;"
+                      "attribute vec4 gl_MultiTexCoord4;attribute vec4 gl_MultiTexCoord5;"
+                      "attribute vec4 gl_MultiTexCoord6;attribute vec4 gl_MultiTexCoord7;"
+                      "attribute float gl_FogCoord;"
+                      "varying vec4 gl_FrontColor;varying vec4 gl_BackColor;varying vec4 gl_FrontSecondaryColor;"
+                      "varying vec4 gl_BackSecondaryColor;varying vec4 gl_TexCoord[gl_MaxTextureCoords];"
+                      "varying float gl_FogFragCoord;");
+  } else {
+    sgl_strbuf_printf(b,
+                      "varying vec4 gl_FragCoord;varying bool gl_FrontFacing;vec4 gl_FragColor;"
+                      "vec4 gl_FragData[gl_MaxDrawBuffers];float gl_FragDepth;"
+                      "varying vec4 gl_Color;varying vec4 gl_SecondaryColor;"
+                      "varying vec4 gl_TexCoord[gl_MaxTextureCoords];varying float gl_FogFragCoord;"
+                      "varying vec2 gl_PointCoord;");
+  }
+  builtin_protos(b, stage);
+}
+
+/* The built-in variables and their numbers. */
+static const struct {
+  const char *name;
+  int bv;
+} builtin_vars[] = {
+    {"gl_Position", BV_POSITION}, {"gl_PointSize", BV_POINTSIZE}, {"gl_ClipVertex", BV_CLIPVERTEX},
+    {"gl_Vertex", BV_VERTEX}, {"gl_Normal", BV_NORMAL}, {"gl_FogCoord", BV_FOGCOORD},
+    {"gl_MultiTexCoord0", BV_MULTITEXCOORD0}, {"gl_MultiTexCoord1", BV_MULTITEXCOORD0 + 1},
+    {"gl_MultiTexCoord2", BV_MULTITEXCOORD0 + 2}, {"gl_MultiTexCoord3", BV_MULTITEXCOORD0 + 3},
+    {"gl_MultiTexCoord4", BV_MULTITEXCOORD0 + 4}, {"gl_MultiTexCoord5", BV_MULTITEXCOORD0 + 5},
+    {"gl_MultiTexCoord6", BV_MULTITEXCOORD0 + 6}, {"gl_MultiTexCoord7", BV_MULTITEXCOORD0 + 7},
+    {"gl_FrontColor", BV_FRONTCOLOR}, {"gl_BackColor", BV_BACKCOLOR},
+    {"gl_FrontSecondaryColor", BV_FRONTSECONDARYCOLOR}, {"gl_BackSecondaryColor", BV_BACKSECONDARYCOLOR},
+    {"gl_TexCoord", BV_TEXCOORD}, {"gl_FogFragCoord", BV_FOGFRAGCOORD}, {"gl_FragCoord", BV_FRAGCOORD},
+    {"gl_FrontFacing", BV_FRONTFACING}, {"gl_PointCoord", BV_POINTCOORD}, {"gl_FragColor", BV_FRAGCOLOR},
+    {"gl_FragData", BV_FRAGDATA}, {"gl_FragDepth", BV_FRAGDEPTH},
+    {"gl_ModelViewMatrix", BV_MODELVIEW}, {"gl_ProjectionMatrix", BV_PROJECTION},
+    {"gl_ModelViewProjectionMatrix", BV_MVP}, {"gl_TextureMatrix", BV_TEXTUREMATRIX},
+    {"gl_ModelViewMatrixInverse", BV_MODELVIEW + 4}, {"gl_ProjectionMatrixInverse", BV_PROJECTION + 4},
+    {"gl_ModelViewProjectionMatrixInverse", BV_MVP + 4}, {"gl_TextureMatrixInverse", BV_TEXTUREMATRIX + 4},
+    {"gl_ModelViewMatrixTranspose", BV_MODELVIEW + 8}, {"gl_ProjectionMatrixTranspose", BV_PROJECTION + 8},
+    {"gl_ModelViewProjectionMatrixTranspose", BV_MVP + 8},
+    {"gl_TextureMatrixTranspose", BV_TEXTUREMATRIX + 8},
+    {"gl_ModelViewMatrixInverseTranspose", BV_MODELVIEW + 12},
+    {"gl_ProjectionMatrixInverseTranspose", BV_PROJECTION + 12},
+    {"gl_ModelViewProjectionMatrixInverseTranspose", BV_MVP + 12},
+    {"gl_TextureMatrixInverseTranspose", BV_TEXTUREMATRIX + 12}, {"gl_NormalMatrix", BV_NORMALMATRIX},
+    {"gl_NormalScale", BV_NORMALSCALE}, {"gl_DepthRange", BV_DEPTHRANGE}, {"gl_ClipPlane", BV_CLIPPLANE},
+    {"gl_Point", BV_POINT}, {"gl_FrontMaterial", BV_FRONTMATERIAL}, {"gl_BackMaterial", BV_BACKMATERIAL},
+    {"gl_LightSource", BV_LIGHTSOURCE}, {"gl_LightModel", BV_LIGHTMODEL},
+    {"gl_FrontLightModelProduct", BV_FRONTLIGHTMODELPRODUCT},
+    {"gl_BackLightModelProduct", BV_BACKLIGHTMODELPRODUCT}, {"gl_FrontLightProduct", BV_FRONTLIGHTPRODUCT},
+    {"gl_BackLightProduct", BV_BACKLIGHTPRODUCT}, {"gl_TextureEnvColor", BV_TEXTUREENVCOLOR},
+    {"gl_EyePlaneS", BV_EYEPLANES}, {"gl_EyePlaneT", BV_EYEPLANET}, {"gl_EyePlaneR", BV_EYEPLANER},
+    {"gl_EyePlaneQ", BV_EYEPLANEQ}, {"gl_ObjectPlaneS", BV_OBJECTPLANES}, {"gl_ObjectPlaneT", BV_OBJECTPLANET},
+    {"gl_ObjectPlaneR", BV_OBJECTPLANER}, {"gl_ObjectPlaneQ", BV_OBJECTPLANEQ}, {"gl_Fog", BV_FOG},
+};
+
+/* The layout of the members of the built-in structures in the
+ * registers of the OpenGL state: the structure, the member, the
+ * register and the component. */
+static const struct {
+  const char *st, *member;
+  int reg, comp;
+} builtin_layout[] = {
+    {"gl_DepthRangeParameters", "near", 0, 0}, {"gl_DepthRangeParameters", "far", 0, 1},
+    {"gl_DepthRangeParameters", "diff", 0, 2},
+    {"gl_PointParameters", "size", 0, 0}, {"gl_PointParameters", "sizeMin", 0, 1},
+    {"gl_PointParameters", "sizeMax", 0, 2}, {"gl_PointParameters", "fadeThresholdSize", 0, 3},
+    {"gl_PointParameters", "distanceConstantAttenuation", 1, 0},
+    {"gl_PointParameters", "distanceLinearAttenuation", 1, 1},
+    {"gl_PointParameters", "distanceQuadraticAttenuation", 1, 2},
+    {"gl_MaterialParameters", "emission", 0, 0}, {"gl_MaterialParameters", "ambient", 1, 0},
+    {"gl_MaterialParameters", "diffuse", 2, 0}, {"gl_MaterialParameters", "specular", 3, 0},
+    {"gl_MaterialParameters", "shininess", 4, 0},
+    {"gl_LightSourceParameters", "ambient", 0, 0}, {"gl_LightSourceParameters", "diffuse", 1, 0},
+    {"gl_LightSourceParameters", "specular", 2, 0}, {"gl_LightSourceParameters", "position", 3, 0},
+    {"gl_LightSourceParameters", "halfVector", 4, 0}, {"gl_LightSourceParameters", "spotDirection", 5, 0},
+    {"gl_LightSourceParameters", "spotCosCutoff", 5, 3}, {"gl_LightSourceParameters", "constantAttenuation", 6, 0},
+    {"gl_LightSourceParameters", "linearAttenuation", 6, 1},
+    {"gl_LightSourceParameters", "quadraticAttenuation", 6, 2},
+    {"gl_LightSourceParameters", "spotExponent", 6, 3}, {"gl_LightSourceParameters", "spotCutoff", 7, 0},
+    {"gl_FogParameters", "color", 0, 0}, {"gl_FogParameters", "density", 1, 0},
+    {"gl_FogParameters", "start", 1, 1}, {"gl_FogParameters", "end", 1, 2},
+    {"gl_FogParameters", "scale", 1, 3},
+};
+
+/* Gives the built-in structures the layout of the OpenGL state, and the
+ * built-in variables their numbers. */
+static void mark_builtins(parser *p) {
+  glsl_symbol *s;
+  size_t i;
+  for (s = p->scope; s; s = s->next) {
+    if (s->kind == SYM_STRUCT) {
+      glsl_struct *st = s->type.st;
+      int regs = 0, k;
+      for (k = 0; k < st->n; k++)
+        for (i = 0; i < sizeof builtin_layout / sizeof builtin_layout[0]; i++)
+          if (strcmp(builtin_layout[i].st, st->name) == 0 && strcmp(builtin_layout[i].member, st->m[k].name) == 0) {
+            st->m[k].reg = builtin_layout[i].reg;
+            st->m[k].comp = builtin_layout[i].comp;
+            if (builtin_layout[i].reg + 1 > regs) regs = builtin_layout[i].reg + 1;
+          }
+      if (regs) st->regs = regs;
+    } else if (s->kind == SYM_VAR) {
+      for (i = 0; i < sizeof builtin_vars / sizeof builtin_vars[0]; i++)
+        if (strcmp(builtin_vars[i].name, s->name) == 0) {
+          s->builtin = builtin_vars[i].bv;
+          break;
+        }
+      /* gl_Color and gl_SecondaryColor are attributes of the vertex
+       * shader and varyings of the fragment shader. */
+      if (strcmp(s->name, "gl_Color") == 0) s->builtin = p->u->stage == 0 ? BV_COLOR_IN : BV_COLOR;
+      if (strcmp(s->name, "gl_SecondaryColor") == 0)
+        s->builtin = p->u->stage == 0 ? BV_SECONDARYCOLOR_IN : BV_SECONDARYCOLOR;
+      if (s->builtin == BV_FRAGCOORD || s->builtin == BV_FRONTFACING || s->builtin == BV_POINTCOORD)
+        s->readonly = 1;
+    }
+  }
+}
+
+/* Compiles a shader (see glsl.h). */
+glsl_unit *glsl_compile(int stage, const char *src, sgl_strbuf *log) {
+  glsl_unit *u = (glsl_unit *)calloc(1, sizeof *u);
+  parser p;
+  sgl_strbuf pre;
+  int ok = 1;
+  if (!u) {
+    glsl_log(log, "ERROR", 0, "out of memory");
+    return NULL;
+  }
+  u->stage = stage;
+  memset(&p, 0, sizeof p);
+  p.a = &u->arena;
+  p.log = log;
+  p.u = u;
+  /* The prelude. */
+  memset(&pre, 0, sizeof pre);
+  prelude_text(&pre, stage);
+  if (pre.fail) {
+    glsl_log(log, "ERROR", 0, "out of memory");
+    free(pre.s);
+    glsl_unit_free(u);
+    return NULL;
+  }
+  {
+    int n;
+    glsl_token *t = glsl_preprocess(p.a, pre.s, log, &n);
+    free(pre.s);
+    if (!t) {
+      glsl_unit_free(u);
+      return NULL;
+    }
+    p.t = t;
+    p.n = n;
+    p.prelude = 1;
+    parse_unit(&p);
+    p.prelude = 0;
+    mark_builtins(&p);
+    u->builtins = p.scope;
+    if (p.errors) {
+      glsl_log(log, "ERROR", 0, "the prelude has errors");
+      glsl_unit_free(u);
+      return NULL;
+    }
+  }
+  {
+    int n;
+    glsl_token *t = glsl_preprocess(p.a, src, log, &n);
+    if (!t) {
+      glsl_unit_free(u);
+      return NULL;
+    }
+    p.t = t;
+    p.n = n;
+    p.pos = 0;
+    parse_unit(&p);
+  }
+  if (p.errors || u->arena.fail) ok = 0;
+  if (u->arena.fail) glsl_log(log, "ERROR", 0, "out of memory");
+  if (!ok) {
+    glsl_unit_free(u);
+    return NULL;
+  }
+  u->globals = p.scope;
+  return u;
+}
+
+/* Frees a compiled shader. */
+void glsl_unit_free(glsl_unit *u) {
+  if (!u) return;
+  glsl_arena_free(&u->arena);
+  free(u);
+}

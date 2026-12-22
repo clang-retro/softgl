@@ -389,6 +389,63 @@ GL20 = [
 ]
 EXTENSIONS += GL20
 
+# GLSL: the shader and program objects of OpenGL 2.0 (shader.c), and the
+# functions of GL_ARB_shader_objects that OpenGL 2.0 does not have.
+GLSL = [
+    ("GLuint", "CreateShader", "GLenum type"),
+    ("void", "ShaderSource", "GLuint shader, GLsizei count, const GLchar **string, const GLint *length"),
+    ("void", "CompileShader", "GLuint shader"),
+    ("void", "DeleteShader", "GLuint shader"),
+    ("GLuint", "CreateProgram", ""),
+    ("void", "AttachShader", "GLuint program, GLuint shader"),
+    ("void", "DetachShader", "GLuint program, GLuint shader"),
+    ("void", "LinkProgram", "GLuint program"),
+    ("void", "UseProgram", "GLuint program"),
+    ("void", "ValidateProgram", "GLuint program"),
+    ("void", "DeleteProgram", "GLuint program"),
+    ("void", "GetShaderiv", "GLuint shader, GLenum pname, GLint *params"),
+    ("void", "GetProgramiv", "GLuint program, GLenum pname, GLint *params"),
+    ("void", "GetShaderInfoLog", "GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog"),
+    ("void", "GetProgramInfoLog", "GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog"),
+    ("void", "GetShaderSource", "GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *source"),
+    ("void", "GetAttachedShaders", "GLuint program, GLsizei maxCount, GLsizei *count, GLuint *shaders"),
+    ("GLboolean", "IsShader", "GLuint shader"),
+    ("GLboolean", "IsProgram", "GLuint program"),
+    ("GLint", "GetUniformLocation", "GLuint program, const GLchar *name"),
+    ("void", "GetActiveUniform", "GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name"),
+    ("void", "GetUniformfv", "GLuint program, GLint location, GLfloat *params"),
+    ("void", "GetUniformiv", "GLuint program, GLint location, GLint *params"),
+    ("void", "Uniform1f", "GLint location, GLfloat v0"),
+    ("void", "Uniform2f", "GLint location, GLfloat v0, GLfloat v1"),
+    ("void", "Uniform3f", "GLint location, GLfloat v0, GLfloat v1, GLfloat v2"),
+    ("void", "Uniform4f", "GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3"),
+    ("void", "Uniform1i", "GLint location, GLint v0"),
+    ("void", "Uniform2i", "GLint location, GLint v0, GLint v1"),
+    ("void", "Uniform3i", "GLint location, GLint v0, GLint v1, GLint v2"),
+    ("void", "Uniform4i", "GLint location, GLint v0, GLint v1, GLint v2, GLint v3"),
+    ("void", "Uniform1fv", "GLint location, GLsizei count, const GLfloat *value"),
+    ("void", "Uniform2fv", "GLint location, GLsizei count, const GLfloat *value"),
+    ("void", "Uniform3fv", "GLint location, GLsizei count, const GLfloat *value"),
+    ("void", "Uniform4fv", "GLint location, GLsizei count, const GLfloat *value"),
+    ("void", "Uniform1iv", "GLint location, GLsizei count, const GLint *value"),
+    ("void", "Uniform2iv", "GLint location, GLsizei count, const GLint *value"),
+    ("void", "Uniform3iv", "GLint location, GLsizei count, const GLint *value"),
+    ("void", "Uniform4iv", "GLint location, GLsizei count, const GLint *value"),
+    ("void", "UniformMatrix2fv", "GLint location, GLsizei count, GLboolean transpose, const GLfloat *value"),
+    ("void", "UniformMatrix3fv", "GLint location, GLsizei count, GLboolean transpose, const GLfloat *value"),
+    ("void", "UniformMatrix4fv", "GLint location, GLsizei count, GLboolean transpose, const GLfloat *value"),
+    ("void", "BindAttribLocation", "GLuint program, GLuint index, const GLchar *name"),
+    ("void", "GetActiveAttrib", "GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name"),
+    ("GLint", "GetAttribLocation", "GLuint program, const GLchar *name"),
+    ("void", "DeleteObjectARB", "GLhandleARB obj"),
+    ("GLhandleARB", "GetHandleARB", "GLenum pname"),
+    ("void", "GetInfoLogARB", "GLhandleARB obj, GLsizei maxLength, GLsizei *length, GLcharARB *infoLog"),
+    ("void", "GetObjectParameterfvARB", "GLhandleARB obj, GLenum pname, GLfloat *params"),
+    ("void", "GetObjectParameterivARB", "GLhandleARB obj, GLenum pname, GLint *params"),
+    ("void", "GetAttachedObjectsARB", "GLhandleARB containerObj, GLsizei maxCount, GLsizei *count, GLhandleARB *obj"),
+]
+EXTENSIONS += GLSL
+
 # Other names of the functions: the names of the ARB and EXT extensions
 # that became part of OpenGL. Each is exported and given by
 # wglGetProcAddress, and calls the entry of the core name.
@@ -485,6 +542,16 @@ ALIASES = dict(
     + [(n, n + "ARB") for n in ("VertexAttribPointer", "EnableVertexAttribArray",
                                 "DisableVertexAttribArray", "GetVertexAttribdv", "GetVertexAttribfv",
                                 "GetVertexAttribiv", "GetVertexAttribPointerv")]
+    # GL_ARB_shader_objects, GL_ARB_vertex_shader and
+    # GL_ARB_fragment_shader: the functions that OpenGL 2.0 has.
+    + [("CreateShaderObjectARB", "CreateShader"), ("CreateProgramObjectARB", "CreateProgram"),
+       ("AttachObjectARB", "AttachShader"), ("DetachObjectARB", "DetachShader"),
+       ("UseProgramObjectARB", "UseProgram")]
+    + [(n + "ARB", n) for n in ("ShaderSource", "CompileShader", "LinkProgram", "ValidateProgram",
+                                "GetShaderSource", "GetUniformLocation", "GetActiveUniform",
+                                "GetUniformfv", "GetUniformiv", "BindAttribLocation", "GetActiveAttrib",
+                                "GetAttribLocation")]
+    + [(n + "ARB", n) for _, n, _ in GLSL if n.startswith("Uniform")]
     # The names of the 3Dfx MiniGL for GL_SGIS_multitexture.
     + [("MTexCoord2fSGIS", "MultiTexCoord2fSGIS"), ("MTexCoord2fvSGIS", "MultiTexCoord2fvSGIS")])
 
@@ -508,7 +575,8 @@ DisableVertexAttribArrayARB AreProgramsResidentNV VertexAttribPointerNV
 GenFragmentShadersATI DeleteFragmentShaderATI BeginFragmentShaderATI EndFragmentShaderATI
 PassTexCoordATI SampleMapATI ColorFragmentOp1ATI ColorFragmentOp2ATI ColorFragmentOp3ATI
 AlphaFragmentOp1ATI AlphaFragmentOp2ATI AlphaFragmentOp3ATI
-""".split()) | set(n for _, n, _ in FBO)
+""".split()) | set(n for _, n, _ in FBO) | set(
+    n for _, n, _ in GLSL if not n.startswith("Uniform") and n != "UseProgram")
 
 # Functions that call the canonical functions through the current table.
 # They are hand-written and the same in both tables.
@@ -564,6 +632,12 @@ POINTER_COUNTS = {
     ("ProgramParameters4fvNV", "v"): "count > 0 ? 4 * count : 0",
     ("SetFragmentShaderConstantATI", "value"): "4",
 }
+# glUniform*v and glUniformMatrix*fv: count elements of n values.
+for _n in "1234":
+    for _t in "fi":
+        POINTER_COUNTS[("Uniform%s%sv" % (_n, _t), "value")] = "count > 0 ? %s * count : 0" % _n
+for _n in "234":
+    POINTER_COUNTS[("UniformMatrix%sfv" % _n, "value")] = "count > 0 ? %d * count : 0" % (int(_n) ** 2)
 
 # The integer types of the families, with the value that maps to 1.0
 # when a color or a normal is normalized.

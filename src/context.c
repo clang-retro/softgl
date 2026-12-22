@@ -12,11 +12,12 @@
 SGL_THREAD sgl_context *sgl_ctx = NULL;
 SGL_THREAD const struct sgl_dispatch *sgl_cur = &sgl_nop_table;
 
-/* The strings of glGetString. The version must have "1.1": the
- * programs of the Windows SDK look for it. */
+/* The strings of glGetString. The version starts with the major and
+ * minor numbers ("2.0"); programs compare them. */
 static const char kVendor[] = "clang-retro";
 static const char kRenderer[] = "clang-retro Generic";
-static const char kVersion[] = "1.5.0";
+static const char kVersion[] = "2.0.0";
+static const char kShadingLanguageVersion[] = "1.10";
 static const char kExtensions[] =
     "GL_WIN_swap_hint GL_EXT_bgra GL_EXT_paletted_texture GL_EXT_vertex_array "
     "GL_ARB_multitexture GL_ARB_transpose_matrix GL_ARB_texture_env_add GL_EXT_texture_env_add "
@@ -40,7 +41,8 @@ static const char kExtensions[] =
     "GL_SGI_color_matrix GL_EXT_convolution GL_EXT_histogram GL_EXT_stencil_two_side "
     "GL_ATI_separate_stencil GL_ARB_vertex_program GL_ARB_fragment_program GL_EXT_framebuffer_object GL_ARB_pixel_buffer_object "
     "GL_NV_register_combiners GL_NV_register_combiners2 GL_NV_vertex_program GL_NV_vertex_program1_1 "
-    "GL_ATI_fragment_shader";
+    "GL_ATI_fragment_shader GL_ARB_shader_objects GL_ARB_vertex_shader GL_ARB_fragment_shader "
+    "GL_ARB_shading_language_100";
 
 /* Records error e, if no error is recorded yet. */
 void sgl_error(GLenum e) {
@@ -296,6 +298,7 @@ static void init_attrib(sgl_attrib *a) {
   a->hint_perspective = a->hint_point = a->hint_line = a->hint_polygon = a->hint_fog = GL_DONT_CARE;
   a->hint_compression = GL_DONT_CARE;
   a->hint_mipmap = GL_DONT_CARE;
+  a->hint_derivative = GL_DONT_CARE;
   a->hint_clip_volume = GL_DONT_CARE;
   for (i = 0; i < 4; i++) a->post_conv_scale[i] = a->post_cm_scale[i] = 1.0f;
   a->enabled[SGL_MULTISAMPLE] = 1;
@@ -343,6 +346,7 @@ static void release_shared(sgl_shared *s) {
   sgl_buffer_free_all(s);
   sgl_program_free_shared(s);
   sgl_atifs_free_shared(s);
+  sgl_glsl_free_shared(s);
   sgl_renderbuffer_free_all(s);
   free(s);
 }
@@ -426,6 +430,7 @@ void sgl_destroy_context(sgl_context *c) {
   sgl_rc_free(c);
   sgl_atifs_free(c);
   sgl_program_free(c);
+  sgl_glsl_free(c);
   release_shared(c->shared);
   sgl_stack_free(&c->modelview);
   sgl_stack_free(&c->projection);
@@ -642,6 +647,7 @@ const GLubyte *APIENTRY sgl_GetString(GLenum name) {
       return (const GLubyte *)kRenderer;
     case GL_VERSION: return (const GLubyte *)kVersion;
     case GL_EXTENSIONS: return (const GLubyte *)kExtensions;
+    case GL_SHADING_LANGUAGE_VERSION: return (const GLubyte *)kShadingLanguageVersion;
     case GL_PROGRAM_ERROR_STRING_ARB: return (const GLubyte *)sgl_program_error_string(sgl_ctx);
     default:
       sgl_error(GL_INVALID_ENUM);
@@ -676,6 +682,7 @@ void APIENTRY sgl_Hint(GLenum target, GLenum mode) {
     case GL_TEXTURE_COMPRESSION_HINT: c->a.hint_compression = mode; break;
     case GL_GENERATE_MIPMAP_HINT: c->a.hint_mipmap = mode; break;
     case GL_CLIP_VOLUME_CLIPPING_HINT_EXT: c->a.hint_clip_volume = mode; break;
+    case GL_FRAGMENT_SHADER_DERIVATIVE_HINT: c->a.hint_derivative = mode; break;
     default: sgl_error(GL_INVALID_ENUM); break;
   }
 }
@@ -1476,6 +1483,7 @@ void APIENTRY sgl_PopAttrib(void) {
   RESTORE(GL_HINT_BIT, hint_fog);
   RESTORE(GL_HINT_BIT, hint_compression);
   RESTORE(GL_HINT_BIT, hint_mipmap);
+  RESTORE(GL_HINT_BIT, hint_derivative);
   RESTORE(GL_HINT_BIT, hint_clip_volume);
   RESTORE_ARRAY(GL_PIXEL_MODE_BIT, post_conv_scale);
   RESTORE_ARRAY(GL_PIXEL_MODE_BIT, post_conv_bias);
@@ -1763,6 +1771,15 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_MAX_TEXTURE_LOD_BIAS: v[0] = SGL_MAX_LOD_BIAS; *kind = Q_FLOAT; return 1;
     case GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT: v[0] = SGL_MAX_ANISOTROPY; *kind = Q_FLOAT; return 1;
     case GL_GENERATE_MIPMAP_HINT: v[0] = a->hint_mipmap; *kind = Q_ENUM; return 1;
+    case GL_CURRENT_PROGRAM: case GL_MAX_VERTEX_UNIFORM_COMPONENTS: case GL_MAX_FRAGMENT_UNIFORM_COMPONENTS:
+    case GL_MAX_VARYING_FLOATS: case GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS: case GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS:
+    case GL_FRAGMENT_SHADER_DERIVATIVE_HINT: {
+      GLfloat f[1];
+      sgl_glsl_get(c, pname, f);
+      v[0] = f[0];
+      if (pname == GL_FRAGMENT_SHADER_DERIVATIVE_HINT) *kind = Q_ENUM;
+      return 1;
+    }
     case GL_CLIP_VOLUME_CLIPPING_HINT_EXT: v[0] = a->hint_clip_volume; *kind = Q_ENUM; return 1;
     case GL_ARRAY_ELEMENT_LOCK_FIRST_EXT: v[0] = c->lock_first; return 1;
     case GL_ARRAY_ELEMENT_LOCK_COUNT_EXT: v[0] = c->lock_count; return 1;

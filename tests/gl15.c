@@ -254,7 +254,7 @@ static void test_shadow_funcs(void) {
 /* Tests the names and the version. */
 static void test_names(void) {
   const char *ext = (const char *)glGetString(GL_EXTENSIONS);
-  check("version 1.5", strncmp((const char *)glGetString(GL_VERSION), "1.5", 3) == 0);
+  check("version 1.5 or later", strncmp((const char *)glGetString(GL_VERSION), "1.5", 3) >= 0);
   check("extension GL_ARB_vertex_buffer_object", strstr(ext, "GL_ARB_vertex_buffer_object") != NULL);
   check("extension GL_ARB_occlusion_query", strstr(ext, "GL_ARB_occlusion_query") != NULL);
   check("extension GL_EXT_shadow_funcs", strstr(ext, "GL_EXT_shadow_funcs") != NULL);

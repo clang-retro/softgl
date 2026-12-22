@@ -119,6 +119,17 @@ typedef uint32_t sgl_depth_t;
 #define SGL_MAX_PROGRAM_PARAMS 256
 #define SGL_MAX_PROGRAM_INSTRUCTIONS 1024
 #define SGL_MAX_PROGRAM_MATRICES 8
+/* GLSL (glslgen.c): the temporaries of the interpreter for one run, the
+ * samplers of a program and the varying vectors of a vertex. Each
+ * varying costs 16 bytes in each vertex. */
+#define SGL_MAX_RUN_TEMPS 128
+#define SGL_MAX_SAMPLERS 16
+#ifndef SGL_MAX_VARYINGS
+#define SGL_MAX_VARYINGS 8
+#endif
+#if SGL_MAX_VARYINGS < 1 || SGL_MAX_TEXTURE_UNITS + SGL_MAX_VARYINGS > 24
+#error "SGL_MAX_VARYINGS must be 1 or more, and SGL_MAX_TEXTURE_UNITS + SGL_MAX_VARYINGS 24 or less"
+#endif
 /* The color outputs of a fragment (OpenGL 2.0 glDrawBuffers). */
 #define SGL_MAX_DRAW_BUFFERS 1
 #define SGL_PROGRAM_MATRIX_DEPTH 4
@@ -176,6 +187,7 @@ typedef struct sgl_vertex {
   GLfloat fog;         /* fog factor: 1 is no fog */
   GLfloat fogc;        /* a fragment program: the fog coordinate (result.fogcoord) */
   GLfloat psize;       /* a vertex program: the point size (result.pointsize) */
+  GLfloat var[SGL_MAX_VARYINGS][4]; /* GLSL: the varying vectors */
   GLfloat eye[4];      /* eye coordinates (for clipping by the user planes) */
   unsigned clipmask;   /* the planes that it is outside of */
   GLboolean edge;      /* the edge flag */
@@ -308,7 +320,8 @@ typedef struct sgl_shared {
   struct sgl_program *programs[64]; /* a hash table by name (program.c) */
   struct sgl_renderbuffer *renderbuffers[64]; /* a hash table by name (fbo.c) */
   struct sgl_atifs *ati_shaders;    /* a list (atifs.c) */
-  GLuint next_list, next_texture, next_buffer, next_program, next_renderbuffer;
+  struct sgl_glsl_obj *glsl[64];    /* the GLSL shaders and programs, a hash table by name (shader.c) */
+  GLuint next_list, next_texture, next_buffer, next_program, next_renderbuffer, next_glsl;
 } sgl_shared;
 
 /* GL_EXT_framebuffer_object (fbo.c). */
@@ -514,6 +527,7 @@ typedef struct sgl_attrib {
   GLenum hint_compression; /* GL_TEXTURE_COMPRESSION_HINT */
   GLenum hint_mipmap;      /* GL_GENERATE_MIPMAP_HINT */
   GLenum hint_clip_volume; /* GL_CLIP_VOLUME_CLIPPING_HINT_EXT */
+  GLenum hint_derivative;  /* GL_FRAGMENT_SHADER_DERIVATIVE_HINT */
   /* The imaging subset: the scale and bias after the convolution and
    * after the color matrix (glPixelTransfer). */
   GLfloat post_conv_scale[4], post_conv_bias[4];
@@ -700,6 +714,7 @@ struct sgl_context {
    * the programs of the primitive (NULL when off) and the matrices
    * GL_MATRIXi_ARB. */
   struct sgl_progstate *prog;
+  struct sgl_glsl_obj *glsl_program; /* the current GLSL program (glUseProgram), or NULL */
   struct sgl_program *vp, *fp;
   sgl_stack program_matrix[SGL_MAX_PROGRAM_MATRICES];
 
@@ -923,18 +938,27 @@ enum {
 enum {
   SGL_VP_OUT_HPOS, SGL_VP_OUT_COL0, SGL_VP_OUT_COL1, SGL_VP_OUT_BFC0, SGL_VP_OUT_BFC1,
   SGL_VP_OUT_FOGC, SGL_VP_OUT_PSIZ, SGL_VP_OUT_TEX0,
-  SGL_VP_OUTPUTS = SGL_VP_OUT_TEX0 + SGL_MAX_TEXTURE_UNITS
+  /* GLSL: the varyings and gl_ClipVertex. */
+  SGL_VP_OUT_VAR0 = SGL_VP_OUT_TEX0 + SGL_MAX_TEXTURE_UNITS,
+  SGL_VP_OUT_CLIPV = SGL_VP_OUT_VAR0 + SGL_MAX_VARYINGS,
+  SGL_VP_OUTPUTS
 };
 enum {
   SGL_FP_IN_WPOS, SGL_FP_IN_COL0, SGL_FP_IN_COL1, SGL_FP_IN_FOGC, SGL_FP_IN_TEX0,
-  SGL_FP_INPUTS = SGL_FP_IN_TEX0 + SGL_MAX_TEXTURE_UNITS
+  /* GLSL: the varyings, gl_FrontFacing (x is 1 for a front face) and
+   * gl_PointCoord. */
+  SGL_FP_IN_VAR0 = SGL_FP_IN_TEX0 + SGL_MAX_TEXTURE_UNITS,
+  SGL_FP_IN_FACE = SGL_FP_IN_VAR0 + SGL_MAX_VARYINGS,
+  SGL_FP_IN_PNTC,
+  SGL_FP_INPUTS
 };
 enum { SGL_FP_OUT_COLOR, SGL_FP_OUT_DEPTH, SGL_FP_OUTPUTS };
 /* The texture targets of a texture instruction. */
 enum { SGL_TT_1D, SGL_TT_2D, SGL_TT_3D, SGL_TT_CUBE, SGL_TT_RECT };
 /* Samples the texture of unit with target (SGL_TT_) at coord into out.
- * op is 0 for TEX, 1 for TXB (coord[3] is the bias) and 2 for TXP
- * (coord is divided by coord[3]). */
+ * op is 0 for TEX, 1 for TXB (coord[3] is the bias), 2 for TXP (coord
+ * is divided by coord[3]) and 3 for TXL (coord[3] is the level of
+ * detail). */
 typedef void (*sgl_sampler)(void *user, int unit, int target, int op, const GLfloat coord[4],
                             GLfloat out[4]);
 int sgl_program_begin(sgl_context *c);
@@ -946,6 +970,7 @@ int sgl_program_invariant(const sgl_program *p);
 GLenum sgl_program_fog(const sgl_program *p);
 int sgl_program_writes(const sgl_program *p, int r);
 int sgl_program_reads(const sgl_program *p, int r);
+int sgl_program_varyings(const sgl_program *p);
 sgl_program *sgl_program_bound(const sgl_context *c, int t);
 int sgl_program_get(sgl_context *c, GLenum pname, GLfloat *v);
 const char *sgl_program_error_string(sgl_context *c);
@@ -953,6 +978,12 @@ void sgl_program_free(sgl_context *c);
 void sgl_program_free_shared(sgl_shared *s);
 int sgl_program_run_temps(const sgl_program *p, const GLfloat (*in)[4], GLfloat (*out)[4],
                           sgl_sampler sample, void *user, GLfloat (*tmp)[4]);
+
+/* shader.c: the GLSL shader and program objects. */
+void sgl_glsl_free_shared(sgl_shared *s);
+void sgl_glsl_free(sgl_context *c);
+sgl_program *sgl_glsl_stage(sgl_context *c, int t);
+int sgl_glsl_get(sgl_context *c, GLenum pname, GLfloat *v);
 
 /* program.c: the programs that softgl makes from the text of an ARB
  * program, for the vendor extensions. */

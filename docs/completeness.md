@@ -49,7 +49,7 @@ The status words are:
 | 1.4 | Stencil wrap, mirrored repeat | Done | |
 | 1.5 | Buffer objects, occlusion queries, shadow functions | Done | `tests/gl15.c` |
 | 2.0 | Separate blend equations, `glDrawBuffers`, separate stencil, point sprites, any texture size | Done | `tests/gl20.c`. `GL_MAX_DRAW_BUFFERS` is 1. |
-| 2.0 | GLSL 1.10, shader and program objects | Missing | `GL_VERSION` is 1.5. |
+| 2.0 | GLSL 1.10, shader and program objects | Done | `tests/glsl.c`. No derivatives and no noise. No textures in a vertex shader. Refer to "GLSL" in `software-opengl.md`. |
 
 ## GLU
 
@@ -120,6 +120,4 @@ These extensions are in the extension string.
 | `GL_NV_register_combiners`, `GL_NV_register_combiners2` | Done | `tests/combiners.c`. 8 general stages and the constants of each stage. Refer to "Vendor shader extensions" in `software-opengl.md`. |
 | `GL_NV_vertex_program`, `GL_NV_vertex_program1_1` | Partial | `tests/nvvp.c`. The programs, the vertex state programs, the tracked matrices and the attribute arrays. There are no evaluator maps of the vertex attributes. |
 | `GL_ATI_fragment_shader` | Done | `tests/atifs.c`. 6 registers, 8 constants, 2 passes. 2 texture units. |
-
-softgl does not have GLSL (`GL_ARB_shader_objects` and the shading
-language of OpenGL 2.0).
+| `GL_ARB_shader_objects`, `GL_ARB_vertex_shader`, `GL_ARB_fragment_shader`, `GL_ARB_shading_language_100` | Done | `tests/glsl.c`. The ARB names of the GLSL functions. |

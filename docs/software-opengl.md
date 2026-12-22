@@ -28,11 +28,12 @@ To remove the generic implementation, compile with
 
 ## What the renderer does
 
-The renderer gives all of OpenGL 1.5, with the imaging subset of
-OpenGL 1.2. It stops at OpenGL 1.5: there is no GLSL. It exports the OpenGL 1.1 functions,
-as `opengl32.dll` of Windows NT 4.0 exports them:
+The renderer gives all of OpenGL 2.0, with the imaging subset of
+OpenGL 1.2 and GLSL 1.10. It exports the OpenGL 1.1 functions, as
+`opengl32.dll` of Windows NT 4.0 exports them:
 
-- `glGetString(GL_VERSION)` gives `1.5.0`.
+- `glGetString(GL_VERSION)` gives `2.0.0`.
+  `glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.10`.
   `glGetString(GL_RENDERER)` gives `clang-retro Generic`.
 - These extensions are available. `wglGetProcAddress` gives their
   functions:
@@ -470,6 +471,94 @@ The fragment shaders of ATI (`GL_ATI_fragment_shader`):
 - The shaders are shared objects. Only `glBindFragmentShaderATI` and
   `glSetFragmentShaderConstantATI` go into a display list.
 
+### GLSL
+
+softgl has GLSL 1.10 and the shader and program objects of OpenGL 2.0.
+It also has the same functions with the names of
+`GL_ARB_shader_objects`, `GL_ARB_vertex_shader`,
+`GL_ARB_fragment_shader` and `GL_ARB_shading_language_100`. The files
+are:
+
+- `src/shader.c`: the shader and program objects, the uniforms and the
+  attributes.
+- `src/glslpp.c`: the lexer and the preprocessor.
+- `src/glslparse.c`: the parser. It finds the types and the errors of
+  the language, and computes the constant expressions.
+- `src/glslgen.c`: the linker. It changes the shaders of a program
+  into the instructions of the interpreter of the ARB programs
+  (`src/progir.h`).
+
+How the compiler operates:
+
+- `glCompileShader` makes the syntax tree of the shader. The built-in
+  variables, constants and functions come from a short text in GLSL
+  that the parser reads before each shader. The info log gives each
+  error as `ERROR: 0:line: message`.
+- `glLinkProgram` puts all the functions in line, because GLSL has no
+  recursion. A function that calls itself is a link error. The
+  shaders of one stage share their global variables and functions.
+- `if`, the loops, `break`, `continue`, `return`, `&&`, `||` and `?:`
+  become jumps. A loop can run at most 65536 jumps for each vertex or
+  fragment. Then the shader stops.
+- Each variable has temporary registers: one for a scalar or a vector,
+  one for each column of a matrix. An array or a structure has the
+  registers of its elements or members. An index that is not a
+  constant uses the address register. This is also true for a
+  component of a vector.
+- A uniform is a parameter of the program. `glUniform` writes its
+  value, and `glBegin` reads the values. A uniform that the shaders do
+  not use is not active and has no location.
+- The built-in uniforms (`gl_ModelViewMatrix`, `gl_LightSource` and
+  the others) are parameters of the OpenGL state, as in the ARB
+  programs.
+- The outputs (`gl_Position`, the varyings, `gl_FragColor`) are
+  temporary registers. The end of the program copies them to the
+  output registers.
+
+The pipeline:
+
+- With a current program, its vertex shader replaces the fixed vertex
+  functions and the ARB vertex program. Its fragment shader replaces
+  the texture environment, the color sum, the fog and the ARB fragment
+  program. A program with no shader of one stage uses the fixed
+  functions (or the ARB program) for that stage.
+- The vertex shader gives up to 8 varying registers (32 floats). Each
+  varying, and each column of a matrix varying, uses one register.
+  The rasterizer interpolates the varyings with perspective
+  correction.
+- An attribute that `glBindAttribLocation` does not bind gets a free
+  location: 1, 6, 7, then 8 and more. Location 0 is the position:
+  `glVertexAttrib*(0, ...)` gives a vertex. A user attribute that is
+  bound to the location of a built-in attribute that the shader uses
+  (such as 2 with `gl_Normal`) is a link error.
+- `gl_FrontFacing` is true for front faces, lines and points.
+  `gl_PointCoord` comes from the point sprite. `gl_FragCoord` is the
+  window position of the center of the pixel.
+- A sampler is a uniform with the number of a texture unit. The
+  texture does not have to be on. A unit without a complete texture
+  gives (0, 0, 0, 1). The shadow samplers use the compare mode of the
+  depth texture.
+- The level of detail of a texture comes from the change of the
+  texture coordinates of the same unit across the primitive, as in the
+  ARB programs. The bias of `texture2D(s, c, bias)` adds to it.
+- `glUseProgram` and `glUniform*` go into display lists. The other
+  functions of the objects run at once.
+
+Limits:
+
+- `dFdx`, `dFdy` and `fwidth` give 0. The `noise` functions give 0.
+- A vertex shader cannot read a texture:
+  `GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS` is 0. A vertex shader that uses
+  a sampler does not link.
+- A structure cannot have a sampler.
+- An array of samplers needs a constant index.
+- Each shader can use 128 temporary registers and 256 uniform
+  registers (1024 uniform components).
+- An array uniform has the name of the array, without `[0]`.
+  `glGetUniformLocation` accepts the name and `name[i]`.
+- Each instruction of the interpreter takes approximately 10 to 15
+  nanoseconds on a modern computer. A long shader is slow.
+
 ### Antialiasing
 
 `GL_POINT_SMOOTH`, `GL_LINE_SMOOTH` and `GL_POLYGON_SMOOTH` give
@@ -903,6 +992,14 @@ values that OpenGL gives back:
   separate blend equations (also with `glPushAttrib`), `glDrawBuffers`
   (also its errors and a display list) and the core names of the
   generic vertex attributes. The output is `PASS softgl gl20`.
+- `tests/glsl.c`: GLSL: the strings and the limits, the compile and
+  link errors, the objects and their deletion, the uniforms (also
+  arrays, structures and matrices), the varyings, the control flow,
+  `discard`, the samplers, the attributes, the built-in state,
+  `gl_FragCoord` and `gl_FrontFacing`, a display list, the ARB names,
+  and the language (matrices, an index that is not a constant, the
+  operators and the built-in functions). The output is
+  `PASS softgl glsl`.
 - `tests/vprog.c`: the vertex programs: the parser and its errors,
   each instruction, the parameters and the state bindings, the
   program matrices, the generic attributes and their arrays, two-sided
@@ -1001,6 +1098,9 @@ In clang-retro MFC:
 - A vertex state program can write at most 19 different parameters
   with absolute addresses. A relative read gets the value that the
   parameter had before the program.
+- GLSL has no derivatives (`dFdx`, `dFdy` and `fwidth` give 0) and
+  no noise. A vertex shader cannot read a texture. Refer to "GLSL"
+  above.
 - The pixel format tells 32 depth bits. On the 68k, the depth buffer
   has 16 bits (`glGetIntegerv(GL_DEPTH_BITS)` gives 16).
 

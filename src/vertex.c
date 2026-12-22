@@ -479,8 +479,12 @@ static void program_vertex(sgl_context *c, const GLfloat obj[4], sgl_vertex *v) 
     sgl_matrix_apply(&c->mvp, obj, v->clip);
   else
     memcpy(v->clip, out[SGL_VP_OUT_HPOS], sizeof v->clip);
-  /* The user clip planes are on only with ARB_position_invariant. */
-  if (c->need_eye) sgl_matrix_apply(c->modelview.top, obj, v->eye);
+  /* The user clip planes are on only with ARB_position_invariant, or
+   * with gl_ClipVertex of GLSL. */
+  if (sgl_program_writes(c->vp, SGL_VP_OUT_CLIPV))
+    memcpy(v->eye, out[SGL_VP_OUT_CLIPV], sizeof v->eye);
+  else if (c->need_eye)
+    sgl_matrix_apply(c->modelview.top, obj, v->eye);
   clamp_color(v->color[0], out[SGL_VP_OUT_COL0], 4);
   clamp_color(v->spec[0], out[SGL_VP_OUT_COL1], 3);
   if (c->two_sided) {
@@ -488,6 +492,7 @@ static void program_vertex(sgl_context *c, const GLfloat obj[4], sgl_vertex *v) 
     clamp_color(v->spec[1], out[SGL_VP_OUT_BFC1], 3);
   }
   for (i = 0; i < SGL_MAX_TEXTURE_UNITS; i++) memcpy(v->tex[i], out[SGL_VP_OUT_TEX0 + i], sizeof v->tex[i]);
+  if (sgl_program_varyings(c->vp)) memcpy(v->var, out[SGL_VP_OUT_VAR0], sizeof v->var);
   v->fogc = fabsf(out[SGL_VP_OUT_FOGC][0]);
   if (c->fp) {
     GLenum mode = sgl_program_fog(c->fp);
@@ -637,6 +642,9 @@ static void lerp_vertex(const sgl_context *c, const sgl_vertex *a, const sgl_ver
       out->spec[0][i] = a->spec[0][i] + (b->spec[0][i] - a->spec[0][i]) * t;
       if (c->two_sided) out->spec[1][i] = a->spec[1][i] + (b->spec[1][i] - a->spec[1][i]) * t;
     }
+  if (c->vp && sgl_program_varyings(c->vp))
+    for (u = 0; u < SGL_MAX_VARYINGS; u++)
+      for (i = 0; i < 4; i++) out->var[u][i] = a->var[u][i] + (b->var[u][i] - a->var[u][i]) * t;
   out->fog = a->fog + (b->fog - a->fog) * t;
   out->fogc = a->fogc + (b->fogc - a->fogc) * t;
   out->psize = a->psize + (b->psize - a->psize) * t;
