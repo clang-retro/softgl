@@ -1,5 +1,5 @@
-/* nv20.c - the tests of the GeForce3 and GeForce4 Ti Glide driver for
- * DOS (backends/glide/glide_nv20.c) on a fake card (tests/fake/nv.h). No
+/* nv20.c - the tests of the GeForce3, GeForce4 Ti and GeForce FX Glide
+ * driver for DOS (backends/glide/glide_nv20.c) on a fake card (tests/fake/nv.h). No
  * emulator has these cards, thus these tests examine the writes of the driver: the
  * objects and the PGRAPH context in instance memory, the methods of a
  * triangle, the textures and the LFB.
@@ -368,11 +368,81 @@ static void test_lfb(void) {
   api.GlideShutdown();
 }
 
+/* Gives 1 when a write of value to the register reg is in the log. */
+static int wrote(uint32_t reg, uint32_t value) {
+  size_t i;
+  for (i = 0; i < fake.count; i++)
+    if (fake.log[i].region == 0 && fake.log[i].offset == reg && fake.log[i].value == value) return 1;
+  return 0;
+}
+
+/* Gives 1 when the log has a write to the register reg. */
+static int wrote_any(uint32_t reg) {
+  size_t i;
+  for (i = 0; i < fake.count; i++)
+    if (fake.log[i].region == 0 && fake.log[i].offset == reg) return 1;
+  return 0;
+}
+
+/* Tests the GeForce FX: the Kelvin class of the NV25, the PGRAPH
+ * context and the PGRAPH values of each family (NV30, NV34, NV35), the
+ * RDI values of the NV34, and the memory timings of the NV30, the NV31
+ * and the NV35. */
+static void test_fx(void) {
+  static const struct {
+    uint16_t device;
+    int chipset;
+    uint32_t value_at, repeat_at; /* 0x4B7FFFFF and the last 0x10700FF9 of the context */
+  } cards[] = {{0x0301, 0x30, 0x550, 0x3088}, {0x0312, 0x31, 0x550, 0x3088}, {0x0322, 0x34, 0x544, 0x271C},
+               {0x0331, 0x35, 0x54C, 0x308C}, {0x0333, 0x35, 0x54C, 0x308C}, {0x0342, 0x36, 0x54C, 0x308C}};
+  sgl_glide_api api;
+  int32_t hw[64];
+  size_t i;
+  for (i = 0; i < sizeof cards / sizeof cards[0]; i++) {
+    int c = cards[i].chipset, timed = c == 0x30 || c == 0x31 || c == 0x35;
+    check("open fx", open_card(&api, cards[i].device));
+    check("chipset fx", gf.chipset == c && gf.nv25);
+    memset(hw, 0, sizeof hw);
+    check("two tmus fx", api.SstQueryHardware(hw) && hw[4] == 2);
+    check("kelvin fx", ramin_at(RAMIN_KELVIN) == 0x597);
+    check("context valid fx", ramin_at(RAMIN_GRCTX + 0x28) == 1 && ramin_at(RAMIN_GRCTX) == 0);
+    check("context value fx", ramin_at(RAMIN_GRCTX + cards[i].value_at) == 0x4B7FFFFFu);
+    check("context repeat fx", ramin_at(RAMIN_GRCTX + cards[i].repeat_at) == 0x10700FF9u &&
+                                   ramin_at(RAMIN_GRCTX + cards[i].repeat_at + 16) == 0);
+    check("context table fx", fake_reg(U_PGRAPH + 0x780) == RAMIN_CTXTAB >> 4);
+    check("pgraph fx", fake_reg(U_PGRAPH + 0x8C) == 0xF2DE0475u && fake_reg(U_PGRAPH + 0x890) == 0x01B463FFu);
+    check("ctx control fx", wrote(U_PGRAPH + 0x144, 0x10000100u));
+    check("no channel fx", fake_reg(U_PGRAPH + 0x148) == 0x1F000000u);
+    check("no nv20 pgraph", !wrote_any(U_PGRAPH + 0x9A0));
+    check("rdi nv34", wrote(U_PGRAPH + 0x750, 0x00E00004u) == (c == 0x34));
+    check("ram config", wrote(U_PGRAPH + 0x750, 0x00EA0004u));
+    check("timings", wrote_any(U_PFB + 0x37C) == timed);
+    check("rop count", wrote_any(U_PFB + 0x37C + 0xC * 2) == (timed && c != 0x31));
+    {
+      uint32_t object = 0;
+      check("first method fx", fake_method(0, SUB_3D, M_OBJECT, &object) && object == H_KELVIN);
+    }
+    check_method("rcomp fx", 0, M_TEX_RCOMP, 0xDB6);
+    api.GlideShutdown();
+  }
+  /* The refresh values of the NV35: no bias gives 0x80 in each byte;
+   * a bias of 1 (bits 4 to 7 of 0x122C for byte 0) adds 2. */
+  fake_reset(0x0331, 0x2000000ul);
+  sgl_glide_nv20(&api);
+  api.GlideInit();
+  *(uint32_t *)(fake.regs + 0x122C) = 0x10;
+  check("open nv35", api.SstWinOpen(0, GR_RESOLUTION_640x480, 0, 0, GR_ORIGIN_UPPER_LEFT, 2, 1));
+  check("refresh bias", fake_reg(U_PFB + 0x37C) == 0x80808082u && fake_reg(U_PFB + 0x380) == 0x80808080u);
+  api.GlideShutdown();
+  check("unmapped fx", fake.maps == 0);
+}
+
 /* Runs the tests. */
 int main(void) {
   test_detect();
   test_open();
   test_nv25();
+  test_fx();
   test_triangle();
   test_texture();
   test_fog_blend();

@@ -11,7 +11,7 @@ Rage 128 card, on the graphics of a SiS 530 or SiS 620 chipset and on
 a 3Dlabs Permedia 2 card, on an S3 Savage3D, Savage/MX, Savage/IX,
 Savage4 or SuperSavage card, on the graphics of an Intel i810 or i815 chipset, on an
 NVIDIA RIVA 128, TNT or TNT2 card and on an NVIDIA GeForce 256,
-GeForce2, GeForce3, GeForce4 Ti or GeForce4 MX card. The drivers for the Permedia 2,
+GeForce2, GeForce3, GeForce4 Ti, GeForce4 MX or GeForce FX card. The drivers for the Permedia 2,
 the Savage, the i810 and the NVIDIA cards are not tested. The
 code is in
 `backends/glide/`.
@@ -996,8 +996,8 @@ of the NV10), the Mesa `nouveau` classic driver (`nv10_*.c`, the
 Celsius methods and the register combiners) and envytools. 86Box does
 not emulate the cards. **The driver is not tested.** The nForce
 graphics (NV1A and NV1F) use system memory, and the driver does not
-find them. The GeForce3 and the GeForce4 Ti have their own
-driver (see below).
+find them. The GeForce3, the GeForce4 Ti and the GeForce FX have their
+own driver (see below).
 
 The driver does these steps:
 
@@ -1051,7 +1051,7 @@ These parts are not certain, and need a test on a real card:
 - The NOP methods before a change of the render target (the Mesa
   driver uses them on the NV11).
 
-## The GeForce3 and GeForce4 Ti driver for DOS
+## The GeForce3, GeForce4 Ti and GeForce FX driver for DOS
 
 `backends/glide/glide_nv20.c` has the same Glide 2 functions for the
 Kelvin 3D engine of these NVIDIA cards:
@@ -1066,6 +1066,11 @@ Kelvin 3D engine of these NVIDIA cards:
   0288h, 0289h and 028Ch): the GeForce4 Ti 4800, 4800 SE and 4200 8X,
   the GeForce4 Ti 4200 Go, the Quadro4 780 and 980 XGL and the Quadro4
   700 GoGL.
+- The GeForce FX family (NV30, 0300h to 0302h, 0308h and 0309h; NV31,
+  0311h to 031Ch; NV34, 0320h to 032Fh; NV35 and NV38, 0330h to 0334h,
+  0338h and 033Fh; NV36, 0341h to 034Eh): the GeForce FX 5200 to 5950
+  and the Quadro FX cards of these chips. The PCI Express cards with a
+  bridge chip (00F1h and the other 00Fxh IDs) are not in the list.
 
  The register facts come from the open source NVIDIA
 drivers: the Linux `rivafb` driver and the XFree86 `nv` driver (the
@@ -1083,12 +1088,21 @@ The driver is the GeForce driver with these differences:
    automatic context switch. Then it marks the context as not loaded:
    the first method of channel 0 loads the context.
 2. The driver adds a Kelvin object (class 97h on the NV20, 597h on the
-   NV25 and the NV28) and a DMA object of video memory, binds the
+   NV25, the NV28 and the GeForce FX) and a DMA object of video memory, binds the
    Kelvin object to subchannel 7, and sets it as the Mesa driver does.
 3. The NV25 and the NV28 have another PGRAPH context and other PGRAPH
    values. They also need a hierarchical Z buffer. It is after the Z
    buffer: the width aligned to 128 pixels, times the height aligned
    to 2 rows, one byte for each.
+6. The 3D engine of the GeForce FX also has the Kelvin class of the
+   NV25 (597h): the `nouveau` driver lists it for the PGRAPH of the
+   NV30, the NV34 and the NV35. Thus the driver uses the same methods
+   on the GeForce FX, without the fragment programs of the card. Each
+   GeForce FX family (NV30 and NV31, NV34, NV35 to NV38) has its own
+   PGRAPH context. The driver sets the PGRAPH as `nv30_gr_init` of the
+   `nouveau` driver does, with the RDI values of the NV34. On the NV30,
+   the NV31 and the NV35, it also sets the memory timings as
+   `nv30_fb_init` does.
 4. The vertices are in screen coordinates: the projection matrix is the
    identity, and the viewport translation is 0. The driver sends (x w,
    y w, z w, w) and the texture coordinates (s, t, 0, 1).
@@ -1104,8 +1118,10 @@ These parts are not certain, and need a test on a real card:
 - The PGRAPH context of the `nouveau` driver, and its load by the
   automatic context switch in the PIO mode of the FIFO.
 - The interrupts of the PGRAPH. The driver does not handle them.
-- The size and the use of the hierarchical Z buffer of the NV25 and
-  the NV28.
+- The size and the use of the hierarchical Z buffer of the NV25, the
+  NV28 and the GeForce FX.
+- The Kelvin class on the GeForce FX. No open source driver draws with
+  it on these cards.
 - The meaning of the coefficients of the linear fog.
 - The position of the pixel centers.
 
