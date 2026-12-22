@@ -415,6 +415,9 @@ sgl_context *sgl_create_context(sgl_context *share) {
   c->table = &sgl_exec_table;
   c->error = GL_NO_ERROR;
   init_attrib(&c->a);
+  c->clamp_vertex = GL_TRUE;
+  c->clamp_fragment = GL_FIXED_ONLY;
+  c->clamp_read = GL_FIXED_ONLY;
   c->shared_palette_format = GL_RGBA;
   c->shared_palette_serial = sgl_new_serial();
   sgl_init_client(&c->c);
@@ -983,14 +986,34 @@ void APIENTRY sgl_Scissor(GLint x, GLint y, GLsizei w, GLsizei h) {
   c->a.scissor[3] = h;
 }
 
-/* glClearColor: sets the color that glClear gives. */
+/* glClearColor: sets the color that glClear gives. OpenGL 3.0: the
+ * color is not clamped, because a float color buffer keeps values
+ * outside [0, 1]. An 8-bit buffer clamps it. */
 void APIENTRY sgl_ClearColor(GLclampf r, GLclampf g, GLclampf b, GLclampf a) {
   sgl_context *c = outside();
   if (!c) return;
-  c->a.clear_color[0] = sgl_clamp01(r);
-  c->a.clear_color[1] = sgl_clamp01(g);
-  c->a.clear_color[2] = sgl_clamp01(b);
-  c->a.clear_color[3] = sgl_clamp01(a);
+  c->a.clear_color[0] = r;
+  c->a.clear_color[1] = g;
+  c->a.clear_color[2] = b;
+  c->a.clear_color[3] = a;
+}
+
+/* glClampColor (OpenGL 3.0): sets the clamp of the vertex colors, of
+ * the fragment colors or of the colors of glReadPixels to GL_TRUE,
+ * GL_FALSE or GL_FIXED_ONLY (clamp for 8-bit buffers only). */
+void APIENTRY sgl_ClampColor(GLenum target, GLenum clamp) {
+  sgl_context *c = outside();
+  if (!c) return;
+  if (clamp != GL_TRUE && clamp != GL_FALSE && clamp != GL_FIXED_ONLY) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  switch (target) {
+    case GL_CLAMP_VERTEX_COLOR: c->clamp_vertex = clamp; break;
+    case GL_CLAMP_FRAGMENT_COLOR: c->clamp_fragment = clamp; break;
+    case GL_CLAMP_READ_COLOR: c->clamp_read = clamp; break;
+    default: sgl_error(GL_INVALID_ENUM); break;
+  }
 }
 
 /* glClearDepth: sets the depth that glClear gives. */
@@ -2065,6 +2088,9 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
       *kind = Q_FLOAT;
       return 3;
     case GL_MAX_TEXTURE_LOD_BIAS: v[0] = SGL_MAX_LOD_BIAS; *kind = Q_FLOAT; return 1;
+    case GL_CLAMP_VERTEX_COLOR: v[0] = (GLfloat)c->clamp_vertex; *kind = Q_ENUM; return 1;
+    case GL_CLAMP_FRAGMENT_COLOR: v[0] = (GLfloat)c->clamp_fragment; *kind = Q_ENUM; return 1;
+    case GL_CLAMP_READ_COLOR: v[0] = (GLfloat)c->clamp_read; *kind = Q_ENUM; return 1;
     case GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT: v[0] = SGL_MAX_ANISOTROPY; *kind = Q_FLOAT; return 1;
     case GL_GENERATE_MIPMAP_HINT: v[0] = a->hint_mipmap; *kind = Q_ENUM; return 1;
     case GL_CURRENT_PROGRAM: case GL_MAX_VERTEX_UNIFORM_COMPONENTS: case GL_MAX_FRAGMENT_UNIFORM_COMPONENTS:

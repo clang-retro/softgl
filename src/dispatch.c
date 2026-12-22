@@ -5675,6 +5675,11 @@ static void APIENTRY nop_VertexAttribIPointer(GLuint index, GLint size, GLenum t
   (void)stride;
   (void)pointer;
 }
+/* Does nothing: no context is current (glClampColor). */
+static void APIENTRY nop_ClampColor(GLenum target, GLenum clamp) {
+  (void)target;
+  (void)clamp;
+}
 /* Does nothing: no context is current (glGetVertexAttribIiv). */
 static void APIENTRY nop_GetVertexAttribIiv(GLuint index, GLenum pname, GLint *params) {
   (void)index;
@@ -7622,6 +7627,13 @@ static void APIENTRY save_Uniform4uiv(GLint location, GLsizei count, const GLuin
   if (a) a[2].p = sgl_list_copy(value, (size_t)(count > 0 ? 4 * count : 0) * sizeof(GLuint));
   if (sgl_list_executes()) sgl_Uniform4uiv(location, count, value);
 }
+/* Records glClampColor in the display list that is compiled. */
+static void APIENTRY save_ClampColor(GLenum target, GLenum clamp) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ClampColor, 2);
+  if (a) a[0].u = target;
+  if (a) a[1].u = clamp;
+  if (sgl_list_executes()) sgl_ClampColor(target, clamp);
+}
 /* Records glVertexAttribI4i in the display list that is compiled. */
 static void APIENTRY save_VertexAttribI4i(GLuint index, GLint x, GLint y, GLint z, GLint w) {
   sgl_cell *a = sgl_list_add(SGL_OP_VertexAttribI4i, 5);
@@ -8391,6 +8403,7 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_Uniform4uiv,
   nop_GetUniformuiv,
   nop_VertexAttribIPointer,
+  nop_ClampColor,
   nop_GetVertexAttribIiv,
   nop_GetVertexAttribIuiv,
   nop_VertexAttribI1i,
@@ -9228,6 +9241,7 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_Uniform4uiv,
   sgl_GetUniformuiv,
   sgl_VertexAttribIPointer,
+  sgl_ClampColor,
   sgl_GetVertexAttribIiv,
   sgl_GetVertexAttribIuiv,
   cv_VertexAttribI1i,
@@ -10065,6 +10079,7 @@ const struct sgl_dispatch sgl_save_table = {
   save_Uniform4uiv,
   sgl_GetUniformuiv,
   sgl_VertexAttribIPointer,
+  save_ClampColor,
   sgl_GetVertexAttribIiv,
   sgl_GetVertexAttribIuiv,
   cv_VertexAttribI1i,
@@ -10708,6 +10723,9 @@ void sgl_play_generated(int op, const sgl_cell *a) {
       break;
     case SGL_OP_Uniform4uiv:
       sgl_Uniform4uiv((GLint)a[0].i, (GLsizei)a[1].i, (const GLuint *)a[2].p);
+      break;
+    case SGL_OP_ClampColor:
+      sgl_ClampColor((GLenum)a[0].u, (GLenum)a[1].u);
       break;
     case SGL_OP_VertexAttribI4i:
       sgl_VertexAttribI4i((GLuint)a[0].u, (GLint)a[1].i, (GLint)a[2].i, (GLint)a[3].i, (GLint)a[4].i);
@@ -14120,6 +14138,11 @@ void APIENTRY glVertexAttribIPointer(GLuint index, GLint size, GLenum type, GLsi
 void APIENTRY glVertexAttribIPointer(GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer) {
   SGL_DISPATCH->VertexAttribIPointer(index, size, type, stride, pointer);
 }
+void APIENTRY glClampColor(GLenum target, GLenum clamp);
+/* glClampColor: an extension, which wglGetProcAddress gives. */
+void APIENTRY glClampColor(GLenum target, GLenum clamp) {
+  SGL_DISPATCH->ClampColor(target, clamp);
+}
 void APIENTRY glGetVertexAttribIiv(GLuint index, GLenum pname, GLint *params);
 /* glGetVertexAttribIiv: an extension, which wglGetProcAddress gives. */
 void APIENTRY glGetVertexAttribIiv(GLuint index, GLenum pname, GLint *params) {
@@ -14704,6 +14727,11 @@ GLenum APIENTRY glCheckFramebufferStatusOES(GLenum target);
 /* glCheckFramebufferStatusOES: the name of glCheckFramebufferStatusEXT in an extension. */
 GLenum APIENTRY glCheckFramebufferStatusOES(GLenum target) {
   return SGL_DISPATCH->CheckFramebufferStatusEXT(target);
+}
+void APIENTRY glClampColorARB(GLenum target, GLenum clamp);
+/* glClampColorARB: the name of glClampColor in an extension. */
+void APIENTRY glClampColorARB(GLenum target, GLenum clamp) {
+  SGL_DISPATCH->ClampColor(target, clamp);
 }
 void APIENTRY glClearColorxOES(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha);
 /* glClearColorxOES: the name of glClearColorx in an extension. */
@@ -17158,6 +17186,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glUniform4uiv", (void (*)(void))glUniform4uiv},
   {"glGetUniformuiv", (void (*)(void))glGetUniformuiv},
   {"glVertexAttribIPointer", (void (*)(void))glVertexAttribIPointer},
+  {"glClampColor", (void (*)(void))glClampColor},
   {"glGetVertexAttribIiv", (void (*)(void))glGetVertexAttribIiv},
   {"glGetVertexAttribIuiv", (void (*)(void))glGetVertexAttribIuiv},
   {"glVertexAttribI1i", (void (*)(void))glVertexAttribI1i},
@@ -17275,6 +17304,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glBufferSubDataARB", (void (*)(void))glBufferSubDataARB},
   {"glCheckFramebufferStatus", (void (*)(void))glCheckFramebufferStatus},
   {"glCheckFramebufferStatusOES", (void (*)(void))glCheckFramebufferStatusOES},
+  {"glClampColorARB", (void (*)(void))glClampColorARB},
   {"glClearColorxOES", (void (*)(void))glClearColorxOES},
   {"glClearDepthfOES", (void (*)(void))glClearDepthfOES},
   {"glClearDepthxOES", (void (*)(void))glClearDepthxOES},

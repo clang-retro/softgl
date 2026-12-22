@@ -300,6 +300,15 @@ typedef struct sgl_wide_format {
   int bits;                /* the bits of a component, 0 for a packed float format */
 } sgl_wide_format;
 
+/* A float or integer color buffer (OpenGL 3.0): the format, and the
+ * values (4 words for each pixel) in the layout of the 8-bit buffer
+ * (rowpixels in pixels; see sgl_context.color). */
+typedef struct sgl_wide_draw {
+  const sgl_wide_format *f;
+  uint32_t *wide;
+  long rowpixels;
+} sgl_wide_draw;
+
 /* A texture object. */
 typedef struct sgl_texture {
   GLuint name;
@@ -949,6 +958,14 @@ struct sgl_context {
    * have (green, blue and alpha of an R texture): drawing and glClear
    * keep them. 0 for the window. */
   uint32_t fmt_keep[SGL_MAX_DRAW_BUFFERS];
+  /* OpenGL 3.0: the float and integer color buffers. wide_draw[k] is
+   * draw buffer k when it has a float or integer format (wide is NULL
+   * for the others); wide_any tells if one has. */
+  sgl_wide_draw wide_draw[SGL_MAX_DRAW_BUFFERS];
+  int wide_any;
+  /* glClampColor: GL_CLAMP_VERTEX_COLOR, GL_CLAMP_FRAGMENT_COLOR and
+   * GL_CLAMP_READ_COLOR (GL_TRUE, GL_FALSE or GL_FIXED_ONLY). */
+  GLenum clamp_vertex, clamp_fragment, clamp_read;
 };
 
 /* The work of a back end that is not finished. */
@@ -1096,6 +1113,7 @@ int sgl_is_srgb(GLenum internal);
 void sgl_ms_resolve(sgl_context *c, int x0, int y0, int x1, int y1);
 void sgl_ms_load(sgl_context *c, int x0, int y0, int x1, int y1);
 uint32_t *sgl_read_color(sgl_context *c, long *rowpixels);
+int sgl_read_wide(sgl_context *c, sgl_wide_draw *wd);
 int sgl_be_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, const sgl_vertex *d,
                     int side, const GLfloat *flat, GLfloat zoffset);
 int sgl_be_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, int side,
@@ -1142,7 +1160,9 @@ uint32_t sgl_texel(GLenum base, const uint8_t *rgba);
 const sgl_wide_format *sgl_wide_format_of(GLenum internal);
 GLenum sgl_wide_store(sgl_level *lv, const sgl_pixelstore *ps, int x, int y, int z, int w, int h, GLenum format,
                       GLenum type, const void *pixels);
-void sgl_wide_refresh(sgl_level *lv);
+void sgl_wide_sync(const sgl_wide_format *f, uint32_t *wide, const uint32_t *texels, size_t count);
+void sgl_wide_put(const sgl_wide_format *f, uint32_t *wide, uint32_t *texel, const uint32_t v[4],
+                  const GLboolean mask[4], int clamp);
 void sgl_wide_mipmap(const sgl_level *src, sgl_level *dst, int sx, int sy, int sz);
 GLenum sgl_wide_get(sgl_context *c, const sgl_level *lv, GLenum format, GLenum type, void *pixels);
 int sgl_wide_size(const sgl_wide_format *f, GLenum base, GLenum pname);

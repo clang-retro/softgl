@@ -2507,6 +2507,10 @@ GLAPI void APIENTRY glGetTransformFeedbackVarying(GLuint program, GLuint index, 
 #define GL_SAMPLER_2D_RECT_SHADOW 0x8B64
 #endif
 #define GL_VERTEX_ATTRIB_ARRAY_INTEGER 0x88FD
+#define GL_CLAMP_VERTEX_COLOR 0x891A
+#define GL_CLAMP_FRAGMENT_COLOR 0x891B
+#define GL_CLAMP_READ_COLOR 0x891C
+#define GL_FIXED_ONLY 0x891D
 #define GL_MIN_PROGRAM_TEXEL_OFFSET 0x8904
 #define GL_MAX_PROGRAM_TEXEL_OFFSET 0x8905
 #define GL_MAX_VARYING_COMPONENTS 0x8B4B
@@ -2537,6 +2541,7 @@ GLAPI void APIENTRY glGetTransformFeedbackVarying(GLuint program, GLuint index, 
 #define GL_CLIP_DISTANCE3 GL_CLIP_PLANE3
 #define GL_CLIP_DISTANCE4 GL_CLIP_PLANE4
 #define GL_CLIP_DISTANCE5 GL_CLIP_PLANE5
+GLAPI void APIENTRY glClampColor(GLenum target, GLenum clamp);
 GLAPI void APIENTRY glBindFragDataLocation(GLuint program, GLuint color, const GLchar *name);
 GLAPI GLint APIENTRY glGetFragDataLocation(GLuint program, const GLchar *name);
 GLAPI void APIENTRY glUniform1ui(GLint location, GLuint v0);

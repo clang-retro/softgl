@@ -2275,6 +2275,86 @@ static void fp_flat_inputs(const fpstate *s, const sgl_context *c, GLfloat (*in)
     if (s->flat & (1u << (SGL_FP_IN_VAR0 + k))) memcpy(in[SGL_FP_IN_VAR0 + k], c->prov_vertex->var[k], 16);
 }
 
+/* ---- Float and integer color buffers (OpenGL 3.0) ---- */
+
+/* Gives a blend factor of component k for the float blending: s is the
+ * source color, d the destination and cc the constant color. */
+static GLfloat factor_f(GLenum f, const GLfloat s[4], const GLfloat d[4], const GLfloat cc[4], int k) {
+  switch (f) {
+    case GL_ZERO: return 0.0f;
+    case GL_SRC_COLOR: return s[k];
+    case GL_ONE_MINUS_SRC_COLOR: return 1.0f - s[k];
+    case GL_DST_COLOR: return d[k];
+    case GL_ONE_MINUS_DST_COLOR: return 1.0f - d[k];
+    case GL_SRC_ALPHA: return s[3];
+    case GL_ONE_MINUS_SRC_ALPHA: return 1.0f - s[3];
+    case GL_DST_ALPHA: return d[3];
+    case GL_ONE_MINUS_DST_ALPHA: return 1.0f - d[3];
+    case GL_SRC_ALPHA_SATURATE: return k == 3 ? 1.0f : (s[3] < 1.0f - d[3] ? s[3] : 1.0f - d[3]);
+    case GL_CONSTANT_COLOR: return cc[k];
+    case GL_ONE_MINUS_CONSTANT_COLOR: return 1.0f - cc[k];
+    case GL_CONSTANT_ALPHA: return cc[3];
+    case GL_ONE_MINUS_CONSTANT_ALPHA: return 1.0f - cc[3];
+    default: return 1.0f; /* GL_ONE */
+  }
+}
+
+/* Blends the source color s with the destination d of a float color
+ * buffer into s, with no clamp (the blend state of c). */
+static void blend_float(const sgl_context *c, GLfloat s[4], const GLfloat d[4]) {
+  const sgl_attrib *a = &c->a;
+  GLfloat src[4];
+  int k;
+  memcpy(src, s, sizeof src);
+  for (k = 0; k < 4; k++) {
+    GLenum eq = k < 3 ? a->blend_eq : a->blend_eq_alpha;
+    GLfloat fs = factor_f(k < 3 ? a->blend_src : a->blend_src_alpha, src, d, a->blend_color, k);
+    GLfloat fd = factor_f(k < 3 ? a->blend_dst : a->blend_dst_alpha, src, d, a->blend_color, k);
+    switch (eq) {
+      case GL_FUNC_SUBTRACT: s[k] = src[k] * fs - d[k] * fd; break;
+      case GL_FUNC_REVERSE_SUBTRACT: s[k] = d[k] * fd - src[k] * fs; break;
+      case GL_MIN: s[k] = src[k] < d[k] ? src[k] : d[k]; break;
+      case GL_MAX: s[k] = src[k] > d[k] ? src[k] : d[k]; break;
+      default: s[k] = src[k] * fs + d[k] * fd; break; /* GL_FUNC_ADD */
+    }
+  }
+}
+
+/* Writes the outputs of a fragment program into the float and integer
+ * draw buffers at row and x (after the 8-bit buffers have the
+ * fragment).
+ * Parameters:
+ *   s    the state of the primitive.
+ *   row  the row in the layout of c->color.
+ *   x    the column.
+ *   out  the outputs of the program: the color of each draw buffer,
+ *        floats or the bits of integers. A float buffer blends and
+ *        keeps values outside [0, 1]; an integer buffer takes the bits. */
+static void write_wide(const fpstate *s, long row, int x, GLfloat (*out)[4]) {
+  sgl_context *c = s->f.c;
+  int k, i;
+  for (k = 0; k < SGL_MAX_DRAW_BUFFERS; k++) {
+    const sgl_wide_draw *wd = &c->wide_draw[k];
+    uint32_t *wide, *texel, bits[4];
+    GLfloat v[4];
+    if (!wd->wide) continue;
+    wide = wd->wide + (row * wd->rowpixels + x) * 4;
+    texel = (k ? c->mrt_color[k] + row * c->mrt_rowpixels[k] : c->color + row * c->rowpixels) + x;
+    memcpy(v, out[SGL_FP_OUT_COLOR + (s->data_out ? k : 0)], sizeof v);
+    if (wd->f->type != GL_INT && wd->f->type != GL_UNSIGNED_INT) {
+      if (c->clamp_fragment == GL_TRUE)
+        for (i = 0; i < 4; i++) v[i] = sgl_clamp01(v[i]);
+      if (k ? c->a.blend_i[k] : c->a.enabled[SGL_BLEND]) {
+        GLfloat d[4];
+        memcpy(d, wide, sizeof d);
+        blend_float(c, v, d);
+      }
+    }
+    memcpy(bits, v, sizeof bits);
+    sgl_wide_put(wd->f, wide, texel, bits, k ? c->a.color_mask_i[k] : c->a.color_mask, 0);
+  }
+}
+
 /* Runs the fragment program for the fragment at x, y with window z z
  * (0 to 1) and inputs in, and writes the result. When the program has
  * derivatives, nb has the inputs of the pixel at the right and of the
@@ -2338,6 +2418,7 @@ static void fp_fragment(fpstate *s, int x, int y, GLfloat z, GLfloat (*in)[4], G
   } else {
     write_rgba(f, c->color + row * c->rowpixels + x, row, x, rgba, fogf);
   }
+  if (c->wide_any) write_wide(s, row, x, out);
 }
 
 /* Writes one fragment of a pixel rectangle with the fragment program of

@@ -503,6 +503,7 @@ GL30 = [
     ("void", "Uniform4uiv", "GLint location, GLsizei count, const GLuint *value"),
     ("void", "GetUniformuiv", "GLuint program, GLint location, GLuint *params"),
     ("void", "VertexAttribIPointer", "GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer"),
+    ("void", "ClampColor", "GLenum target, GLenum clamp"),
     ("void", "GetVertexAttribIiv", "GLuint index, GLenum pname, GLint *params"),
     ("void", "GetVertexAttribIuiv", "GLuint index, GLenum pname, GLuint *params"),
 ]
@@ -621,7 +622,7 @@ ALIASES = dict(
      ("GetUniformuivEXT", "GetUniformuiv")]
     + [("Uniform%suiEXT" % n, "Uniform%sui" % n) for n in "1234"]
     + [(n + "EXT", n) for _, n, _ in vertexattrib_i()]
-    + [("VertexAttribIPointerEXT", "VertexAttribIPointer"), ("GetVertexAttribIivEXT", "GetVertexAttribIiv"),
+    + [("ClampColorARB", "ClampColor"), ("VertexAttribIPointerEXT", "VertexAttribIPointer"), ("GetVertexAttribIivEXT", "GetVertexAttribIiv"),
        ("GetVertexAttribIuivEXT", "GetVertexAttribIuiv")]
     + [("Uniform%suivEXT" % n, "Uniform%suiv" % n) for n in "1234"]
     + [

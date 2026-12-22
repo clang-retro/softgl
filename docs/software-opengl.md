@@ -1074,8 +1074,11 @@ The pixels:
   `glTexImage*`, `glTexSubImage*` and `glGetTexImage`.
 - A float or integer texture takes its pixels with no pixel transfer
   and has no border.
-- The color buffers have no integer format: `glReadPixels` and
-  `glDrawPixels` give `GL_INVALID_OPERATION` for an integer format.
+- A float or integer texture or renderbuffer can be a color
+  attachment. Refer to "Float and integer render targets".
+- `glReadPixels` reads an integer format only from an integer color
+  buffer, and `glDrawPixels` gives `GL_INVALID_OPERATION` for an integer
+  format.
 
 `glTexParameterIiv` and `glTexParameterIuiv` set the border color as
 integers, with no change to 0 to 1. `glGetTexParameterIiv` and
@@ -1084,11 +1087,10 @@ other type queries give `GL_FLOAT`, `GL_INT`, `GL_UNSIGNED_INT`,
 `GL_UNSIGNED_NORMALIZED` or `GL_NONE`. The size queries give the bits
 of the format, and `GL_TEXTURE_SHARED_SIZE` gives 5 for `GL_RGB9_E5`.
 
-A float or integer texture can be a color attachment. The renderer
-draws into the 8-bit texels, and softgl makes the values from them when
-the drawing stops (as for a depth texture). Thus the values of a
-drawing have 8 bits of precision. `glGenerateMipmap` averages the
-floats, and takes the first texel of each box for an integer texture.
+A float or integer texture can be a color attachment, with the full
+values of a fragment shader. Refer to "Float and integer render
+targets". `glGenerateMipmap` averages the floats, and takes the first
+texel of each box for an integer texture.
 
 ### Transform feedback
 
@@ -1178,13 +1180,40 @@ masks and the switches of all the draw buffers.
 
 `glClearBuffer` clears one draw buffer, the depth buffer, the stencil
 buffer, or the depth and stencil buffers. It obeys the scissor box and
-the masks, as `glClear` does. The color buffers have 8 bits for each
-component and no integer formats, thus `glClearBufferiv` and
-`glClearBufferuiv` convert the integer color to a float: 1 is the
+the masks, as `glClear` does. `glClearBufferiv` and `glClearBufferuiv`
+write the exact integers into an integer color buffer. Into an 8-bit
+color buffer, they convert the integer color to a float: 1 is the
 largest value.
 
 `glGetStringi(GL_EXTENSIONS, i)` gives the names of the extension
 string, one at a time. `GL_NUM_EXTENSIONS` is their number.
+
+### Float and integer render targets
+
+A color attachment can have a float format (`GL_RGBA32F`, `GL_RGBA16F`,
+`GL_R11F_G11F_B10F` and the R and RG forms) or an integer format
+(`GL_RGBA32I`, `GL_RGBA8UI` and the other `I` and `UI` formats). Both
+textures and renderbuffers operate. `GL_RGB9_E5` is not a renderbuffer
+format.
+
+- A fragment shader writes the full value into such a buffer. A float
+  buffer keeps values less than 0 and more than 1. An integer buffer
+  keeps all the bits of the format.
+- Blending operates in float on a float buffer. An integer buffer has
+  no blending.
+- The color mask and the scissor box apply.
+- The fixed function, `glDrawPixels`, `glBitmap` and `glCopyPixels`
+  write 8-bit values. softgl changes these values into the format of
+  the buffer before a sampler or `glReadPixels` reads them.
+- `glReadPixels` with the type `GL_FLOAT`, `GL_HALF_FLOAT` or a packed
+  float type gives the full float values.
+- Each pixel also has an 8-bit copy. The window and the 8-bit paths use
+  this copy.
+
+`glClampColor` sets `GL_CLAMP_FRAGMENT_COLOR` and `GL_CLAMP_READ_COLOR`.
+The value `GL_FIXED_ONLY` (the default) clamps only for 8-bit buffers.
+`glClearColor` keeps values outside 0 to 1. `GL_CLAMP_VERTEX_COLOR` can
+be set and read, but softgl always clamps the vertex colors.
 
 ### Framebuffer objects
 
@@ -1200,7 +1229,7 @@ A framebuffer has three attachment points:
 | Attachment | Images that softgl can draw into |
 | --- | --- |
 | `GL_COLOR_ATTACHMENT0_EXT` to `GL_COLOR_ATTACHMENT3_EXT` | An RGB or RGBA texture level (1D, 2D, rectangle, a cube map face, or an image of a 3D texture), or an RGB or RGBA renderbuffer. |
-| `GL_DEPTH_ATTACHMENT_EXT` | A depth texture level (1D or 2D), or a depth or depth-stencil renderbuffer. |
+| `GL_DEPTH_ATTACHMENT_EXT` | A depth texture level (1D, 2D, rectangle, a cube map face or an array layer), or a depth or depth-stencil renderbuffer. |
 | `GL_STENCIL_ATTACHMENT_EXT` | A stencil renderbuffer (`GL_STENCIL_INDEX1_EXT` to `GL_STENCIL_INDEX16_EXT`; it keeps 8 bits), a depth-stencil renderbuffer, or a depth-stencil texture level. |
 
 The color attachments also take R and RG textures. OpenGL 3.0 adds the
@@ -1538,6 +1567,11 @@ values that OpenGL gives back:
   float and packed float formats with a GLSL sampler and the linear
   filter, drawing into a float texture, and the integer formats. The
   output is `PASS softgl texformats`.
+- `tests/fbowide.c`: the float and integer render targets: values
+  outside 0 to 1, float blending, `glClampColor`, `glClearBufferiv`,
+  the color mask, the fixed function, and float and integer
+  renderbuffers with more than one draw buffer. The output is
+  `PASS softgl fbowide`.
 - `tests/xfb.c`: transform feedback: interleaved and separate
   buffers, the order of the vertices of a strip and a loop, a buffer
   range, a full buffer, the primitive queries, `GL_RASTERIZER_DISCARD`
@@ -1700,10 +1734,10 @@ In clang-retro MFC:
 - Multisample has 4 samples only, and only on the window: a
   framebuffer object has no samples.
 - There is no compressed format for 1D and 3D textures.
-- Drawing into a float or integer texture keeps 8 bits for each
-  component.
-- A depth texture is 1D or 2D: a 3D texture or a cube map with a depth
-  format is not permitted, as in OpenGL 1.4.
+- The fixed function draws 8-bit values into a float or integer
+  buffer. Only a fragment shader or fragment program writes the full
+  values.
+- A 3D texture cannot have a depth format.
 - Pixel rectangles (`glDrawPixels`, `glBitmap`) are not textured by
   the fixed function. A fragment program can sample a texture for them.
 - `GL_NV_vertex_program` has no evaluator maps of the vertex

@@ -49,6 +49,10 @@ struct sgl_renderbuffer {
   GLenum base;               /* GL_RGBA, GL_DEPTH_COMPONENT, GL_STENCIL_INDEX or GL_DEPTH_STENCIL */
   int width, height;
   uint32_t *color;           /* the buffer of the base format, top row first */
+  /* OpenGL 3.0: a float or integer format, and its values (4 words for
+   * each pixel, as color), or NULL. color then has the 8-bit values. */
+  const sgl_wide_format *wf;
+  uint32_t *wide;
   sgl_depth_t *depth;
   uint8_t *stencil;
   struct sgl_renderbuffer *next;
@@ -104,6 +108,7 @@ static sgl_renderbuffer *find_rb(sgl_shared *s, GLuint name) {
 static void release_rb(sgl_renderbuffer *r) {
   if (!r || --r->refs > 0) return;
   free(r->color);
+  free(r->wide);
   free(r->depth);
   free(r->stencil);
   free(r);
@@ -233,7 +238,10 @@ static GLenum rb_base(GLenum f) {
     case GL_STENCIL_INDEX: case GL_STENCIL_INDEX1_EXT: case GL_STENCIL_INDEX4_EXT:
     case GL_STENCIL_INDEX8_EXT: case GL_STENCIL_INDEX16_EXT:
       return GL_STENCIL_INDEX;
-    default: return 0;
+    default:
+      /* OpenGL 3.0: the float and integer formats, other than the shared
+       * exponent format. */
+      return sgl_wide_format_of(f) && f != GL_RGB9_E5 ? GL_RGBA : 0;
   }
 }
 
@@ -248,6 +256,8 @@ void APIENTRY sgl_RenderbufferStorageEXT(GLenum target, GLenum internal, GLsizei
   uint32_t *color = NULL;
   sgl_depth_t *depth = NULL;
   uint8_t *stencil = NULL;
+  uint32_t *wide = NULL;
+  const sgl_wide_format *wf = sgl_wide_format_of(internal);
   if (!c) return;
   if (target != GL_RENDERBUFFER_EXT || !base) {
     sgl_error(GL_INVALID_ENUM);
@@ -268,10 +278,12 @@ void APIENTRY sgl_RenderbufferStorageEXT(GLenum target, GLenum internal, GLsizei
     int has_depth = base == GL_DEPTH_COMPONENT || base == GL_DEPTH_STENCIL;
     int has_stencil = base == GL_STENCIL_INDEX || base == GL_DEPTH_STENCIL;
     if (base == GL_RGBA) color = (uint32_t *)calloc(n, sizeof(uint32_t));
+    if (wf) wide = (uint32_t *)calloc(n, 16);
     if (has_depth) depth = (sgl_depth_t *)malloc(n * sizeof(sgl_depth_t));
     if (has_stencil) stencil = (uint8_t *)calloc(n, 1);
-    if ((base == GL_RGBA && !color) || (has_depth && !depth) || (has_stencil && !stencil)) {
+    if ((base == GL_RGBA && !color) || (wf && !wide) || (has_depth && !depth) || (has_stencil && !stencil)) {
       free(color);
+      free(wide);
       free(depth);
       free(stencil);
       sgl_error(GL_OUT_OF_MEMORY);
@@ -280,9 +292,12 @@ void APIENTRY sgl_RenderbufferStorageEXT(GLenum target, GLenum internal, GLsizei
     if (depth) memset(depth, 0xFF, n * sizeof(sgl_depth_t));
   }
   free(r->color);
+  free(r->wide);
   free(r->depth);
   free(r->stencil);
   r->color = color;
+  r->wf = wf;
+  r->wide = wide;
   r->depth = depth;
   r->stencil = stencil;
   r->internal = internal;
@@ -313,7 +328,14 @@ void APIENTRY sgl_GetRenderbufferParameterivEXT(GLenum target, GLenum pname, GLi
     case GL_RENDERBUFFER_INTERNAL_FORMAT_EXT: *params = (GLint)r->internal; break;
     case GL_RENDERBUFFER_RED_SIZE_EXT: case GL_RENDERBUFFER_GREEN_SIZE_EXT:
     case GL_RENDERBUFFER_BLUE_SIZE_EXT: case GL_RENDERBUFFER_ALPHA_SIZE_EXT:
-      *params = r->base == GL_RGBA ? 8 : 0;
+      if (r->wf) {
+        /* The same order as GL_TEXTURE_RED_SIZE to GL_TEXTURE_ALPHA_SIZE. */
+        static const GLenum tex[4] = {GL_TEXTURE_RED_SIZE, GL_TEXTURE_GREEN_SIZE, GL_TEXTURE_BLUE_SIZE,
+                                      GL_TEXTURE_ALPHA_SIZE};
+        *params = sgl_wide_size(r->wf, r->wf->base, tex[pname - GL_RENDERBUFFER_RED_SIZE_EXT]);
+      } else {
+        *params = r->base == GL_RGBA ? 8 : 0;
+      }
       break;
     case GL_RENDERBUFFER_DEPTH_SIZE_EXT: *params = r->depth || r->base == GL_DEPTH_COMPONENT ? SGL_DEPTH_BITS : 0; break;
     case GL_RENDERBUFFER_STENCIL_SIZE_EXT: *params = r->stencil || r->base == GL_STENCIL_INDEX ? 8 : 0; break;
@@ -462,6 +484,8 @@ static unsigned long att_serial(const sgl_attach *a) {
   return a->type == GL_TEXTURE ? a->tex->serial : 0;
 }
 
+static void sync_wide(const sgl_attach *a, int w, int h);
+
 /* Ends the drawing into the bound framebuffer: copies the depth buffer
  * of a depth texture into the texture, and marks the textures as
  * changed for the back ends. */
@@ -471,14 +495,15 @@ static void resolve(sgl_context *c) {
   if (!f || c->fb_status != GL_FRAMEBUFFER_COMPLETE_EXT) return;
   if (f->att[ATT_DEPTH].type == GL_TEXTURE && f->tdepth_loaded) store_tdepth(f, c->width, c->height);
   if (f->att[ATT_STENCIL].type == GL_TEXTURE && f->tstencil_loaded) copy_tstencil(f, c->width, c->height, 1);
-  for (i = 0; i < ATT_COUNT; i++)
+  for (i = 0; i < ATT_COUNT; i++) {
+    /* A float or integer image gets the values of the texels that only
+     * the 8-bit renderer wrote. */
+    if (i < ATT_DEPTH) sync_wide(&f->att[i], c->width, c->height);
     if (f->att[i].type == GL_TEXTURE) {
-      /* A float or integer texture gets its values from the 8-bit
-       * texels that the renderer wrote. */
-      if (i < ATT_DEPTH && att_level(&f->att[i])->wide) sgl_wide_refresh(att_level(&f->att[i]));
       sgl_texture_touch(f->att[i].tex);
       f->att[i].serial = f->att[i].tex->serial;
     }
+  }
 }
 
 /* Gives the pixels of color attachment a (w x h) in the layout of
@@ -502,6 +527,54 @@ static int att_color(const sgl_attach *a, int w, int h, uint32_t **color, long *
     return 1;
   }
   return 0;
+}
+
+/* Gives the float or integer values of color attachment a (w x h) in
+ * the layout of att_color in *wd. Gives 0 when a has 8-bit values only. */
+static int att_wide(const sgl_attach *a, int w, int h, sgl_wide_draw *wd) {
+  memset(wd, 0, sizeof *wd);
+  if (a->type == GL_TEXTURE) {
+    sgl_level *lv = att_level(a);
+    GLenum tt = a->tex->target;
+    size_t first;
+    if (!lv || !lv->wide) return 0;
+    first = tt == GL_TEXTURE_3D || tt == GL_TEXTURE_2D_ARRAY || tt == GL_TEXTURE_1D_ARRAY ? (size_t)a->zoffset * w * h : 0;
+    wd->f = sgl_wide_format_of(lv->internal);
+    wd->wide = lv->wide + (first + (size_t)(h - 1) * w) * 4;
+    wd->rowpixels = -(long)w;
+    return wd->f != NULL;
+  }
+  if (a->type == GL_RENDERBUFFER_EXT && a->rb->wide) {
+    wd->f = a->rb->wf;
+    wd->wide = a->rb->wide;
+    wd->rowpixels = w;
+    return 1;
+  }
+  return 0;
+}
+
+/* Makes the float or integer values of color attachment a (w x h) agree
+ * with its 8-bit values (see sgl_wide_sync). */
+static void sync_wide(const sgl_attach *a, int w, int h) {
+  sgl_wide_draw wd;
+  uint32_t *color;
+  long rowpixels;
+  int y;
+  if (!att_wide(a, w, h, &wd) || !att_color(a, w, h, &color, &rowpixels)) return;
+  for (y = 0; y < h; y++) sgl_wide_sync(wd.f, wd.wide + y * wd.rowpixels * 4, color + y * rowpixels, (size_t)w);
+}
+
+/* Gives the float or integer values of the read buffer of c in *wd, and
+ * makes them agree with the 8-bit values. Gives 0 when the read buffer
+ * has 8-bit values only. */
+int sgl_read_wide(sgl_context *c, sgl_wide_draw *wd) {
+  sgl_framebuffer *f = c->fbo;
+  int k;
+  if (!f || c->fb_status != GL_FRAMEBUFFER_COMPLETE_EXT) return 0;
+  k = color_index(c->a.read_buffer);
+  if (k < 0 || !att_wide(&f->att[k], c->width, c->height, wd)) return 0;
+  sync_wide(&f->att[k], c->width, c->height);
+  return 1;
 }
 
 /* Gives the pixels of the read buffer of c (glReadBuffer) in the layout
@@ -547,6 +620,8 @@ static void apply(sgl_context *c) {
   c->rowpixels = 0;
   c->mrt = 0;
   memset(c->fmt_keep, 0, sizeof c->fmt_keep);
+  memset(c->wide_draw, 0, sizeof c->wide_draw);
+  c->wide_any = 0;
   if (c->fb_status != GL_FRAMEBUFFER_COMPLETE_EXT) return;
   for (i = 0; i < SGL_MAX_DRAW_BUFFERS; i++) {
     int k = color_index(c->a.draw_buffers[i]);
@@ -561,6 +636,11 @@ static void apply(sgl_context *c) {
     int k = color_index(c->a.draw_buffers[i]);
     c->mrt_color[i] = NULL;
     if (k >= 0 && att_color(&f->att[k], w, h, &c->mrt_color[i], &c->mrt_rowpixels[i])) c->mrt = i + 1;
+  }
+  /* The float and integer draw buffers. */
+  for (i = 0; i < SGL_MAX_DRAW_BUFFERS; i++) {
+    int k = color_index(c->a.draw_buffers[i]);
+    if (k >= 0 && att_wide(&f->att[k], w, h, &c->wide_draw[i])) c->wide_any = 1;
   }
   {
     int k = color_index(c->a.draw_buffers[0]);
@@ -677,6 +757,9 @@ static void restore_window(sgl_context *c) {
   memcpy(c->mrt_rowpixels, w->mrt_rowpixels, sizeof c->mrt_rowpixels);
   c->mrt = w->mrt;
   memset(c->fmt_keep, 0, sizeof c->fmt_keep);
+  /* The window has 8-bit color buffers only. */
+  memset(c->wide_draw, 0, sizeof c->wide_draw);
+  c->wide_any = 0;
   c->a.read_buffer = w->read_buffer;
 }
 

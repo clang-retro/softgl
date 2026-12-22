@@ -756,6 +756,7 @@ struct sgl_dispatch {
   void (APIENTRY *Uniform4uiv)(GLint location, GLsizei count, const GLuint *value);
   void (APIENTRY *GetUniformuiv)(GLuint program, GLint location, GLuint *params);
   void (APIENTRY *VertexAttribIPointer)(GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer);
+  void (APIENTRY *ClampColor)(GLenum target, GLenum clamp);
   void (APIENTRY *GetVertexAttribIiv)(GLuint index, GLenum pname, GLint *params);
   void (APIENTRY *GetVertexAttribIuiv)(GLuint index, GLenum pname, GLuint *params);
   void (APIENTRY *VertexAttribI1i)(GLuint index, GLint x);
@@ -1033,6 +1034,7 @@ enum sgl_op {
   SGL_OP_Uniform2uiv,
   SGL_OP_Uniform3uiv,
   SGL_OP_Uniform4uiv,
+  SGL_OP_ClampColor,
   SGL_OP_VertexAttribI4i,
   SGL_OP_VertexAttribI4ui,
   SGL_OP_COUNT
@@ -1504,6 +1506,7 @@ void APIENTRY sgl_Uniform3uiv(GLint location, GLsizei count, const GLuint *value
 void APIENTRY sgl_Uniform4uiv(GLint location, GLsizei count, const GLuint *value);
 void APIENTRY sgl_GetUniformuiv(GLuint program, GLint location, GLuint *params);
 void APIENTRY sgl_VertexAttribIPointer(GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer);
+void APIENTRY sgl_ClampColor(GLenum target, GLenum clamp);
 void APIENTRY sgl_GetVertexAttribIiv(GLuint index, GLenum pname, GLint *params);
 void APIENTRY sgl_GetVertexAttribIuiv(GLuint index, GLenum pname, GLuint *params);
 void APIENTRY sgl_VertexAttribI4i(GLuint index, GLint x, GLint y, GLint z, GLint w);
