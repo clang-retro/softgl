@@ -218,7 +218,8 @@ static sgl_texture *usable_texture(gr_state *s, sgl_context *c, int u) {
   lv = t ? sgl_base_level(t) : NULL;
   if (!lv) return NULL;
   if (t->target != GL_TEXTURE_2D || t->compare_mode != GL_NONE) return (sgl_texture *)1;
-  if (lv->base != GL_RGB && lv->base != GL_RGBA) return (sgl_texture *)1;
+  /* The TMUs have no sRGB texels. */
+  if ((lv->base != GL_RGB && lv->base != GL_RGBA) || sgl_is_srgb(lv->internal)) return (sgl_texture *)1;
   if (lv->wlog < 0 || lv->hlog < 0 || lv->wlog > 8 || lv->hlog > 8) return (sgl_texture *)1;
   if (lv->wlog - lv->hlog > 3 || lv->hlog - lv->wlog > 3) return (sgl_texture *)1;
   if (env != GL_MODULATE && env != GL_REPLACE && env != GL_DECAL) return (sgl_texture *)1;

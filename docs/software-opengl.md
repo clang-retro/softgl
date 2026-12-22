@@ -784,6 +784,31 @@ clear color. `GL_FRAMEBUFFER_SRGB_CAPABLE_EXT` is always 1, also for a
 framebuffer object. The Glide and Warp3D back ends use the software
 renderer while sRGB is on.
 
+### sRGB textures
+
+`GL_EXT_texture_sRGB` (OpenGL 2.1) adds the internal formats
+`GL_SRGB_EXT`, `GL_SRGB8_EXT`, `GL_SRGB_ALPHA_EXT`,
+`GL_SRGB8_ALPHA8_EXT`, `GL_SLUMINANCE_EXT`, `GL_SLUMINANCE8_EXT`,
+`GL_SLUMINANCE_ALPHA_EXT`, `GL_SLUMINANCE8_ALPHA8_EXT`, the generic
+compressed sRGB formats and the four sRGB S3TC formats. Direct3D 9
+`D3DSAMP_SRGBTEXTURE` maps to these formats.
+
+- The texture keeps the sRGB texels. `glGetTexImage` and
+  `glGetCompressedTexImage` give them back with no change.
+- The renderer changes each texel from sRGB to linear before the
+  filter. Thus the linear filter and the mipmap filter mix linear
+  values. Alpha does not change.
+- The border color is linear.
+- The generic compressed sRGB formats keep the texels with no
+  compression, as the other generic compressed formats do.
+- `GL_GENERATE_MIPMAP` and `gluBuild2DMipmaps` average the sRGB values
+  as they are. The mipmaps are thus a little dark.
+- The Glide and Warp3D back ends do not use an sRGB texture: the
+  software renderer draws the primitive.
+
+The renderer uses the table of the sRGB framebuffer. Thus dark texels
+have less precision after the change than the 8-bit sRGB texel.
+
 ### Depth textures and shadows
 
 A texture with a depth format (`GL_DEPTH_COMPONENT`,
@@ -1129,6 +1154,9 @@ values that OpenGL gives back:
   `GL_ATI_texture_env_combine3`, the mirror clamp modes, the sRGB
   framebuffer and the limits of cube maps and 3D textures. The output is
   `PASS softgl d3d`.
+- `tests/gl21.c`: the OpenGL 2.1 features that are not GLSL: the sRGB
+  texture formats, the linear filter of sRGB texels and the sRGB S3TC
+  formats. The output is `PASS softgl gl21`.
 - `tests/msaa.c`: multisample: the queries, the samples at the edges
   of triangles, lines and points, the depth test of each sample,
   `GL_SAMPLE_COVERAGE`, alpha to coverage, a fragment program, a

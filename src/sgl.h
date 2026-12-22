@@ -905,6 +905,9 @@ void sgl_free_window_depth(sgl_context *c);
  * color buffer in [x0, x1) x [y0, y1) to the average of their samples,
  * and sgl_ms_load sets the samples to the pixels. They do nothing
  * without samples or with a framebuffer object. */
+/* Tells if an internal format of a texture is an sRGB format
+ * (GL_EXT_texture_sRGB): its color texels are sRGB values. */
+int sgl_is_srgb(GLenum internal);
 void sgl_ms_resolve(sgl_context *c, int x0, int y0, int x1, int y1);
 void sgl_ms_load(sgl_context *c, int x0, int y0, int x1, int y1);
 uint32_t *sgl_read_color(sgl_context *c, long *rowpixels);

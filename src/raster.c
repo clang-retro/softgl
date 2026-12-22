@@ -67,6 +67,7 @@ typedef struct tunit {
   size_t image_size;            /* a 3D texture: tw x th */
   int wrap_s, wrap_t, wrap_r;   /* WRAP_ values */
   uint32_t border;              /* the border color, for WRAP_BORDER */
+  int srgb_texels;              /* the texels are sRGB (GL_EXT_texture_sRGB) */
   /* The level with its border texels ((tw + 2) x rows), or NULL: then
    * the border is the border color. ring_dy is 1 when the level has a
    * border row above and below (a 2D texture). */
@@ -168,6 +169,12 @@ typedef struct frag {
  * edge crosses 4 different positions. */
 static const signed char ms_pos[SGL_MS_SAMPLES][2] = {{-1, -3}, {3, -1}, {-3, 1}, {1, 3}};
 
+/* GL_EXT_framebuffer_sRGB and GL_EXT_texture_sRGB: the sRGB value of
+ * each linear value, and the linear value of each sRGB value (0 to
+ * 255). srgb_init fills them. */
+static uint8_t linear_to_srgb[256], srgb_to_linear[256];
+static void srgb_init(void);
+
 /* Fills the state of texture unit u (the k-th unit that is on) for a
  * primitive from texture t: the level of detail for the scale rho
  * (texels for each pixel), the filter, the wrap modes and the
@@ -207,6 +214,9 @@ static void setup_texture(frag *f, int k, int u, const sgl_texture *t, GLfloat r
   linear = filter == GL_LINEAR || filter == GL_LINEAR_MIPMAP_NEAREST || filter == GL_LINEAR_MIPMAP_LINEAR;
   lv = &t->level[level];
   f->unit[k] = u;
+  /* The texels of an sRGB texture become linear before the filter. */
+  x->srgb_texels = sgl_is_srgb(lv->internal);
+  if (x->srgb_texels) srgb_init();
   x->texels = lv->texels;
   x->tw = lv->width;
   x->th = lv->height;
@@ -244,7 +254,11 @@ static void setup_texture(frag *f, int k, int u, const sgl_texture *t, GLfloat r
   x->border = 0;
   for (i = 0; i < 4; i++) {
     static const int shift[4] = {16, 8, 0, 24};
-    x->border |= (uint32_t)(sgl_clamp01(t->border_color[i]) * 255.0f + 0.5f) << shift[i];
+    uint32_t v = (uint32_t)(sgl_clamp01(t->border_color[i]) * 255.0f + 0.5f);
+    /* The border color is linear: fetch makes the texels of an sRGB
+     * texture linear, so it gets the sRGB value here. */
+    if (x->srgb_texels && i < 3) v = linear_to_srgb[v];
+    x->border |= v << shift[i];
   }
   x->linear = linear;
   x->env = ua->env_mode;
@@ -311,10 +325,6 @@ static void finish_textures(frag *f) {
     }
   }
 }
-
-/* GL_EXT_framebuffer_sRGB: the sRGB value of each linear value, and the
- * linear value of each sRGB value (0 to 255). srgb_init fills them. */
-static uint8_t linear_to_srgb[256], srgb_to_linear[256];
 
 /* Fills the sRGB tables, one time. A second fill in another thread
  * writes the same values. */
@@ -527,6 +537,12 @@ static inline int wrap_coord(int x, int mask, int mode) {
 /* Gives the index of the first texel of row y of a level of unit f. */
 #define ROW(f, y) ((f)->wlog >= 0 ? (size_t)(y) << (f)->wlog : (size_t)(y) * (size_t)(f)->tw)
 
+/* Gives the linear value of an sRGB texel p: the alpha stays. */
+static inline uint32_t linear_texel(uint32_t p) {
+  return (p & 0xFF000000u) | ((uint32_t)srgb_to_linear[(p >> 16) & 0xFF] << 16) |
+         ((uint32_t)srgb_to_linear[(p >> 8) & 0xFF] << 8) | srgb_to_linear[p & 0xFF];
+}
+
 /* Gives the texel at x, y (texel indices from wrap_coord) of the image
  * img of a unit. */
 static inline uint32_t texel_at(const tunit *f, const uint32_t *img, int x, int y) {
@@ -558,11 +574,13 @@ static inline int32_t clamp_wrap(int32_t s, int mask, int mode) {
 static inline uint32_t fetch_at(const tunit *f, const uint32_t *img, int32_t s, int32_t t) {
   if (!f->linear) {
     int x = s >> 16, y = t >> 16;
+    uint32_t p;
     if (f->wrap_s == WRAP_REPEAT && f->wrap_t == WRAP_REPEAT)
-      return img[ROW(f, y & f->hmask) + (x & f->wmask)];
-    /* The nearest filter with GL_CLAMP gives the texel of the edge. */
-    return texel_at(f, img, wrap_coord(x, f->wmask, nearest_wrap(f->wrap_s)),
-                    wrap_coord(y, f->hmask, nearest_wrap(f->wrap_t)));
+      p = img[ROW(f, y & f->hmask) + (x & f->wmask)];
+    else /* the nearest filter with GL_CLAMP gives the texel of the edge */
+      p = texel_at(f, img, wrap_coord(x, f->wmask, nearest_wrap(f->wrap_s)),
+                   wrap_coord(y, f->hmask, nearest_wrap(f->wrap_t)));
+    return f->srgb_texels ? linear_texel(p) : p;
   } else {
     int32_t u, v;
     s = clamp_wrap(s, f->wmask, f->wrap_s);
@@ -580,6 +598,13 @@ static inline uint32_t fetch_at(const tunit *f, const uint32_t *img, int32_t s, 
     p10 = texel_at(f, img, x1, y0);
     p01 = texel_at(f, img, x0, y1);
     p11 = texel_at(f, img, x1, y1);
+    /* sRGB: the filter mixes linear values. */
+    if (f->srgb_texels) {
+      p00 = linear_texel(p00);
+      p10 = linear_texel(p10);
+      p01 = linear_texel(p01);
+      p11 = linear_texel(p11);
+    }
     for (shift = 0; shift < 32; shift += 8) {
       int c00 = (int)((p00 >> shift) & 0xFF), c10 = (int)((p10 >> shift) & 0xFF);
       int c01 = (int)((p01 >> shift) & 0xFF), c11 = (int)((p11 >> shift) & 0xFF);
