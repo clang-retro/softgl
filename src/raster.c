@@ -381,6 +381,7 @@ static void setup_frag(frag *f, sgl_context *c) {
   f->stipple = a->enabled[SGL_POLYGON_STIPPLE];
   f->index_mode = c->index_mode;
   f->logic_op = a->logic_op;
+  f->srgb = 0;
   if (c->index_mode) {
     /* Color index mode: no blending, alpha test or texture. */
     f->blend = 0;
