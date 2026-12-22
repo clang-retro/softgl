@@ -7,6 +7,8 @@
   and the extensions of the period.
 - [OpenGL ES, OpenGL SC and EGL](opengl-es.md): the OpenGL ES 1.1,
   OpenGL ES 1.0 and OpenGL SC 1.0 contexts, their headers, and EGL 1.4.
+- [IRIS GL](irisgl.md): the IRIS GL calls of Silicon Graphics, as a
+  layer on the OpenGL calls, with windows in X11 or in memory.
 - [Hardware back ends](backends.md): how a driver gives softgl a back end
   that uses graphics hardware.
 - [3dfx Glide and the DOS drivers](glide.md): the back ends for 32-bit
