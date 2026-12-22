@@ -507,7 +507,7 @@ static void setup_frag(frag *f, sgl_context *c) {
   f->aa = 0;
   f->cov = AA_FULL;
   memset(f->ms_dz, 0, sizeof f->ms_dz);
-  f->ms = c->ms_color && !c->fbo && !c->index_mode;
+  f->ms = c->ms_color && !c->index_mode;
   f->ms_cov = f->ms && a->enabled[SGL_MULTISAMPLE];
   f->ms_mask = (1u << SGL_MS_SAMPLES) - 1;
   f->ms_a2c = f->ms_a21 = 0;
@@ -1417,7 +1417,7 @@ static void ms_set_dz(frag *f, GLfloat dzdx, GLfloat dzdy) {
  * multisample in [x0, x1) x [y0, y1) (see sgl.h). */
 void sgl_ms_resolve(sgl_context *c, int x0, int y0, int x1, int y1) {
   int x, y;
-  if (!c->ms_color || c->fbo) return;
+  if (!c->ms_color) return;
   for (y = y0; y < y1; y++) {
     long row = (long)(c->height - 1 - y);
     size_t di = (size_t)row * (size_t)c->width;
@@ -1430,7 +1430,7 @@ void sgl_ms_resolve(sgl_context *c, int x0, int y0, int x1, int y1) {
  * in [x0, x1) x [y0, y1) (see sgl.h). */
 void sgl_ms_load(sgl_context *c, int x0, int y0, int x1, int y1) {
   int y, s;
-  if (!c->ms_color || c->fbo || x0 >= x1) return;
+  if (!c->ms_color || x0 >= x1) return;
   for (y = y0; y < y1; y++) {
     long row = (long)(c->height - 1 - y);
     size_t di = (size_t)row * (size_t)c->width + (size_t)x0;

@@ -55,6 +55,12 @@ struct sgl_renderbuffer {
   uint32_t *wide;
   sgl_depth_t *depth;
   uint8_t *stencil;
+  /* GL_EXT_framebuffer_multisample: 0, or SGL_MS_SAMPLES. With samples,
+   * depth and stencil have a plane of width x height values for each
+   * sample, ms_color has the colors of the samples in the same layout,
+   * and color has their average (as for the window). */
+  int samples;
+  uint32_t *ms_color;
   struct sgl_renderbuffer *next;
 };
 
@@ -111,6 +117,7 @@ static void release_rb(sgl_renderbuffer *r) {
   free(r->wide);
   free(r->depth);
   free(r->stencil);
+  free(r->ms_color);
   free(r);
 }
 
@@ -217,6 +224,7 @@ void APIENTRY sgl_DeleteRenderbuffersEXT(GLsizei n, const GLuint *names) {
     r->next = NULL;
     if (c->rbo == r) c->rbo = NULL;
     if (c->fbo && detach_rb(c->fbo, r)) c->fb_dirty = 1;
+    if (c->read_fbo && c->read_fbo != c->fbo) detach_rb(c->read_fbo, r);
     release_rb(r);
   }
 }
@@ -245,25 +253,31 @@ static GLenum rb_base(GLenum f) {
   }
 }
 
-/* glRenderbufferStorageEXT: makes the image of the bound renderbuffer.
- * Its contents are not defined: softgl clears them to 0 (the depth to
+/* Sets the format and the size of the bound renderbuffer of c, with
+ * samples samples of multisample (0 for none). This is
+ * glRenderbufferStorageEXT and glRenderbufferStorageMultisample.
+ *   target    must be GL_RENDERBUFFER.
+ *   samples   0, or 1 to GL_MAX_SAMPLES. softgl gives SGL_MS_SAMPLES.
+ *   internal  the internal format.
+ *   w, h      the size in pixels.
+ * The contents are not defined: softgl clears them to 0 (the depth to
  * the far plane). */
-void APIENTRY sgl_RenderbufferStorageEXT(GLenum target, GLenum internal, GLsizei w, GLsizei h) {
-  sgl_context *c = outside();
+static void storage(sgl_context *c, GLenum target, GLsizei samples, GLenum internal, GLsizei w, GLsizei h) {
   sgl_renderbuffer *r;
   GLenum base = rb_base(internal);
-  size_t n;
-  uint32_t *color = NULL;
+  size_t n, all;
+  uint32_t *color = NULL, *ms_color = NULL;
   sgl_depth_t *depth = NULL;
   uint8_t *stencil = NULL;
   uint32_t *wide = NULL;
   const sgl_wide_format *wf = sgl_wide_format_of(internal);
-  if (!c) return;
+  int planes;
   if (target != GL_RENDERBUFFER_EXT || !base) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
-  if (w < 0 || h < 0 || w > SGL_MAX_RENDERBUFFER_SIZE || h > SGL_MAX_RENDERBUFFER_SIZE) {
+  if (w < 0 || h < 0 || w > SGL_MAX_RENDERBUFFER_SIZE || h > SGL_MAX_RENDERBUFFER_SIZE || samples < 0 ||
+      samples > SGL_MS_SAMPLES) {
     sgl_error(GL_INVALID_VALUE);
     return;
   }
@@ -272,30 +286,41 @@ void APIENTRY sgl_RenderbufferStorageEXT(GLenum target, GLenum internal, GLsizei
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
+  /* A buffer gets at least the samples that the program asks for. */
+  samples = samples ? SGL_MS_SAMPLES : 0;
+  planes = samples ? samples : 1;
   n = (size_t)w * (size_t)h;
+  all = n * (size_t)planes;
   if (n) {
     /* A depth-stencil buffer has a depth part and a stencil part. */
     int has_depth = base == GL_DEPTH_COMPONENT || base == GL_DEPTH_STENCIL;
     int has_stencil = base == GL_STENCIL_INDEX || base == GL_DEPTH_STENCIL;
+    int has_ms = samples && base == GL_RGBA;
     if (base == GL_RGBA) color = (uint32_t *)calloc(n, sizeof(uint32_t));
+    if (has_ms) ms_color = (uint32_t *)calloc(all, sizeof(uint32_t));
     if (wf) wide = (uint32_t *)calloc(n, 16);
-    if (has_depth) depth = (sgl_depth_t *)malloc(n * sizeof(sgl_depth_t));
-    if (has_stencil) stencil = (uint8_t *)calloc(n, 1);
-    if ((base == GL_RGBA && !color) || (wf && !wide) || (has_depth && !depth) || (has_stencil && !stencil)) {
+    if (has_depth) depth = (sgl_depth_t *)malloc(all * sizeof(sgl_depth_t));
+    if (has_stencil) stencil = (uint8_t *)calloc(all, 1);
+    if ((base == GL_RGBA && !color) || (has_ms && !ms_color) || (wf && !wide) || (has_depth && !depth) ||
+        (has_stencil && !stencil)) {
       free(color);
+      free(ms_color);
       free(wide);
       free(depth);
       free(stencil);
       sgl_error(GL_OUT_OF_MEMORY);
       return;
     }
-    if (depth) memset(depth, 0xFF, n * sizeof(sgl_depth_t));
+    if (depth) memset(depth, 0xFF, all * sizeof(sgl_depth_t));
   }
   free(r->color);
+  free(r->ms_color);
   free(r->wide);
   free(r->depth);
   free(r->stencil);
   r->color = color;
+  r->ms_color = ms_color;
+  r->samples = samples;
   r->wf = wf;
   r->wide = wide;
   r->depth = depth;
@@ -305,6 +330,21 @@ void APIENTRY sgl_RenderbufferStorageEXT(GLenum target, GLenum internal, GLsizei
   r->width = w;
   r->height = h;
   c->fb_dirty = 1;
+}
+
+/* glRenderbufferStorageEXT: sets the format and the size of the bound
+ * renderbuffer, with no samples. */
+void APIENTRY sgl_RenderbufferStorageEXT(GLenum target, GLenum internal, GLsizei w, GLsizei h) {
+  sgl_context *c = outside();
+  if (c) storage(c, target, 0, internal, w, h);
+}
+
+/* glRenderbufferStorageMultisample (OpenGL 3.0): sets the format, the
+ * size and the samples of the bound renderbuffer. */
+void APIENTRY sgl_RenderbufferStorageMultisample(GLenum target, GLsizei samples, GLenum internal, GLsizei w,
+                                                 GLsizei h) {
+  sgl_context *c = outside();
+  if (c) storage(c, target, samples, internal, w, h);
 }
 
 /* glGetRenderbufferParameterivEXT: gives a value of the bound
@@ -326,6 +366,7 @@ void APIENTRY sgl_GetRenderbufferParameterivEXT(GLenum target, GLenum pname, GLi
     case GL_RENDERBUFFER_WIDTH_EXT: *params = r->width; break;
     case GL_RENDERBUFFER_HEIGHT_EXT: *params = r->height; break;
     case GL_RENDERBUFFER_INTERNAL_FORMAT_EXT: *params = (GLint)r->internal; break;
+    case GL_RENDERBUFFER_SAMPLES: *params = r->samples; break;
     case GL_RENDERBUFFER_RED_SIZE_EXT: case GL_RENDERBUFFER_GREEN_SIZE_EXT:
     case GL_RENDERBUFFER_BLUE_SIZE_EXT: case GL_RENDERBUFFER_ALPHA_SIZE_EXT:
       if (r->wf) {
@@ -397,16 +438,40 @@ static int image_of(const sgl_attach *a, att_image *im) {
   }
 }
 
+/* Gives the samples of multisample of attachment a: 0 for a texture. */
+static int att_samples(const sgl_attach *a) {
+  return a->type == GL_RENDERBUFFER_EXT ? a->rb->samples : 0;
+}
+
+/* Gives the samples of multisample of framebuffer f: those of its first
+ * attachment (fb_status makes sure that all have the same). */
+static int fb_samples(const sgl_framebuffer *f) {
+  int i;
+  for (i = 0; i < ATT_COUNT; i++)
+    if (f->att[i].type != GL_NONE) return att_samples(&f->att[i]);
+  return 0;
+}
+
+/* Gives the samples of multisample of the bound framebuffer of c, or of
+ * the window (GL_SAMPLES). */
+int sgl_fb_samples(const sgl_context *c) {
+  return c->fbo ? fb_samples(c->fbo) : c->ms_samples;
+}
+
 /* Gives the status of the bound framebuffer of c
  * (glCheckFramebufferStatusEXT), and the size of its images in *w and
  * *h. */
 static GLenum fb_status(const sgl_context *c, int *w, int *h) {
   const sgl_framebuffer *f = c->fbo;
-  int i, n = 0, k;
+  int i, n = 0, k, colors = 0, samples = fb_samples(f);
   *w = *h = 0;
   for (i = 0; i < ATT_COUNT; i++) {
     att_image im;
     if (f->att[i].type == GL_NONE) continue;
+    /* OpenGL 3.0: all the images have the same samples. */
+    if (att_samples(&f->att[i]) != samples) return GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE;
+    /* The multisample renderer has no float or integer samples. */
+    if (samples && f->att[i].rb->wide) return GL_FRAMEBUFFER_UNSUPPORTED_EXT;
     if (!image_of(&f->att[i], &im)) return GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT_EXT;
     /* A depth-stencil image is both a depth image and a stencil image. */
     if (im.base == GL_DEPTH_STENCIL && (i == ATT_DEPTH || i == ATT_STENCIL))
@@ -427,7 +492,11 @@ static GLenum fb_status(const sgl_context *c, int *w, int *h) {
     int a = color_index(c->a.draw_buffers[k]);
     if (c->a.draw_buffers[k] != GL_NONE && (a < 0 || f->att[a].type == GL_NONE))
       return GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER_EXT;
+    if (c->a.draw_buffers[k] != GL_NONE) colors++;
   }
+  /* The samples of the window layout have one color buffer: draw buffer 0. */
+  if (samples && (colors > 1 || (colors == 1 && c->a.draw_buffers[0] == GL_NONE)))
+    return GL_FRAMEBUFFER_UNSUPPORTED_EXT;
   k = color_index(c->a.read_buffer);
   if (c->a.read_buffer != GL_NONE && (k < 0 || f->att[k].type == GL_NONE))
     return GL_FRAMEBUFFER_INCOMPLETE_READ_BUFFER_EXT;
@@ -622,6 +691,7 @@ static void apply(sgl_context *c) {
   memset(c->fmt_keep, 0, sizeof c->fmt_keep);
   memset(c->wide_draw, 0, sizeof c->wide_draw);
   c->wide_any = 0;
+  c->ms_color = NULL;
   if (c->fb_status != GL_FRAMEBUFFER_COMPLETE_EXT) return;
   for (i = 0; i < SGL_MAX_DRAW_BUFFERS; i++) {
     int k = color_index(c->a.draw_buffers[i]);
@@ -644,6 +714,8 @@ static void apply(sgl_context *c) {
   }
   {
     int k = color_index(c->a.draw_buffers[0]);
+    /* Multisample: the colors of the samples of draw buffer 0. */
+    if (k >= 0 && f->att[k].type == GL_RENDERBUFFER_EXT) c->ms_color = f->att[k].rb->ms_color;
     if (k < 0 || !att_color(&f->att[k], w, h, &c->color, &c->rowpixels)) {
       /* Draw buffer 0 is GL_NONE: one row that all the rows share. The
        * fragments that go to it are lost. */
@@ -735,6 +807,7 @@ static void save_window(sgl_context *c) {
   memcpy(w->mrt_color, c->mrt_color, sizeof w->mrt_color);
   memcpy(w->mrt_rowpixels, c->mrt_rowpixels, sizeof w->mrt_rowpixels);
   w->mrt = c->mrt;
+  w->ms_color = c->ms_color;
   c->be = NULL;
   c->be_user = NULL;
 }
@@ -756,6 +829,7 @@ static void restore_window(sgl_context *c) {
   memcpy(c->mrt_color, w->mrt_color, sizeof c->mrt_color);
   memcpy(c->mrt_rowpixels, w->mrt_rowpixels, sizeof c->mrt_rowpixels);
   c->mrt = w->mrt;
+  c->ms_color = w->ms_color;
   memset(c->fmt_keep, 0, sizeof c->fmt_keep);
   /* The window has 8-bit color buffers only. */
   memset(c->wide_draw, 0, sizeof c->wide_draw);
@@ -799,6 +873,75 @@ void sgl_fb_resume(sgl_context *c, sgl_framebuffer *f) {
   if (f) bind_fb(c, f);
 }
 
+/* Binds framebuffer f (NULL for the window) in place of the draw
+ * framebuffer for a short time. Keeps the draw framebuffer in *s for
+ * sgl_fb_read_end. Does nothing between glBegin and glEnd. */
+static void swap_begin(sgl_context *c, sgl_framebuffer *f, sgl_fb_swap *s) {
+  s->draw = c->fbo;
+  s->swapped = c->prim == SGL_NO_PRIM && f != c->fbo;
+  if (s->swapped) bind_fb(c, f);
+}
+
+/* Binds the read framebuffer of c as the framebuffer of c, for a command
+ * that reads pixels (OpenGL 3.0). Call sgl_fb_read_end with s after the
+ * read. */
+void sgl_fb_read_begin(sgl_context *c, sgl_fb_swap *s) {
+  swap_begin(c, c->read_fbo, s);
+}
+
+/* Binds the draw framebuffer again after sgl_fb_read_begin. */
+void sgl_fb_read_end(sgl_context *c, const sgl_fb_swap *s) {
+  if (s->swapped) bind_fb(c, s->draw);
+}
+
+/* Tells if a command can read the pixels of the bound framebuffer of c
+ * (after sgl_fb_read_begin). Gives 0 with
+ * GL_INVALID_FRAMEBUFFER_OPERATION when it is not complete, and with
+ * GL_INVALID_OPERATION when it is a framebuffer object with samples:
+ * only glBlitFramebuffer reads those. */
+int sgl_fb_can_read(sgl_context *c) {
+  if (!sgl_fb_ready(c)) return 0;
+  if (c->fbo && fb_samples(c->fbo)) {
+    sgl_error(GL_INVALID_OPERATION);
+    return 0;
+  }
+  return 1;
+}
+
+/* Tells if a command can read the pixels of the read framebuffer of c
+ * (see sgl_fb_can_read). */
+int sgl_fb_read_ready(sgl_context *c) {
+  sgl_fb_swap s;
+  int ok;
+  sgl_fb_read_begin(c, &s);
+  ok = sgl_fb_can_read(c);
+  sgl_fb_read_end(c, &s);
+  return ok;
+}
+
+/* Gives the read buffer of the read framebuffer of c. */
+GLenum sgl_fb_read_buffer(const sgl_context *c) {
+  if (c->read_fbo == c->fbo) return c->a.read_buffer;
+  if (c->read_fbo) return c->read_fbo->read_buffer;
+  /* The window is the read framebuffer, and a framebuffer is bound. */
+  return c->win.read_buffer;
+}
+
+/* Gives the framebuffer that target names (NULL for the window) in *f.
+ * Gives 0, with GL_INVALID_ENUM, for a target that is not a framebuffer
+ * target. GL_FRAMEBUFFER names the draw framebuffer. */
+static int fb_of_target(const sgl_context *c, GLenum target, sgl_framebuffer **f) {
+  if (target == GL_FRAMEBUFFER_EXT || target == GL_DRAW_FRAMEBUFFER) {
+    *f = c->fbo;
+  } else if (target == GL_READ_FRAMEBUFFER) {
+    *f = c->read_fbo;
+  } else {
+    sgl_error(GL_INVALID_ENUM);
+    return 0;
+  }
+  return 1;
+}
+
 /* glGenFramebuffersEXT: gives n names that are not in use. */
 void APIENTRY sgl_GenFramebuffersEXT(GLsizei n, GLuint *names) {
   sgl_context *c = outside();
@@ -826,7 +969,7 @@ void APIENTRY sgl_BindFramebufferEXT(GLenum target, GLuint name) {
   sgl_context *c = outside();
   sgl_framebuffer *f = NULL;
   if (!c) return;
-  if (target != GL_FRAMEBUFFER_EXT) {
+  if (target != GL_FRAMEBUFFER_EXT && target != GL_READ_FRAMEBUFFER && target != GL_DRAW_FRAMEBUFFER) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
@@ -849,7 +992,9 @@ void APIENTRY sgl_BindFramebufferEXT(GLenum target, GLuint name) {
       c->fbos[name & 15] = f;
     }
   }
-  bind_fb(c, f);
+  /* OpenGL 3.0: GL_FRAMEBUFFER binds the draw and the read framebuffer. */
+  if (target != GL_DRAW_FRAMEBUFFER) c->read_fbo = f;
+  if (target != GL_READ_FRAMEBUFFER) bind_fb(c, f);
 }
 
 /* Frees framebuffer f and lets go of its renderbuffers. */
@@ -880,6 +1025,7 @@ void APIENTRY sgl_DeleteFramebuffersEXT(GLsizei n, const GLuint *names) {
     f = *pp;
     if (!f) continue;
     if (c->fbo == f) bind_fb(c, NULL);
+    if (c->read_fbo == f) c->read_fbo = NULL;
     *pp = f->next;
     free_fb(f);
   }
@@ -889,6 +1035,7 @@ void APIENTRY sgl_DeleteFramebuffersEXT(GLsizei n, const GLuint *names) {
 void sgl_fb_free_all(sgl_context *c) {
   int i;
   bind_fb(c, NULL);
+  c->read_fbo = NULL;
   for (i = 0; i < 16; i++) {
     while (c->fbos[i]) {
       sgl_framebuffer *f = c->fbos[i];
@@ -918,14 +1065,17 @@ void sgl_fb_texture_deleted(sgl_context *c, const sgl_texture *t) {
  * complete. */
 GLenum APIENTRY sgl_CheckFramebufferStatusEXT(GLenum target) {
   sgl_context *c = outside();
+  sgl_framebuffer *f;
+  sgl_fb_swap s;
+  GLenum status;
   int w, h;
-  if (!c) return 0;
-  if (target != GL_FRAMEBUFFER_EXT) {
-    sgl_error(GL_INVALID_ENUM);
-    return 0;
-  }
-  if (!c->fbo) return GL_FRAMEBUFFER_COMPLETE_EXT;
-  return fb_status(c, &w, &h);
+  if (!c || !fb_of_target(c, target, &f)) return 0;
+  if (!f) return GL_FRAMEBUFFER_COMPLETE_EXT;
+  /* The status uses the draw and read buffers of f. */
+  swap_begin(c, f, &s);
+  status = fb_status(c, &w, &h);
+  sgl_fb_read_end(c, &s);
+  return status;
 }
 
 /* Gives the index of attachment point attachment, or -1 with
@@ -952,23 +1102,25 @@ static int att_index(GLenum attachment) {
 static sgl_attach *change_att(sgl_context *c, GLenum target, GLenum attachment) {
   int i;
   sgl_attach *a;
-  if (target != GL_FRAMEBUFFER_EXT) {
-    sgl_error(GL_INVALID_ENUM);
-    return NULL;
-  }
+  sgl_framebuffer *f;
+  if (!fb_of_target(c, target, &f)) return NULL;
   i = att_index(attachment);
   if (i < 0) return NULL;
-  if (!c->fbo) {
+  if (!f) {
     sgl_error(GL_INVALID_OPERATION);
     return NULL;
   }
-  resolve(c);
-  a = &c->fbo->att[i];
+  /* A read framebuffer that is not the draw framebuffer gets its buffers
+   * when sgl_fb_read_begin binds it. */
+  if (f == c->fbo) {
+    resolve(c);
+    c->fb_dirty = 1;
+  }
+  a = &f->att[i];
   if (a->type == GL_RENDERBUFFER_EXT) release_rb(a->rb);
   memset(a, 0, sizeof *a);
-  c->fbo->tdepth_loaded = 0;
-  c->fbo->tstencil_loaded = 0;
-  c->fb_dirty = 1;
+  f->tdepth_loaded = 0;
+  f->tstencil_loaded = 0;
   return a;
 }
 
@@ -1099,19 +1251,16 @@ void APIENTRY sgl_GetFramebufferAttachmentParameterivEXT(GLenum target, GLenum a
                                                          GLint *params) {
   sgl_context *c = outside();
   const sgl_attach *a;
+  sgl_framebuffer *f;
   int i;
-  if (!c) return;
-  if (target != GL_FRAMEBUFFER_EXT) {
-    sgl_error(GL_INVALID_ENUM);
-    return;
-  }
+  if (!c || !fb_of_target(c, target, &f)) return;
   i = att_index(attachment);
   if (i < 0) return;
-  if (!c->fbo) {
+  if (!f) {
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
-  a = &c->fbo->att[i];
+  a = &f->att[i];
   switch (pname) {
     case GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE_EXT: *params = (GLint)a->type; return;
     case GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME_EXT:
@@ -1151,9 +1300,11 @@ int sgl_fb_buffer(sgl_context *c, GLenum mode) {
 int sgl_fb_get(sgl_context *c, GLenum pname, GLdouble *v) {
   switch (pname) {
     case GL_FRAMEBUFFER_BINDING_EXT: v[0] = c->fbo ? c->fbo->name : 0; return 1;
+    case GL_READ_FRAMEBUFFER_BINDING: v[0] = c->read_fbo ? c->read_fbo->name : 0; return 1;
     case GL_RENDERBUFFER_BINDING_EXT: v[0] = c->rbo ? c->rbo->name : 0; return 1;
     case GL_MAX_COLOR_ATTACHMENTS_EXT: v[0] = SGL_MAX_DRAW_BUFFERS; return 1;
     case GL_MAX_RENDERBUFFER_SIZE_EXT: v[0] = SGL_MAX_RENDERBUFFER_SIZE; return 1;
+    case GL_MAX_SAMPLES: v[0] = SGL_MS_SAMPLES; return 1;
     default: break;
   }
   if (!c->fbo) return 0;

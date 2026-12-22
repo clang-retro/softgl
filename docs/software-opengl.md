@@ -119,8 +119,9 @@ OpenGL 1.2 and GLSL 1.20. It exports the OpenGL 1.1 functions, as
   - `GL_ARB_vertex_program` and `GL_ARB_fragment_program`
     (`glProgramStringARB`, `glVertexAttrib*ARB` and the related
     functions, see "ARB programs" below)
-  - `GL_EXT_framebuffer_object` and `GL_ARB_pixel_buffer_object` (see
-    "Framebuffer objects" and "Pixel buffer objects" below)
+  - `GL_EXT_framebuffer_object`, `GL_EXT_framebuffer_blit`,
+    `GL_EXT_framebuffer_multisample` and `GL_ARB_pixel_buffer_object`
+    (see "Framebuffer objects" and "Pixel buffer objects" below)
   - `GL_NV_register_combiners`, `GL_NV_register_combiners2`,
     `GL_NV_vertex_program`, `GL_NV_vertex_program1_1` and
     `GL_ATI_fragment_shader` (see "Vendor shader extensions" below)
@@ -778,8 +779,9 @@ Obey these rules:
 
 - Only RGBA contexts have samples. `sgl_set_samples` gives 0 for a
   context in color index mode.
-- A framebuffer object has no samples. While one is bound,
-  `GL_SAMPLE_BUFFERS` is 0.
+- A framebuffer object has its own samples: refer to "Read and draw
+  framebuffers, blits and samples". While a framebuffer object is
+  bound, `GL_SAMPLE_BUFFERS` and `GL_SAMPLES` are those of its images.
 - A context with samples cannot use `sgl_set_depth_buffer`.
 - `glClear`, pixel rectangles and `glAccum(GL_RETURN)` change all the
   samples. If the application writes into the color buffer itself,
@@ -1263,6 +1265,52 @@ Multiple draw buffers (`glDrawBuffers`):
 - Each draw buffer after 0 adds the time of blending and of the write
   to each fragment.
 
+### Read and draw framebuffers, blits and samples
+
+OpenGL 3.0 has two framebuffer bindings:
+
+- `GL_DRAW_FRAMEBUFFER` is the framebuffer that the drawing commands,
+  `glClear` and `glClearBuffer` write.
+- `GL_READ_FRAMEBUFFER` is the framebuffer that `glReadPixels`,
+  `glCopyPixels`, `glCopyTexImage*`, `glCopyTexSubImage*` and the
+  imaging copies read. `glReadBuffer` sets its read buffer.
+- `glBindFramebuffer(GL_FRAMEBUFFER, ...)` sets the two bindings.
+  `glFramebufferTexture*`, `glFramebufferRenderbuffer`,
+  `glCheckFramebufferStatus` and
+  `glGetFramebufferAttachmentParameteriv` accept the three targets.
+  `GL_FRAMEBUFFER` is the draw framebuffer.
+
+`glBlitFramebuffer` copies a rectangle of the read framebuffer to a
+rectangle of the draw framebuffer:
+
+- The two rectangles can have different sizes. A rectangle with x1
+  less than x0 (or y1 less than y0) turns the image over.
+- `GL_NEAREST` copies the nearest pixel. `GL_LINEAR` mixes the 4
+  nearest pixels, for the color only.
+- The color goes to all the draw buffers. A float buffer keeps the
+  floats. An integer buffer accepts only integers, with `GL_NEAREST`.
+- Only the scissor test applies. The masks, blending and the other
+  tests do not apply.
+- A display list keeps `glBlitFramebuffer`.
+
+`glRenderbufferStorageMultisample` makes a renderbuffer with samples.
+`GL_MAX_SAMPLES` is 4, and a renderbuffer with 1 to 4 samples gets 4.
+The renderer draws into them as into the samples of the window (refer
+to "Multisample"). Obey these rules:
+
+- All the images of the framebuffer must have the same samples. If
+  not, the status is `GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE`. A texture
+  has no samples.
+- A framebuffer with samples can have only one color buffer (draw
+  buffer 0), and it cannot have a float or integer format. If not,
+  the status is `GL_FRAMEBUFFER_UNSUPPORTED`.
+- `glReadPixels` and the copy commands give `GL_INVALID_OPERATION` for
+  a read framebuffer with samples. Use `glBlitFramebuffer` into a
+  framebuffer with no samples: it gives the average of the samples.
+  The two rectangles must then be the same.
+- `glBlitFramebuffer` into a framebuffer with samples (also a window
+  with samples) gives `GL_INVALID_OPERATION`.
+
 How softgl draws into the images:
 
 - The renderer writes the texels of a color texture directly. A row
@@ -1567,6 +1615,11 @@ values that OpenGL gives back:
   float and packed float formats with a GLSL sampler and the linear
   filter, drawing into a float texture, and the integer formats. The
   output is `PASS softgl texformats`.
+- `tests/fboblit.c`: the read and draw framebuffers,
+  `glBlitFramebuffer` with a change of size, the scissor test,
+  `GL_LINEAR`, the depth, the stencil and floats, the multisample
+  renderbuffers with their resolve, and the errors. The output is
+  `PASS softgl fboblit`.
 - `tests/fbowide.c`: the float and integer render targets: values
   outside 0 to 1, float blending, `glClampColor`, `glClearBufferiv`,
   the color mask, the fixed function, and float and integer
@@ -1731,8 +1784,8 @@ In clang-retro MFC:
 - Antialiasing uses 16 samples in a regular grid for each pixel. Thus
   the coverage of an edge has steps of 1/16, and an edge at 45 degrees
   has a small error.
-- Multisample has 4 samples only, and only on the window: a
-  framebuffer object has no samples.
+- Multisample has 4 samples only. A framebuffer object with samples
+  has one 8-bit color buffer only.
 - There is no compressed format for 1D and 3D textures.
 - The fixed function draws 8-bit values into a float or integer
   buffer. Only a fragment shader or fragment program writes the full

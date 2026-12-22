@@ -992,8 +992,11 @@ static uint8_t *read_color(sgl_context *c, int x, int y, int w, int h) {
   uint8_t *p = (uint8_t *)malloc((size_t)w * h * 4 + 4);
   long pitch;
   const uint32_t *src;
+  sgl_fb_swap s;
   int i, j;
   if (!p) return NULL;
+  /* OpenGL 3.0: the pixels of the read framebuffer. */
+  sgl_fb_read_begin(c, &s);
   sgl_be_wait(c);
   src = sgl_read_color(c, &pitch);
   for (j = 0; j < h; j++)
@@ -1008,6 +1011,7 @@ static uint8_t *read_color(sgl_context *c, int x, int y, int w, int h) {
       o[2] = (uint8_t)v;
       o[3] = (uint8_t)(v >> 24);
     }
+  sgl_fb_read_end(c, &s);
   return p;
 }
 
@@ -1016,8 +1020,11 @@ static uint8_t *read_color(sgl_context *c, int x, int y, int w, int h) {
 static GLfloat *read_depth_floats(sgl_context *c, int x, int y, int w, int h) {
   size_t i, n = (size_t)w * h;
   int32_t *z = (int32_t *)malloc(n * 4 + 4);
+  sgl_fb_swap s;
   if (!z) return NULL;
+  sgl_fb_read_begin(c, &s);
   sgl_read_depth(c, x, y, w, h, z);
+  sgl_fb_read_end(c, &s);
   for (i = 0; i < n; i++) {
     GLfloat f = (GLfloat)((double)(uint32_t)z[i] / (double)SGL_Z_MAX);
     memcpy(&z[i], &f, 4);
@@ -1066,7 +1073,7 @@ void APIENTRY sgl_CopyTexImage2D(GLenum target, GLint level, GLenum internal, GL
                                  GLsizei w, GLsizei h, GLint border) {
   sgl_context *c = sgl_ctx;
   uint8_t *p;
-  if (!sgl_fb_ready(c)) return;
+  if (!sgl_fb_read_ready(c)) return;
   if (has_depth(target)) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -1091,7 +1098,7 @@ void APIENTRY sgl_CopyTexImage1D(GLenum target, GLint level, GLenum internal, GL
                                  GLsizei w, GLint border) {
   sgl_context *c = sgl_ctx;
   uint8_t *p;
-  if (!sgl_fb_ready(c)) return;
+  if (!sgl_fb_read_ready(c)) return;
   if (has_depth(target)) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -1116,7 +1123,7 @@ void APIENTRY sgl_CopyTexSubImage2D(GLenum target, GLint level, GLint xoff, GLin
                                     GLint y, GLsizei w, GLsizei h) {
   sgl_context *c = sgl_ctx;
   uint8_t *p;
-  if (!sgl_fb_ready(c)) return;
+  if (!sgl_fb_read_ready(c)) return;
   if (level_is_depth(c, target, level)) {
     copy_depth_sub(c, target, level, xoff, yoff, x, y, w, h);
     return;
@@ -1136,7 +1143,7 @@ void APIENTRY sgl_CopyTexSubImage1D(GLenum target, GLint level, GLint xoff, GLin
                                     GLsizei w) {
   sgl_context *c = sgl_ctx;
   uint8_t *p;
-  if (!sgl_fb_ready(c)) return;
+  if (!sgl_fb_read_ready(c)) return;
   if (level_is_depth(c, target, level)) {
     copy_depth_sub(c, target, level, xoff, 0, x, y, w, 1);
     return;
@@ -1177,7 +1184,7 @@ void APIENTRY sgl_CopyTexSubImage3D(GLenum target, GLint level, GLint xoff, GLin
                                     GLint x, GLint y, GLsizei w, GLsizei h) {
   sgl_context *c = sgl_ctx;
   uint8_t *p;
-  if (!sgl_fb_ready(c)) return;
+  if (!sgl_fb_read_ready(c)) return;
   if (target != GL_TEXTURE_3D && target != GL_TEXTURE_2D_ARRAY) {
     sgl_error(GL_INVALID_ENUM);
     return;

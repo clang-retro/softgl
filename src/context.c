@@ -39,7 +39,8 @@ static const char kExtensions[] =
     "GL_SGIS_multitexture GL_SGIS_texture_border_clamp GL_IBM_texture_mirrored_repeat "
     "GL_NV_texgen_reflection GL_EXT_clip_volume_hint GL_ARB_imaging GL_SGI_color_table "
     "GL_SGI_color_matrix GL_EXT_convolution GL_EXT_histogram GL_EXT_stencil_two_side "
-    "GL_ATI_separate_stencil GL_ARB_vertex_program GL_ARB_fragment_program GL_EXT_framebuffer_object GL_ARB_pixel_buffer_object "
+    "GL_ATI_separate_stencil GL_ARB_vertex_program GL_ARB_fragment_program GL_EXT_framebuffer_object GL_EXT_framebuffer_blit "
+    "GL_EXT_framebuffer_multisample GL_ARB_pixel_buffer_object "
     "GL_NV_register_combiners GL_NV_register_combiners2 GL_NV_vertex_program GL_NV_vertex_program1_1 "
     "GL_ATI_fragment_shader GL_ARB_shader_objects GL_ARB_vertex_shader GL_ARB_fragment_shader "
     "GL_ARB_shading_language_100 GL_ATI_texture_env_combine3 GL_EXT_texture_mirror_clamp "
@@ -1446,7 +1447,12 @@ void APIENTRY sgl_DrawBuffers(GLsizei n, const GLenum *bufs) {
 /* glReadBuffer: sets the buffer to read from. */
 void APIENTRY sgl_ReadBuffer(GLenum mode) {
   sgl_context *c = outside();
-  if (c && buffer_ok(c, mode)) c->a.read_buffer = mode;
+  sgl_fb_swap s;
+  if (!c) return;
+  /* OpenGL 3.0: the read buffer of the read framebuffer. */
+  sgl_fb_read_begin(c, &s);
+  if (buffer_ok(c, mode)) c->a.read_buffer = mode;
+  sgl_fb_read_end(c, &s);
 }
 
 /* glFlush: the renderer draws at once; only a back end can have work
@@ -2171,7 +2177,7 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_FOG_COORDINATE_ARRAY_STRIDE: v[0] = c->c.fog.stride; return 1;
     case GL_LOGIC_OP_MODE: v[0] = a->logic_op; *kind = Q_ENUM; return 1;
     case GL_DRAW_BUFFER: v[0] = a->draw_buffers[0]; *kind = Q_ENUM; return 1;
-    case GL_READ_BUFFER: v[0] = a->read_buffer; *kind = Q_ENUM; return 1;
+    case GL_READ_BUFFER: v[0] = sgl_fb_read_buffer(c); *kind = Q_ENUM; return 1;
     case GL_COLOR_WRITEMASK:
       for (i = 0; i < 4; i++) v[i] = a->color_mask[i];
       *kind = Q_BOOL;
@@ -2264,8 +2270,8 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_POLYGON_SMOOTH_HINT: v[0] = a->hint_polygon; *kind = Q_ENUM; return 1;
     case GL_FOG_HINT: v[0] = a->hint_fog; *kind = Q_ENUM; return 1;
     case GL_TEXTURE_COMPRESSION_HINT: v[0] = a->hint_compression; *kind = Q_ENUM; return 1;
-    case GL_SAMPLE_BUFFERS: v[0] = c->ms_samples && !c->fbo ? 1 : 0; return 1;
-    case GL_SAMPLES: v[0] = c->fbo ? 0 : c->ms_samples; return 1;
+    case GL_SAMPLE_BUFFERS: v[0] = sgl_fb_samples(c) ? 1 : 0; return 1;
+    case GL_SAMPLES: v[0] = sgl_fb_samples(c); return 1;
     case GL_SAMPLE_COVERAGE_VALUE: v[0] = a->sample_coverage; *kind = Q_FLOAT; return 1;
     case GL_SAMPLE_COVERAGE_INVERT: v[0] = a->sample_invert; *kind = Q_BOOL; return 1;
     case GL_NUM_COMPRESSED_TEXTURE_FORMATS: v[0] = 6; return 1;

@@ -41,7 +41,7 @@ The status words are:
 | 1.2 | Imaging subset (`GL_ARB_imaging`) | Done | `tests/imaging.c`. All the stages and functions. `GL_REDUCE` makes a texture image smaller. |
 | 1.3 | Multitexture, cube maps, compressed textures | Done | `tests/gl13.c`, `tests/d3d.c`. 8 texture units by default. |
 | 1.3 | `GL_COMBINE`, `GL_ADD`, `GL_DOT3`, border clamp | Done | |
-| 1.3 | Multisample | Done | `tests/msaa.c`. 4 samples for each pixel with `sgl_set_samples`. The window only. |
+| 1.3 | Multisample | Done | `tests/msaa.c`. 4 samples for each pixel with `sgl_set_samples`, and in multisample renderbuffers. |
 | 1.3 | Transpose matrices | Done | |
 | 1.4 | Blend functions, secondary color, fog coordinate | Done | `tests/gl14.c` |
 | 1.4 | Point parameters, `glWindowPos`, `glMultiDraw` | Done | |
@@ -68,7 +68,7 @@ The status words are:
 | 3.0 | Texture arrays, `glFramebufferTextureLayer` | Done | `tests/texarray.c`. `GL_EXT_texture_array`. The samplers of the programs read the arrays. The fixed function does not. |
 | 3.0 | Transform feedback, `GL_RASTERIZER_DISCARD`, the primitive queries | Done | `tests/xfb.c`. `GL_EXT_transform_feedback`. A GLSL program with a vertex shader is necessary. |
 | 3.0 | GLSL 1.30 | Done | `tests/glsl130.c`. `uint`, the integer operators, `switch`, `in` and `out`, `flat` and `noperspective`, the fragment outputs, `gl_VertexID`, exact 32-bit integers, the integer attributes (`glVertexAttribI*`, `glVertexAttribIPointer`), the new built-in functions, `texture`, `texelFetch`, `textureSize`, the integer samplers, `gl_ClipDistance`, the offset forms, `textureGrad` and the shadow samplers of cube maps and arrays. The fragment shader cannot read `gl_ClipDistance`. |
-| 3.0 | `glBlitFramebuffer`, multisample renderbuffers | Missing | |
+| 3.0 | Read and draw framebuffers, `glBlitFramebuffer`, multisample renderbuffers | Done | `tests/fboblit.c`. 4 samples. A framebuffer with samples has one 8-bit color buffer. |
 
 ## OpenGL ES and OpenGL SC
 
@@ -160,6 +160,7 @@ These extensions are in the extension string.
 | `GL_ARB_vertex_program` | Done | `tests/vprog.c`. All the instructions, the parameters, the state bindings, the generic attributes, 8 program matrices, two-sided color and the point size. Refer to "ARB programs" in `software-opengl.md`. |
 | `GL_ARB_fragment_program` | Done | `tests/fprog.c`. All the instructions, `KIL`, `result.depth` and the fog options. Also for `glDrawPixels`, `glCopyPixels` and `glBitmap`. |
 | `GL_EXT_framebuffer_object` | Done | `tests/fbo.c`. 4 color attachments. Textures and renderbuffers. Refer to "Framebuffer objects" in `software-opengl.md`. |
+| `GL_EXT_framebuffer_blit`, `GL_EXT_framebuffer_multisample` | Done | `tests/fboblit.c`. Refer to "Read and draw framebuffers, blits and samples" in `software-opengl.md`. |
 | `GL_ARB_pixel_buffer_object` | Done | `tests/pbo.c`. All the pixel commands that read or write an image. |
 | `GL_NV_register_combiners`, `GL_NV_register_combiners2` | Done | `tests/combiners.c`. 8 general stages and the constants of each stage. Refer to "Vendor shader extensions" in `software-opengl.md`. |
 | `GL_NV_vertex_program`, `GL_NV_vertex_program1_1` | Partial | `tests/nvvp.c`. The programs, the vertex state programs, the tracked matrices and the attribute arrays. There are no evaluator maps of the vertex attributes. |

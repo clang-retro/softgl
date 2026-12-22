@@ -461,6 +461,7 @@ typedef struct sgl_surface {
   uint32_t *mrt_color[SGL_MAX_DRAW_BUFFERS];
   long mrt_rowpixels[SGL_MAX_DRAW_BUFFERS];
   int mrt;
+  uint32_t *ms_color;      /* the colors of the samples of multisample */
 } sgl_surface;
 
 /* A map of an evaluator. */
@@ -931,7 +932,9 @@ struct sgl_context {
    * window, 0 for none. The window depth and stencil buffers have
    * ms_planes planes of depth_size values (plane s is sample s), and
    * ms_color has the colors of the samples in the same layout. The
-   * color buffer has the average of the samples. */
+   * color buffer has the average of the samples. While a framebuffer
+   * is bound, ms_color is that of its multisample renderbuffer, or NULL
+   * (fbo.c), and c->win keeps the one of the window. */
   int ms_samples, ms_planes;
   uint32_t *ms_color;
 
@@ -941,6 +944,10 @@ struct sgl_context {
    * framebuffer without color, and the state of the bound framebuffer.
    * fb_dirty tells that its attachments changed. */
   sgl_framebuffer *fbo;
+  /* OpenGL 3.0: the read framebuffer (GL_READ_FRAMEBUFFER), NULL for the
+   * window. fbo is the draw framebuffer. A command that reads pixels
+   * binds read_fbo while it reads (sgl_fb_read_begin). */
+  sgl_framebuffer *read_fbo;
   sgl_renderbuffer *rbo;
   sgl_framebuffer *fbos[16];
   GLuint next_fbo;
@@ -1103,10 +1110,10 @@ static inline void sgl_be_wait(sgl_context *c) {
 void *sgl_be_alloc(sgl_context *c, size_t bytes, int zero);
 void sgl_be_free(sgl_context *c, void *p);
 void sgl_free_window_depth(sgl_context *c);
-/* Multisample (sgl_set_samples): sgl_ms_resolve sets the pixels of the
- * color buffer in [x0, x1) x [y0, y1) to the average of their samples,
- * and sgl_ms_load sets the samples to the pixels. They do nothing
- * without samples or with a framebuffer object. */
+/* Multisample (sgl_set_samples and the multisample renderbuffers):
+ * sgl_ms_resolve sets the pixels of the color buffer in [x0, x1) x
+ * [y0, y1) to the average of their samples, and sgl_ms_load sets the
+ * samples to the pixels. They do nothing without samples. */
 /* Tells if an internal format of a texture is an sRGB format
  * (GL_EXT_texture_sRGB): its color texels are sRGB values. */
 int sgl_is_srgb(GLenum internal);
@@ -1133,6 +1140,23 @@ int sgl_fb_ready(sgl_context *c);
  * sgl_present). Call sgl_fb_resume with the result after the change. */
 sgl_framebuffer *sgl_fb_suspend(sgl_context *c);
 void sgl_fb_resume(sgl_context *c, sgl_framebuffer *f);
+/* The draw framebuffer while sgl_fb_read_begin binds the read
+ * framebuffer. */
+typedef struct sgl_fb_swap {
+  sgl_framebuffer *draw;
+  int swapped;
+} sgl_fb_swap;
+/* Binds the read framebuffer for a command that reads pixels, and
+ * binds the draw framebuffer again (OpenGL 3.0). */
+void sgl_fb_read_begin(sgl_context *c, sgl_fb_swap *s);
+void sgl_fb_read_end(sgl_context *c, const sgl_fb_swap *s);
+int sgl_fb_can_read(sgl_context *c);
+int sgl_fb_read_ready(sgl_context *c);
+/* Gives the samples of multisample of the bound framebuffer, or of the
+ * window: 0 for none. */
+int sgl_fb_samples(const sgl_context *c);
+/* Gives the read buffer of the read framebuffer (glGet GL_READ_BUFFER). */
+GLenum sgl_fb_read_buffer(const sgl_context *c);
 void sgl_fb_free_all(sgl_context *c);
 void sgl_renderbuffer_free_all(sgl_shared *s);
 void sgl_fb_texture_deleted(sgl_context *c, const sgl_texture *t);
