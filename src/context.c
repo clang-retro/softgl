@@ -282,7 +282,7 @@ static void init_attrib(sgl_attrib *a) {
   a->blend_eq = GL_FUNC_ADD;
   a->blend_eq_alpha = GL_FUNC_ADD;
   a->logic_op = GL_COPY;
-  a->draw_buffer = GL_BACK;
+  a->draw_buffers[0] = GL_BACK;
   a->color_mask[0] = a->color_mask[1] = a->color_mask[2] = a->color_mask[3] = GL_TRUE;
   a->index_mask = 0xFFFFFFFFu;
   a->stencil_func = GL_ALWAYS;
@@ -1224,35 +1224,49 @@ static int buffer_ok(sgl_context *c, GLenum mode) {
   return 1;
 }
 
-/* glDrawBuffer: sets the buffer to draw in. There is one color buffer:
- * the layer copies it to the window. */
+/* glDrawBuffer: sets the buffer to draw in. There is one color buffer
+ * in the window: the layer copies it to the window. Draw buffers 1 and
+ * more become GL_NONE. */
 void APIENTRY sgl_DrawBuffer(GLenum mode) {
   sgl_context *c = outside();
-  if (c && buffer_ok(c, mode)) c->a.draw_buffer = mode;
+  if (c && buffer_ok(c, mode)) {
+    memset(c->a.draw_buffers, 0, sizeof c->a.draw_buffers);
+    c->a.draw_buffers[0] = mode;
+  }
 }
 
 /* glDrawBuffers (OpenGL 2.0): sets the buffers that the fragment
- * colors go to. softgl has one color output (GL_MAX_DRAW_BUFFERS is 1):
- * n must be 1, and the buffer is as for glDrawBuffer. */
+ * colors go to. Fragment color i goes to bufs[i]. A framebuffer object
+ * can use each of its color attachments. The window has one color
+ * buffer: only bufs[0] can be a buffer, and it cannot name two buffers
+ * (GL_FRONT, GL_BACK, GL_LEFT, GL_RIGHT or GL_FRONT_AND_BACK). */
 void APIENTRY sgl_DrawBuffers(GLsizei n, const GLenum *bufs) {
   sgl_context *c = outside();
+  int i, j;
   if (!c) return;
   if (n < 0 || n > SGL_MAX_DRAW_BUFFERS) {
     sgl_error(GL_INVALID_VALUE);
     return;
   }
-  if (n == 0) {
-    c->a.draw_buffer = GL_NONE;
-    return;
+  for (i = 0; i < n; i++) {
+    GLenum b = bufs[i];
+    if (b == GL_NONE) continue;
+    if (b == GL_FRONT || b == GL_BACK || b == GL_LEFT || b == GL_RIGHT || b == GL_FRONT_AND_BACK ||
+        (!c->fbo && i > 0)) {
+      sgl_error(GL_INVALID_OPERATION);
+      return;
+    }
+    /* A buffer can be in the list one time only. */
+    for (j = 0; j < i; j++)
+      if (bufs[j] == b) {
+        sgl_error(GL_INVALID_OPERATION);
+        return;
+      }
+    if (!buffer_ok(c, b)) return;
   }
-  /* The buffers of the window that name two buffers are not
-   * permitted. */
-  if (bufs[0] == GL_FRONT || bufs[0] == GL_BACK || bufs[0] == GL_LEFT || bufs[0] == GL_RIGHT ||
-      bufs[0] == GL_FRONT_AND_BACK) {
-    sgl_error(GL_INVALID_OPERATION);
-    return;
-  }
-  if (buffer_ok(c, bufs[0])) c->a.draw_buffer = bufs[0];
+  memset(c->a.draw_buffers, 0, sizeof c->a.draw_buffers);
+  for (i = 0; i < n; i++) c->a.draw_buffers[i] = bufs[i];
+  if (c->fbo) c->fb_dirty = 1;
 }
 
 /* glReadBuffer: sets the buffer to read from. */
@@ -1505,7 +1519,7 @@ void APIENTRY sgl_PopAttrib(void) {
   RESTORE(GL_COLOR_BUFFER_BIT, blend_eq_alpha);
   RESTORE_ARRAY(GL_COLOR_BUFFER_BIT, blend_color);
   RESTORE(GL_COLOR_BUFFER_BIT, logic_op);
-  RESTORE(GL_COLOR_BUFFER_BIT, draw_buffer);
+  RESTORE_ARRAY(GL_COLOR_BUFFER_BIT, draw_buffers);
   RESTORE_ARRAY(GL_COLOR_BUFFER_BIT, clear_color);
   RESTORE_ARRAY(GL_COLOR_BUFFER_BIT, color_mask);
   RESTORE(GL_COLOR_BUFFER_BIT, clear_index);
@@ -1794,12 +1808,11 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_BLEND_EQUATION: v[0] = a->blend_eq; *kind = Q_ENUM; return 1;
     case GL_BLEND_EQUATION_ALPHA: v[0] = a->blend_eq_alpha; *kind = Q_ENUM; return 1;
     case GL_MAX_DRAW_BUFFERS: v[0] = SGL_MAX_DRAW_BUFFERS; *kind = Q_INT; return 1;
-    case GL_DRAW_BUFFER0: v[0] = a->draw_buffer; *kind = Q_ENUM; return 1;
-    case GL_DRAW_BUFFER1: case GL_DRAW_BUFFER2: case GL_DRAW_BUFFER3: case GL_DRAW_BUFFER4:
+    case GL_DRAW_BUFFER0: case GL_DRAW_BUFFER1: case GL_DRAW_BUFFER2: case GL_DRAW_BUFFER3: case GL_DRAW_BUFFER4:
     case GL_DRAW_BUFFER5: case GL_DRAW_BUFFER6: case GL_DRAW_BUFFER7: case GL_DRAW_BUFFER8:
     case GL_DRAW_BUFFER9: case GL_DRAW_BUFFER10: case GL_DRAW_BUFFER11: case GL_DRAW_BUFFER12:
     case GL_DRAW_BUFFER13: case GL_DRAW_BUFFER14: case GL_DRAW_BUFFER15:
-      v[0] = GL_NONE;
+      v[0] = pname - GL_DRAW_BUFFER0 < SGL_MAX_DRAW_BUFFERS ? a->draw_buffers[pname - GL_DRAW_BUFFER0] : GL_NONE;
       *kind = Q_ENUM;
       return 1;
     case GL_BLEND_COLOR:
@@ -1896,7 +1909,7 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_FOG_COORDINATE_ARRAY_TYPE: v[0] = c->c.fog.type; *kind = Q_ENUM; return 1;
     case GL_FOG_COORDINATE_ARRAY_STRIDE: v[0] = c->c.fog.stride; return 1;
     case GL_LOGIC_OP_MODE: v[0] = a->logic_op; *kind = Q_ENUM; return 1;
-    case GL_DRAW_BUFFER: v[0] = a->draw_buffer; *kind = Q_ENUM; return 1;
+    case GL_DRAW_BUFFER: v[0] = a->draw_buffers[0]; *kind = Q_ENUM; return 1;
     case GL_READ_BUFFER: v[0] = a->read_buffer; *kind = Q_ENUM; return 1;
     case GL_COLOR_WRITEMASK:
       for (i = 0; i < 4; i++) v[i] = a->color_mask[i];

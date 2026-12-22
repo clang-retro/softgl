@@ -802,16 +802,19 @@ void APIENTRY sgl_TexSubImage1D(GLenum target, GLint level, GLint x, GLsizei w, 
  * sub_image apply it one time. */
 static uint8_t *read_color(sgl_context *c, int x, int y, int w, int h) {
   uint8_t *p = (uint8_t *)malloc((size_t)w * h * 4 + 4);
+  long pitch;
+  const uint32_t *src;
   int i, j;
   if (!p) return NULL;
   sgl_be_wait(c);
+  src = sgl_read_color(c, &pitch);
   for (j = 0; j < h; j++)
     for (i = 0; i < w; i++) {
       int px = x + i, py = y + j;
       uint32_t v = 0;
       uint8_t *o = p + ((size_t)j * w + i) * 4;
-      if (c->color && px >= 0 && py >= 0 && px < c->width && py < c->height)
-        v = c->color[(long)(c->height - 1 - py) * c->rowpixels + px];
+      if (src && px >= 0 && py >= 0 && px < c->width && py < c->height)
+        v = src[(long)(c->height - 1 - py) * pitch + px];
       o[0] = (uint8_t)(v >> 16);
       o[1] = (uint8_t)(v >> 8);
       o[2] = (uint8_t)v;

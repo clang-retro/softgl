@@ -106,6 +106,122 @@ static GLuint make_rb(GLenum internal) {
   return r;
 }
 
+/* Records a failure named what when the pixel at x, y of color
+ * attachment k is not want (within 2 for each component). */
+static void expect_att(const char *what, int k, int x, int y, uint32_t want) {
+  glReadBuffer(GL_COLOR_ATTACHMENT0_EXT + (GLenum)k);
+  expect_read(what, x, y, want);
+}
+
+/* Multiple draw buffers: three color textures (attachments 0, 1 and 3)
+ * and a depth renderbuffer. The fixed function writes the same color
+ * to each draw buffer, and gl_FragData writes a color to each. */
+static void test_draw_buffers(void) {
+  static const char *vs = "void main() { gl_Position = ftransform(); }\n";
+  static const char *fs = "void main() {\n"
+                          "  gl_FragData[0] = vec4(1.0, 0.0, 0.0, 1.0);\n"
+                          "  gl_FragData[1] = vec4(0.0, 1.0, 0.0, 1.0);\n"
+                          "  gl_FragData[2] = vec4(0.0, 0.0, 1.0, 1.0);\n"
+                          "}\n";
+  static const GLenum three[3] = {GL_COLOR_ATTACHMENT0_EXT, GL_COLOR_ATTACHMENT1_EXT, GL_COLOR_ATTACHMENT3_EXT};
+  static const GLenum skip0[2] = {GL_NONE, GL_COLOR_ATTACHMENT1_EXT};
+  static const GLenum twice[2] = {GL_COLOR_ATTACHMENT1_EXT, GL_COLOR_ATTACHMENT1_EXT};
+  GLuint fb, tex[3], depth, sh[2], prog;
+  GLint ok = 0;
+  int k;
+  glGenFramebuffersEXT(1, &fb);
+  glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, fb);
+  for (k = 0; k < 3; k++) tex[k] = make_texture(GL_RGBA, GL_RGBA, GL_UNSIGNED_BYTE);
+  depth = make_rb(GL_DEPTH_COMPONENT24);
+  glFramebufferTexture2DEXT(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, GL_TEXTURE_2D, tex[0], 0);
+  glFramebufferTexture2DEXT(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT1_EXT, GL_TEXTURE_2D, tex[1], 0);
+  glFramebufferTexture2DEXT(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT3_EXT, GL_TEXTURE_2D, tex[2], 0);
+  glFramebufferRenderbufferEXT(GL_FRAMEBUFFER_EXT, GL_DEPTH_ATTACHMENT_EXT, GL_RENDERBUFFER_EXT, depth);
+  glDrawBuffers(3, three);
+  expect_error("glDrawBuffers with three attachments", GL_NO_ERROR);
+  expect_status("three draw buffers", GL_FRAMEBUFFER_COMPLETE_EXT);
+  expect_int("GL_DRAW_BUFFER1", GL_DRAW_BUFFER1, GL_COLOR_ATTACHMENT1_EXT);
+  expect_int("GL_DRAW_BUFFER2", GL_DRAW_BUFFER2, GL_COLOR_ATTACHMENT3_EXT);
+  expect_int("GL_DRAW_BUFFER3", GL_DRAW_BUFFER3, GL_NONE);
+  glViewport(0, 0, S, S);
+  glMatrixMode(GL_PROJECTION);
+  glLoadIdentity();
+  glMatrixMode(GL_MODELVIEW);
+  glLoadIdentity();
+  /* glClear clears each draw buffer. */
+  glClearColor(0.5f, 0.5f, 0.5f, 1.0f);
+  glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+  expect_att("clear: buffer 0", 0, 2, 2, 0x808080);
+  expect_att("clear: buffer 1", 1, 2, 2, 0x808080);
+  expect_att("clear: buffer 2 (attachment 3)", 3, 2, 2, 0x808080);
+  /* The fixed function writes the same color to each draw buffer. */
+  glColor3f(1, 1, 0);
+  rect(-1, -1, 0, 1, 0);
+  expect_att("fixed function: buffer 0", 0, 2, 2, 0xFFFF00);
+  expect_att("fixed function: buffer 1", 1, 2, 2, 0xFFFF00);
+  expect_att("fixed function: buffer 2", 3, 2, 2, 0xFFFF00);
+  expect_att("fixed function: outside", 1, S - 2, 2, 0x808080);
+  /* Blending reads the pixel of each draw buffer. */
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_ONE, GL_ONE);
+  glColor3f(0, 0, 0.25f);
+  rect(0, -1, 1, 1, 0);
+  glDisable(GL_BLEND);
+  expect_att("blending: buffer 1", 1, S - 2, 2, 0x8080C0);
+  /* gl_FragData: a color for each draw buffer. */
+  sh[0] = glCreateShader(GL_VERTEX_SHADER);
+  sh[1] = glCreateShader(GL_FRAGMENT_SHADER);
+  glShaderSource(sh[0], 1, &vs, NULL);
+  glShaderSource(sh[1], 1, &fs, NULL);
+  glCompileShader(sh[0]);
+  glCompileShader(sh[1]);
+  prog = glCreateProgram();
+  glAttachShader(prog, sh[0]);
+  glAttachShader(prog, sh[1]);
+  glLinkProgram(prog);
+  glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+  check("the gl_FragData program links", ok);
+  glUseProgram(prog);
+  glDepthFunc(GL_ALWAYS);
+  rect(-1, -1, 1, 1, 0);
+  glUseProgram(0);
+  expect_att("gl_FragData[0]", 0, S / 2, S / 2, 0xFF0000);
+  expect_att("gl_FragData[1]", 1, S / 2, S / 2, 0x00FF00);
+  expect_att("gl_FragData[2]", 3, S / 2, S / 2, 0x0000FF);
+  /* Draw buffer 0 is GL_NONE: only attachment 1 changes. */
+  glDrawBuffers(2, skip0);
+  glColor3f(1, 1, 1);
+  rect(-1, -1, 1, 1, 0);
+  expect_att("draw buffer 0 is none: attachment 0 keeps", 0, 2, 2, 0xFF0000);
+  expect_att("draw buffer 0 is none: attachment 1", 1, 2, 2, 0xFFFFFF);
+  /* glPopAttrib gives the draw buffers back. */
+  glPushAttrib(GL_COLOR_BUFFER_BIT);
+  glDrawBuffer(GL_COLOR_ATTACHMENT0_EXT);
+  glPopAttrib();
+  expect_int("glPopAttrib: draw buffer 0", GL_DRAW_BUFFER0, GL_NONE);
+  expect_int("glPopAttrib: draw buffer 1", GL_DRAW_BUFFER1, GL_COLOR_ATTACHMENT1_EXT);
+  /* The errors and an incomplete framebuffer. */
+  glDrawBuffers(2, twice);
+  expect_error("the same buffer two times", GL_INVALID_OPERATION);
+  glDrawBuffer(GL_COLOR_ATTACHMENT2_EXT);
+  expect_status("a draw buffer with no attachment", GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER_EXT);
+  glDrawBuffer(GL_COLOR_ATTACHMENT0_EXT);
+  glReadBuffer(GL_COLOR_ATTACHMENT2_EXT);
+  expect_status("a read buffer with no attachment", GL_FRAMEBUFFER_INCOMPLETE_READ_BUFFER_EXT);
+  glReadBuffer(GL_COLOR_ATTACHMENT0_EXT);
+  expect_status("complete again", GL_FRAMEBUFFER_COMPLETE_EXT);
+  glDepthFunc(GL_LESS);
+  glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, 0);
+  expect_int("the window: draw buffer 1", GL_DRAW_BUFFER1, GL_NONE);
+  glDeleteProgram(prog);
+  glDeleteShader(sh[0]);
+  glDeleteShader(sh[1]);
+  glDeleteFramebuffersEXT(1, &fb);
+  glDeleteRenderbuffersEXT(1, &depth);
+  glDeleteTextures(3, tex);
+  expect_error("no error with draw buffers", GL_NO_ERROR);
+}
+
 /* The names, the bindings, the queries and the errors of the objects. */
 static void test_objects(void) {
   GLuint fb[2], rb;
@@ -116,13 +232,13 @@ static void test_objects(void) {
   glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, fb[0]);
   check("a framebuffer is made by glBind", glIsFramebufferEXT(fb[0]));
   expect_int("GL_FRAMEBUFFER_BINDING_EXT", GL_FRAMEBUFFER_BINDING_EXT, (GLint)fb[0]);
-  expect_int("GL_MAX_COLOR_ATTACHMENTS_EXT", GL_MAX_COLOR_ATTACHMENTS_EXT, 1);
+  expect_int("GL_MAX_COLOR_ATTACHMENTS_EXT", GL_MAX_COLOR_ATTACHMENTS_EXT, 4);
   glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE_EXT, &v);
   check("GL_MAX_RENDERBUFFER_SIZE_EXT", v >= 1024);
   expect_status("an empty framebuffer", GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT_EXT);
   expect_int("the draw buffer of a framebuffer", GL_DRAW_BUFFER, GL_COLOR_ATTACHMENT0_EXT);
-  glDrawBuffer(GL_COLOR_ATTACHMENT1_EXT);
-  expect_error("a second color attachment", GL_INVALID_VALUE);
+  glDrawBuffer(GL_COLOR_ATTACHMENT0_EXT + 4);
+  expect_error("a color attachment past the last", GL_INVALID_VALUE);
   glDrawBuffer(GL_BACK);
   expect_error("GL_BACK in a framebuffer", GL_INVALID_OPERATION);
   glFramebufferTexture2DEXT(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, GL_TEXTURE_2D, 12345, 0);
@@ -506,6 +622,7 @@ int main(int argc, char **argv) {
   test_renderbuffers();
   test_depth_texture();
   test_targets();
+  test_draw_buffers();
   test_window(ctx);
 
   /* A framebuffer that is bound when the context is destroyed. */

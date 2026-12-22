@@ -152,8 +152,14 @@ typedef uint32_t sgl_depth_t;
 #if SGL_MAX_VARYINGS < 1 || SGL_MAX_TEXTURE_UNITS + SGL_MAX_VARYINGS > 24
 #error "SGL_MAX_VARYINGS must be 1 or more, and SGL_MAX_TEXTURE_UNITS + SGL_MAX_VARYINGS 24 or less"
 #endif
-/* The color outputs of a fragment (OpenGL 2.0 glDrawBuffers). */
-#define SGL_MAX_DRAW_BUFFERS 1
+/* The color outputs of a fragment (OpenGL 2.0 glDrawBuffers), and the
+ * color attachments of a framebuffer object. */
+#ifndef SGL_MAX_DRAW_BUFFERS
+#define SGL_MAX_DRAW_BUFFERS 4
+#endif
+#if SGL_MAX_DRAW_BUFFERS < 1 || SGL_MAX_DRAW_BUFFERS > 16
+#error "SGL_MAX_DRAW_BUFFERS must be 1 to 16"
+#endif
 #define SGL_PROGRAM_MATRIX_DEPTH 4
 #define SGL_SHINE_TABLE 256
 #define SGL_SHINE_CACHE 4
@@ -362,7 +368,7 @@ typedef struct sgl_surface {
   size_t depth_size;
   const struct sgl_backend *be;
   void *be_user;
-  GLenum draw_buffer, read_buffer;
+  GLenum draw_buffers[SGL_MAX_DRAW_BUFFERS], read_buffer;
 } sgl_surface;
 
 /* A map of an evaluator. */
@@ -518,7 +524,8 @@ typedef struct sgl_attrib {
   GLboolean depth_mask;
   GLclampd clear_depth;
   /* GL_COLOR_BUFFER_BIT */
-  GLenum alpha_func, blend_src, blend_dst, logic_op, draw_buffer;
+  GLenum alpha_func, blend_src, blend_dst, logic_op;
+  GLenum draw_buffers[SGL_MAX_DRAW_BUFFERS]; /* glDrawBuffers: 0 is that of glDrawBuffer */
   GLclampf alpha_ref;
   /* OpenGL 1.4: the alpha factors (blend_src and blend_dst are those of
    * RGB), the constant color and the equation. */
@@ -777,6 +784,12 @@ struct sgl_context {
   uint32_t *fb_dummy;
   int fb_dirty;
   GLenum fb_status;
+  /* glDrawBuffers into a framebuffer object: the color of draw buffer k
+   * (1 and more; 0 is color) with its rowpixels, or NULL. mrt is the
+   * last k plus 1, or 0 when only draw buffer 0 is used. */
+  uint32_t *mrt_color[SGL_MAX_DRAW_BUFFERS];
+  long mrt_rowpixels[SGL_MAX_DRAW_BUFFERS];
+  int mrt;
 };
 
 /* The work of a back end that is not finished. */
@@ -879,6 +892,7 @@ static inline void sgl_be_wait(sgl_context *c) {
 void *sgl_be_alloc(sgl_context *c, size_t bytes, int zero);
 void sgl_be_free(sgl_context *c, void *p);
 void sgl_free_window_depth(sgl_context *c);
+uint32_t *sgl_read_color(sgl_context *c, long *rowpixels);
 int sgl_be_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, const sgl_vertex *d,
                     int side, const GLfloat *flat, GLfloat zoffset);
 int sgl_be_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, int side,
@@ -979,7 +993,14 @@ enum {
   SGL_FP_IN_PNTC,
   SGL_FP_INPUTS
 };
-enum { SGL_FP_OUT_COLOR, SGL_FP_OUT_DEPTH, SGL_FP_OUTPUTS };
+/* The outputs of a fragment program: the colors of the draw buffers
+ * (gl_FragData; 0 is also gl_FragColor and result.color), then the
+ * depth. */
+enum {
+  SGL_FP_OUT_COLOR, SGL_FP_OUT_DATA1,
+  SGL_FP_OUT_DEPTH = SGL_FP_OUT_COLOR + SGL_MAX_DRAW_BUFFERS,
+  SGL_FP_OUTPUTS
+};
 /* The texture targets of a texture instruction. */
 enum { SGL_TT_1D, SGL_TT_2D, SGL_TT_3D, SGL_TT_CUBE, SGL_TT_RECT };
 /* Samples the texture of unit with target (SGL_TT_) at coord into out.

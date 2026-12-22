@@ -268,7 +268,7 @@ static int can_draw(gr_state *s, sgl_context *c, int kind) {
   if (kind == 1 && (a->enabled[SGL_LINE_STIPPLE] || a->enabled[SGL_LINE_SMOOTH])) return 0;
   if (kind == 2 && (a->enabled[SGL_POINT_SMOOTH] || c->point_atten)) return 0;
   if (kind == 0 && (a->enabled[SGL_POLYGON_STIPPLE] || a->enabled[SGL_POLYGON_SMOOTH])) return 0;
-  if (a->enabled[SGL_STENCIL_TEST] || a->draw_buffer == GL_NONE) return 0;
+  if (a->enabled[SGL_STENCIL_TEST] || a->draw_buffers[0] == GL_NONE) return 0;
   if (a->enabled[SGL_COLOR_LOGIC_OP] && a->logic_op != GL_COPY) return 0;
   /* The card writes red, green and blue together, and has no alpha. */
   if (a->color_mask[0] != a->color_mask[1] || a->color_mask[0] != a->color_mask[2]) return 0;

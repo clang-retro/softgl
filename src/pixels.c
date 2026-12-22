@@ -1104,6 +1104,22 @@ static unsigned backend_clear(sgl_context *c, GLbitfield mask, int x0, int y0, i
   return keep;
 }
 
+/* Clears [x0, x1) x [y0, y1) of the color buffer color (with c->height
+ * rows of rowpixels) to the clear color, with the color mask. */
+static void clear_color(sgl_context *c, uint32_t *color, long rowpixels, int x0, int y0, int x1, int y1) {
+  uint32_t keep, v = clear_value(c, &keep);
+  int x, y;
+  for (y = y0; y < y1; y++) {
+    uint32_t *row = color + (long)(c->height - 1 - y) * rowpixels;
+    if (keep == 0)
+      for (x = x0; x < x1; x++) row[x] = v;
+    else if (c->index_mode)
+      for (x = x0; x < x1; x++) row[x] = (row[x] & keep) | (v & ~keep & c->index_max);
+    else if (keep != 0xFFFFFFFFu)
+      for (x = x0; x < x1; x++) row[x] = (row[x] & keep) | (v & ~keep);
+  }
+}
+
 /* glClear: sets the buffers in mask to their clear values, in the
  * scissor box. */
 void APIENTRY sgl_Clear(GLbitfield mask) {
@@ -1117,7 +1133,7 @@ void APIENTRY sgl_Clear(GLbitfield mask) {
   }
   if (!sgl_fb_ready(c) || !c->color) return;
   if (c->render_mode != GL_RENDER) return;
-  if (c->a.draw_buffer == GL_NONE) mask &= ~(GLbitfield)GL_COLOR_BUFFER_BIT;
+  if (c->a.draw_buffers[0] == GL_NONE && !c->mrt) mask &= ~(GLbitfield)GL_COLOR_BUFFER_BIT;
   x1 = c->width;
   y1 = c->height;
   if (c->a.enabled[SGL_SCISSOR_TEST]) sgl_clip_rect(c, &x0, &y0, &x1, &y1);
@@ -1127,16 +1143,10 @@ void APIENTRY sgl_Clear(GLbitfield mask) {
   if (!mask) return;
   sgl_be_wait(c);
   if (mask & GL_COLOR_BUFFER_BIT) {
-    uint32_t keep, v = clear_value(c, &keep);
-    for (y = y0; y < y1; y++) {
-      uint32_t *row = c->color + (long)(c->height - 1 - y) * c->rowpixels;
-      if (keep == 0)
-        for (x = x0; x < x1; x++) row[x] = v;
-      else if (c->index_mode)
-        for (x = x0; x < x1; x++) row[x] = (row[x] & keep) | (v & ~keep & c->index_max);
-      else if (keep != 0xFFFFFFFFu)
-        for (x = x0; x < x1; x++) row[x] = (row[x] & keep) | (v & ~keep);
-    }
+    int k;
+    if (c->a.draw_buffers[0] != GL_NONE) clear_color(c, c->color, c->rowpixels, x0, y0, x1, y1);
+    for (k = 1; k < c->mrt && k < SGL_MAX_DRAW_BUFFERS; k++)
+      if (c->mrt_color[k]) clear_color(c, c->mrt_color[k], c->mrt_rowpixels[k], x0, y0, x1, y1);
   }
   if ((mask & GL_DEPTH_BUFFER_BIT) && c->a.depth_mask && c->depth) {
     uint32_t z = clear_depth(c);
@@ -1388,12 +1398,14 @@ void APIENTRY sgl_DrawPixels(GLsizei w, GLsizei h, GLenum format, GLenum type, c
  * values (or indices in color index mode), rows bottom first. Pixels
  * outside the buffer are 0. */
 static void read_rect(sgl_context *c, int x, int y, int w, int h, uint32_t *out) {
+  long pitch;
+  const uint32_t *src = sgl_read_color(c, &pitch);
   int i, j;
   for (j = 0; j < h; j++)
     for (i = 0; i < w; i++) {
       int px = x + i, py = y + j;
-      out[(size_t)j * w + i] = px >= 0 && py >= 0 && px < c->width && py < c->height
-                                   ? c->color[(long)(c->height - 1 - py) * c->rowpixels + px]
+      out[(size_t)j * w + i] = src && px >= 0 && py >= 0 && px < c->width && py < c->height
+                                   ? src[(long)(c->height - 1 - py) * pitch + px]
                                    : 0;
     }
 }

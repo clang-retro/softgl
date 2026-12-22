@@ -66,15 +66,19 @@ static void test_blend_equation(void) {
   glDisable(GL_BLEND);
 }
 
-/* glDrawBuffers: one buffer. */
+/* glDrawBuffers on the window: one buffer. tests/fbo.c tests more than
+ * one buffer in a framebuffer object. */
 static void test_draw_buffers(void) {
   GLenum two[2] = {GL_BACK_LEFT, GL_FRONT_LEFT}, back = GL_BACK_LEFT, none = GL_NONE, both = GL_BACK;
-  check("draw buffers: max", get_int(GL_MAX_DRAW_BUFFERS) == 1);
+  GLenum five[5] = {GL_BACK_LEFT, GL_NONE, GL_NONE, GL_NONE, GL_NONE};
+  check("draw buffers: max", get_int(GL_MAX_DRAW_BUFFERS) == 4);
   glDrawBuffers(1, &back);
   check("draw buffers: back left", get_int(GL_DRAW_BUFFER0) == GL_BACK_LEFT);
   check("draw buffers: buffer 1", get_int(GL_DRAW_BUFFER1) == GL_NONE);
-  glDrawBuffers(2, two);
+  glDrawBuffers(5, five);
   check("draw buffers: too many", glGetError() == GL_INVALID_VALUE);
+  glDrawBuffers(2, two);
+  check("draw buffers: the window has one buffer", glGetError() == GL_INVALID_OPERATION);
   glDrawBuffers(1, &both);
   check("draw buffers: two buffers in one", glGetError() == GL_INVALID_OPERATION);
   glDrawBuffers(1, &none);
