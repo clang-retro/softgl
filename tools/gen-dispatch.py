@@ -479,6 +479,67 @@ GL30 = [
 ]
 EXTENSIONS += GL30
 
+# OpenGL ES 1.1 (es.c): the fixed-point functions, the float functions of
+# GL_OES_single_precision and the OES extensions of OpenGL ES 1.1.
+ES1 = [
+    ("void", "AlphaFuncx", "GLenum func, GLfixed ref"),
+    ("void", "ClearColorx", "GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha"),
+    ("void", "ClearDepthx", "GLfixed depth"),
+    ("void", "ClipPlanex", "GLenum plane, const GLfixed *equation"),
+    ("void", "Color4x", "GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha"),
+    ("void", "DepthRangex", "GLfixed n, GLfixed f"),
+    ("void", "Fogx", "GLenum pname, GLfixed param"),
+    ("void", "Fogxv", "GLenum pname, const GLfixed *param"),
+    ("void", "Frustumx", "GLfixed l, GLfixed r, GLfixed b, GLfixed t, GLfixed n, GLfixed f"),
+    ("void", "GetClipPlanex", "GLenum plane, GLfixed *equation"),
+    ("void", "GetFixedv", "GLenum pname, GLfixed *params"),
+    ("void", "GetLightxv", "GLenum light, GLenum pname, GLfixed *params"),
+    ("void", "GetMaterialxv", "GLenum face, GLenum pname, GLfixed *params"),
+    ("void", "GetTexEnvxv", "GLenum target, GLenum pname, GLfixed *params"),
+    ("void", "GetTexParameterxv", "GLenum target, GLenum pname, GLfixed *params"),
+    ("void", "LightModelx", "GLenum pname, GLfixed param"),
+    ("void", "LightModelxv", "GLenum pname, const GLfixed *param"),
+    ("void", "Lightx", "GLenum light, GLenum pname, GLfixed param"),
+    ("void", "Lightxv", "GLenum light, GLenum pname, const GLfixed *params"),
+    ("void", "LineWidthx", "GLfixed width"),
+    ("void", "LoadMatrixx", "const GLfixed *m"),
+    ("void", "Materialx", "GLenum face, GLenum pname, GLfixed param"),
+    ("void", "Materialxv", "GLenum face, GLenum pname, const GLfixed *param"),
+    ("void", "MultMatrixx", "const GLfixed *m"),
+    ("void", "MultiTexCoord4x", "GLenum texture, GLfixed s, GLfixed t, GLfixed r, GLfixed q"),
+    ("void", "Normal3x", "GLfixed nx, GLfixed ny, GLfixed nz"),
+    ("void", "Orthox", "GLfixed l, GLfixed r, GLfixed b, GLfixed t, GLfixed n, GLfixed f"),
+    ("void", "PointParameterx", "GLenum pname, GLfixed param"),
+    ("void", "PointParameterxv", "GLenum pname, const GLfixed *params"),
+    ("void", "PointSizex", "GLfixed size"),
+    ("void", "PolygonOffsetx", "GLfixed factor, GLfixed units"),
+    ("void", "Rotatex", "GLfixed angle, GLfixed x, GLfixed y, GLfixed z"),
+    ("void", "SampleCoveragex", "GLclampx value, GLboolean invert"),
+    ("void", "Scalex", "GLfixed x, GLfixed y, GLfixed z"),
+    ("void", "TexEnvx", "GLenum target, GLenum pname, GLfixed param"),
+    ("void", "TexEnvxv", "GLenum target, GLenum pname, const GLfixed *params"),
+    ("void", "TexParameterx", "GLenum target, GLenum pname, GLfixed param"),
+    ("void", "TexParameterxv", "GLenum target, GLenum pname, const GLfixed *params"),
+    ("void", "Translatex", "GLfixed x, GLfixed y, GLfixed z"),
+    ("void", "ClearDepthf", "GLclampf depth"),
+    ("void", "DepthRangef", "GLclampf n, GLclampf f"),
+    ("void", "Frustumf", "GLfloat l, GLfloat r, GLfloat b, GLfloat t, GLfloat n, GLfloat f"),
+    ("void", "Orthof", "GLfloat l, GLfloat r, GLfloat b, GLfloat t, GLfloat n, GLfloat f"),
+    ("void", "ClipPlanef", "GLenum plane, const GLfloat *equation"),
+    ("void", "GetClipPlanef", "GLenum plane, GLfloat *equation"),
+    ("void", "PointSizePointerOES", "GLenum type, GLsizei stride, const void *pointer"),
+    ("GLbitfield", "QueryMatrixxOES", "GLfixed *mantissa, GLint *exponent"),
+    ("void", "DrawTexsOES", "GLshort x, GLshort y, GLshort z, GLshort width, GLshort height"),
+    ("void", "DrawTexsvOES", "const GLshort *coords"),
+    ("void", "DrawTexiOES", "GLint x, GLint y, GLint z, GLint width, GLint height"),
+    ("void", "DrawTexivOES", "const GLint *coords"),
+    ("void", "DrawTexxOES", "GLfixed x, GLfixed y, GLfixed z, GLfixed width, GLfixed height"),
+    ("void", "DrawTexxvOES", "const GLfixed *coords"),
+    ("void", "DrawTexfOES", "GLfloat x, GLfloat y, GLfloat z, GLfloat width, GLfloat height"),
+    ("void", "DrawTexfvOES", "const GLfloat *coords"),
+]
+EXTENSIONS += ES1
+
 # Other names of the functions: the names of the ARB and EXT extensions
 # that became part of OpenGL. Each is exported and given by
 # wglGetProcAddress, and calls the entry of the core name.
@@ -591,6 +652,15 @@ ALIASES = dict(
        ("ColorMaskIndexedEXT", "ColorMaski"), ("GetBooleanIndexedvEXT", "GetBooleani_v"),
        ("GetIntegerIndexedvEXT", "GetIntegeri_v"), ("EnableIndexedEXT", "Enablei"),
        ("DisableIndexedEXT", "Disablei"), ("IsEnabledIndexedEXT", "IsEnabledi")]
+    # GL_OES_fixed_point and GL_OES_single_precision: the OES names of the
+    # OpenGL ES 1.1 functions, for OpenGL.
+    + [(n + "OES", n) for _, n, _ in ES1 if not n.endswith("OES")]
+    # The OES names of OpenGL ES 1.1 for functions of OpenGL and its
+    # extensions.
+    + [(n[:-3] + "OES", n) for _, n, _ in FBO if n not in ("FramebufferTexture1DEXT", "FramebufferTexture3DEXT")]
+    + [("MapBufferOES", "MapBuffer"), ("UnmapBufferOES", "UnmapBuffer"),
+       ("GetBufferPointervOES", "GetBufferPointerv"), ("BlendEquationOES", "BlendEquation"),
+       ("BlendFuncSeparateOES", "BlendFuncSeparate"), ("BlendEquationSeparateOES", "BlendEquationSeparate")]
     # The names of the 3Dfx MiniGL for GL_SGIS_multitexture.
     + [("MTexCoord2fSGIS", "MultiTexCoord2fSGIS"), ("MTexCoord2fvSGIS", "MultiTexCoord2fvSGIS")])
 
@@ -615,6 +685,8 @@ GenFragmentShadersATI DeleteFragmentShaderATI BeginFragmentShaderATI EndFragment
 PassTexCoordATI SampleMapATI ColorFragmentOp1ATI ColorFragmentOp2ATI ColorFragmentOp3ATI
 AlphaFragmentOp1ATI AlphaFragmentOp2ATI AlphaFragmentOp3ATI
 MapBufferRange FlushMappedBufferRange BindVertexArray DeleteVertexArrays GenVertexArrays
+PointSizePointerOES DrawTexsOES DrawTexiOES DrawTexxOES DrawTexfOES DrawTexsvOES DrawTexivOES
+DrawTexxvOES DrawTexfvOES QueryMatrixxOES
 """.split()) | set(n for _, n, _ in FBO) | set(
     n for _, n, _ in GLSL if not n.startswith("Uniform") and n != "UseProgram")
 
@@ -629,7 +701,7 @@ ConvolutionParameteri ConvolutionParameteriv StencilFuncSeparateATI
 VertexAttribs1svNV VertexAttribs1fvNV VertexAttribs1dvNV VertexAttribs2svNV VertexAttribs2fvNV
 VertexAttribs2dvNV VertexAttribs3svNV VertexAttribs3fvNV VertexAttribs3dvNV VertexAttribs4svNV
 VertexAttribs4fvNV VertexAttribs4dvNV VertexAttribs4ubvNV ProgramParameters4dvNV
-""".split())
+""".split()) | set(n for _, n, _ in ES1 if not n.startswith("DrawTex"))
 
 # Canonical functions whose save function is hand-written (save_NAME in
 # list.c), because their pointers need the pixel store or a count that

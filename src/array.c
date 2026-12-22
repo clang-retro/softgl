@@ -16,7 +16,7 @@ static int elem_size(GLenum type) {
   switch (type) {
     case GL_BYTE: case GL_UNSIGNED_BYTE: return 1;
     case GL_SHORT: case GL_UNSIGNED_SHORT: case GL_HALF_FLOAT: return 2;
-    case GL_INT: case GL_UNSIGNED_INT: case GL_FLOAT: return 4;
+    case GL_INT: case GL_UNSIGNED_INT: case GL_FLOAT: case GL_FIXED: return 4;
     case GL_DOUBLE: return 8;
     default: return 0;
   }
@@ -209,6 +209,13 @@ static void fetch(const sgl_array *a, GLint i, int n, int normalize, GLfloat *ou
         out[k] = (GLfloat)v;
         break;
       }
+      case GL_FIXED: {
+        /* OpenGL ES: 16 fraction bits. */
+        GLint v;
+        memcpy(&v, p, 4);
+        out[k] = (GLfloat)v * (1.0f / 65536.0f);
+        break;
+      }
       case GL_HALF_FLOAT: {
         GLushort v;
         memcpy(&v, p, 2);
@@ -257,6 +264,10 @@ void APIENTRY sgl_ArrayElement(GLint i) {
   if (c->c.fog.enabled) {
     fetch(&c->c.fog, i, 1, 0, v);
     d->FogCoordf(v[0]);
+  }
+  if (c->c.psize.enabled) {
+    fetch(&c->c.psize, i, 1, 0, v);
+    c->array_psize = v[0];
   }
   if (c->c.normal.enabled) {
     fetch(&c->c.normal, i, 3, 1, v);

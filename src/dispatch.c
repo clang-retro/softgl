@@ -5457,6 +5457,325 @@ static GLboolean APIENTRY nop_IsVertexArray(GLuint array) {
   (void)array;
   return (GLboolean)0;
 }
+/* Does nothing: no context is current (glAlphaFuncx). */
+static void APIENTRY nop_AlphaFuncx(GLenum func, GLfixed ref) {
+  (void)func;
+  (void)ref;
+}
+/* Does nothing: no context is current (glClearColorx). */
+static void APIENTRY nop_ClearColorx(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha) {
+  (void)red;
+  (void)green;
+  (void)blue;
+  (void)alpha;
+}
+/* Does nothing: no context is current (glClearDepthx). */
+static void APIENTRY nop_ClearDepthx(GLfixed depth) {
+  (void)depth;
+}
+/* Does nothing: no context is current (glClipPlanex). */
+static void APIENTRY nop_ClipPlanex(GLenum plane, const GLfixed *equation) {
+  (void)plane;
+  (void)equation;
+}
+/* Does nothing: no context is current (glColor4x). */
+static void APIENTRY nop_Color4x(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha) {
+  (void)red;
+  (void)green;
+  (void)blue;
+  (void)alpha;
+}
+/* Does nothing: no context is current (glDepthRangex). */
+static void APIENTRY nop_DepthRangex(GLfixed n, GLfixed f) {
+  (void)n;
+  (void)f;
+}
+/* Does nothing: no context is current (glFogx). */
+static void APIENTRY nop_Fogx(GLenum pname, GLfixed param) {
+  (void)pname;
+  (void)param;
+}
+/* Does nothing: no context is current (glFogxv). */
+static void APIENTRY nop_Fogxv(GLenum pname, const GLfixed *param) {
+  (void)pname;
+  (void)param;
+}
+/* Does nothing: no context is current (glFrustumx). */
+static void APIENTRY nop_Frustumx(GLfixed l, GLfixed r, GLfixed b, GLfixed t, GLfixed n, GLfixed f) {
+  (void)l;
+  (void)r;
+  (void)b;
+  (void)t;
+  (void)n;
+  (void)f;
+}
+/* Does nothing: no context is current (glGetClipPlanex). */
+static void APIENTRY nop_GetClipPlanex(GLenum plane, GLfixed *equation) {
+  (void)plane;
+  (void)equation;
+}
+/* Does nothing: no context is current (glGetFixedv). */
+static void APIENTRY nop_GetFixedv(GLenum pname, GLfixed *params) {
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetLightxv). */
+static void APIENTRY nop_GetLightxv(GLenum light, GLenum pname, GLfixed *params) {
+  (void)light;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetMaterialxv). */
+static void APIENTRY nop_GetMaterialxv(GLenum face, GLenum pname, GLfixed *params) {
+  (void)face;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetTexEnvxv). */
+static void APIENTRY nop_GetTexEnvxv(GLenum target, GLenum pname, GLfixed *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetTexParameterxv). */
+static void APIENTRY nop_GetTexParameterxv(GLenum target, GLenum pname, GLfixed *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glLightModelx). */
+static void APIENTRY nop_LightModelx(GLenum pname, GLfixed param) {
+  (void)pname;
+  (void)param;
+}
+/* Does nothing: no context is current (glLightModelxv). */
+static void APIENTRY nop_LightModelxv(GLenum pname, const GLfixed *param) {
+  (void)pname;
+  (void)param;
+}
+/* Does nothing: no context is current (glLightx). */
+static void APIENTRY nop_Lightx(GLenum light, GLenum pname, GLfixed param) {
+  (void)light;
+  (void)pname;
+  (void)param;
+}
+/* Does nothing: no context is current (glLightxv). */
+static void APIENTRY nop_Lightxv(GLenum light, GLenum pname, const GLfixed *params) {
+  (void)light;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glLineWidthx). */
+static void APIENTRY nop_LineWidthx(GLfixed width) {
+  (void)width;
+}
+/* Does nothing: no context is current (glLoadMatrixx). */
+static void APIENTRY nop_LoadMatrixx(const GLfixed *m) {
+  (void)m;
+}
+/* Does nothing: no context is current (glMaterialx). */
+static void APIENTRY nop_Materialx(GLenum face, GLenum pname, GLfixed param) {
+  (void)face;
+  (void)pname;
+  (void)param;
+}
+/* Does nothing: no context is current (glMaterialxv). */
+static void APIENTRY nop_Materialxv(GLenum face, GLenum pname, const GLfixed *param) {
+  (void)face;
+  (void)pname;
+  (void)param;
+}
+/* Does nothing: no context is current (glMultMatrixx). */
+static void APIENTRY nop_MultMatrixx(const GLfixed *m) {
+  (void)m;
+}
+/* Does nothing: no context is current (glMultiTexCoord4x). */
+static void APIENTRY nop_MultiTexCoord4x(GLenum texture, GLfixed s, GLfixed t, GLfixed r, GLfixed q) {
+  (void)texture;
+  (void)s;
+  (void)t;
+  (void)r;
+  (void)q;
+}
+/* Does nothing: no context is current (glNormal3x). */
+static void APIENTRY nop_Normal3x(GLfixed nx, GLfixed ny, GLfixed nz) {
+  (void)nx;
+  (void)ny;
+  (void)nz;
+}
+/* Does nothing: no context is current (glOrthox). */
+static void APIENTRY nop_Orthox(GLfixed l, GLfixed r, GLfixed b, GLfixed t, GLfixed n, GLfixed f) {
+  (void)l;
+  (void)r;
+  (void)b;
+  (void)t;
+  (void)n;
+  (void)f;
+}
+/* Does nothing: no context is current (glPointParameterx). */
+static void APIENTRY nop_PointParameterx(GLenum pname, GLfixed param) {
+  (void)pname;
+  (void)param;
+}
+/* Does nothing: no context is current (glPointParameterxv). */
+static void APIENTRY nop_PointParameterxv(GLenum pname, const GLfixed *params) {
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glPointSizex). */
+static void APIENTRY nop_PointSizex(GLfixed size) {
+  (void)size;
+}
+/* Does nothing: no context is current (glPolygonOffsetx). */
+static void APIENTRY nop_PolygonOffsetx(GLfixed factor, GLfixed units) {
+  (void)factor;
+  (void)units;
+}
+/* Does nothing: no context is current (glRotatex). */
+static void APIENTRY nop_Rotatex(GLfixed angle, GLfixed x, GLfixed y, GLfixed z) {
+  (void)angle;
+  (void)x;
+  (void)y;
+  (void)z;
+}
+/* Does nothing: no context is current (glSampleCoveragex). */
+static void APIENTRY nop_SampleCoveragex(GLclampx value, GLboolean invert) {
+  (void)value;
+  (void)invert;
+}
+/* Does nothing: no context is current (glScalex). */
+static void APIENTRY nop_Scalex(GLfixed x, GLfixed y, GLfixed z) {
+  (void)x;
+  (void)y;
+  (void)z;
+}
+/* Does nothing: no context is current (glTexEnvx). */
+static void APIENTRY nop_TexEnvx(GLenum target, GLenum pname, GLfixed param) {
+  (void)target;
+  (void)pname;
+  (void)param;
+}
+/* Does nothing: no context is current (glTexEnvxv). */
+static void APIENTRY nop_TexEnvxv(GLenum target, GLenum pname, const GLfixed *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glTexParameterx). */
+static void APIENTRY nop_TexParameterx(GLenum target, GLenum pname, GLfixed param) {
+  (void)target;
+  (void)pname;
+  (void)param;
+}
+/* Does nothing: no context is current (glTexParameterxv). */
+static void APIENTRY nop_TexParameterxv(GLenum target, GLenum pname, const GLfixed *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glTranslatex). */
+static void APIENTRY nop_Translatex(GLfixed x, GLfixed y, GLfixed z) {
+  (void)x;
+  (void)y;
+  (void)z;
+}
+/* Does nothing: no context is current (glClearDepthf). */
+static void APIENTRY nop_ClearDepthf(GLclampf depth) {
+  (void)depth;
+}
+/* Does nothing: no context is current (glDepthRangef). */
+static void APIENTRY nop_DepthRangef(GLclampf n, GLclampf f) {
+  (void)n;
+  (void)f;
+}
+/* Does nothing: no context is current (glFrustumf). */
+static void APIENTRY nop_Frustumf(GLfloat l, GLfloat r, GLfloat b, GLfloat t, GLfloat n, GLfloat f) {
+  (void)l;
+  (void)r;
+  (void)b;
+  (void)t;
+  (void)n;
+  (void)f;
+}
+/* Does nothing: no context is current (glOrthof). */
+static void APIENTRY nop_Orthof(GLfloat l, GLfloat r, GLfloat b, GLfloat t, GLfloat n, GLfloat f) {
+  (void)l;
+  (void)r;
+  (void)b;
+  (void)t;
+  (void)n;
+  (void)f;
+}
+/* Does nothing: no context is current (glClipPlanef). */
+static void APIENTRY nop_ClipPlanef(GLenum plane, const GLfloat *equation) {
+  (void)plane;
+  (void)equation;
+}
+/* Does nothing: no context is current (glGetClipPlanef). */
+static void APIENTRY nop_GetClipPlanef(GLenum plane, GLfloat *equation) {
+  (void)plane;
+  (void)equation;
+}
+/* Does nothing: no context is current (glPointSizePointerOES). */
+static void APIENTRY nop_PointSizePointerOES(GLenum type, GLsizei stride, const void *pointer) {
+  (void)type;
+  (void)stride;
+  (void)pointer;
+}
+/* Does nothing: no context is current (glQueryMatrixxOES). */
+static GLbitfield APIENTRY nop_QueryMatrixxOES(GLfixed *mantissa, GLint *exponent) {
+  (void)mantissa;
+  (void)exponent;
+  return (GLbitfield)0;
+}
+/* Does nothing: no context is current (glDrawTexsOES). */
+static void APIENTRY nop_DrawTexsOES(GLshort x, GLshort y, GLshort z, GLshort width, GLshort height) {
+  (void)x;
+  (void)y;
+  (void)z;
+  (void)width;
+  (void)height;
+}
+/* Does nothing: no context is current (glDrawTexsvOES). */
+static void APIENTRY nop_DrawTexsvOES(const GLshort *coords) {
+  (void)coords;
+}
+/* Does nothing: no context is current (glDrawTexiOES). */
+static void APIENTRY nop_DrawTexiOES(GLint x, GLint y, GLint z, GLint width, GLint height) {
+  (void)x;
+  (void)y;
+  (void)z;
+  (void)width;
+  (void)height;
+}
+/* Does nothing: no context is current (glDrawTexivOES). */
+static void APIENTRY nop_DrawTexivOES(const GLint *coords) {
+  (void)coords;
+}
+/* Does nothing: no context is current (glDrawTexxOES). */
+static void APIENTRY nop_DrawTexxOES(GLfixed x, GLfixed y, GLfixed z, GLfixed width, GLfixed height) {
+  (void)x;
+  (void)y;
+  (void)z;
+  (void)width;
+  (void)height;
+}
+/* Does nothing: no context is current (glDrawTexxvOES). */
+static void APIENTRY nop_DrawTexxvOES(const GLfixed *coords) {
+  (void)coords;
+}
+/* Does nothing: no context is current (glDrawTexfOES). */
+static void APIENTRY nop_DrawTexfOES(GLfloat x, GLfloat y, GLfloat z, GLfloat width, GLfloat height) {
+  (void)x;
+  (void)y;
+  (void)z;
+  (void)width;
+  (void)height;
+}
+/* Does nothing: no context is current (glDrawTexfvOES). */
+static void APIENTRY nop_DrawTexfvOES(const GLfloat *coords) {
+  (void)coords;
+}
 
 /* Records glCullFace in the display list that is compiled. */
 static void APIENTRY save_CullFace(GLenum mode) {
@@ -7524,6 +7843,61 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_DeleteVertexArrays,
   nop_GenVertexArrays,
   nop_IsVertexArray,
+  nop_AlphaFuncx,
+  nop_ClearColorx,
+  nop_ClearDepthx,
+  nop_ClipPlanex,
+  nop_Color4x,
+  nop_DepthRangex,
+  nop_Fogx,
+  nop_Fogxv,
+  nop_Frustumx,
+  nop_GetClipPlanex,
+  nop_GetFixedv,
+  nop_GetLightxv,
+  nop_GetMaterialxv,
+  nop_GetTexEnvxv,
+  nop_GetTexParameterxv,
+  nop_LightModelx,
+  nop_LightModelxv,
+  nop_Lightx,
+  nop_Lightxv,
+  nop_LineWidthx,
+  nop_LoadMatrixx,
+  nop_Materialx,
+  nop_Materialxv,
+  nop_MultMatrixx,
+  nop_MultiTexCoord4x,
+  nop_Normal3x,
+  nop_Orthox,
+  nop_PointParameterx,
+  nop_PointParameterxv,
+  nop_PointSizex,
+  nop_PolygonOffsetx,
+  nop_Rotatex,
+  nop_SampleCoveragex,
+  nop_Scalex,
+  nop_TexEnvx,
+  nop_TexEnvxv,
+  nop_TexParameterx,
+  nop_TexParameterxv,
+  nop_Translatex,
+  nop_ClearDepthf,
+  nop_DepthRangef,
+  nop_Frustumf,
+  nop_Orthof,
+  nop_ClipPlanef,
+  nop_GetClipPlanef,
+  nop_PointSizePointerOES,
+  nop_QueryMatrixxOES,
+  nop_DrawTexsOES,
+  nop_DrawTexsvOES,
+  nop_DrawTexiOES,
+  nop_DrawTexivOES,
+  nop_DrawTexxOES,
+  nop_DrawTexxvOES,
+  nop_DrawTexfOES,
+  nop_DrawTexfvOES,
 };
 
 /* The table for execution. */
@@ -8251,6 +8625,61 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_DeleteVertexArrays,
   sgl_GenVertexArrays,
   sgl_IsVertexArray,
+  sgl_AlphaFuncx,
+  sgl_ClearColorx,
+  sgl_ClearDepthx,
+  sgl_ClipPlanex,
+  sgl_Color4x,
+  sgl_DepthRangex,
+  sgl_Fogx,
+  sgl_Fogxv,
+  sgl_Frustumx,
+  sgl_GetClipPlanex,
+  sgl_GetFixedv,
+  sgl_GetLightxv,
+  sgl_GetMaterialxv,
+  sgl_GetTexEnvxv,
+  sgl_GetTexParameterxv,
+  sgl_LightModelx,
+  sgl_LightModelxv,
+  sgl_Lightx,
+  sgl_Lightxv,
+  sgl_LineWidthx,
+  sgl_LoadMatrixx,
+  sgl_Materialx,
+  sgl_Materialxv,
+  sgl_MultMatrixx,
+  sgl_MultiTexCoord4x,
+  sgl_Normal3x,
+  sgl_Orthox,
+  sgl_PointParameterx,
+  sgl_PointParameterxv,
+  sgl_PointSizex,
+  sgl_PolygonOffsetx,
+  sgl_Rotatex,
+  sgl_SampleCoveragex,
+  sgl_Scalex,
+  sgl_TexEnvx,
+  sgl_TexEnvxv,
+  sgl_TexParameterx,
+  sgl_TexParameterxv,
+  sgl_Translatex,
+  sgl_ClearDepthf,
+  sgl_DepthRangef,
+  sgl_Frustumf,
+  sgl_Orthof,
+  sgl_ClipPlanef,
+  sgl_GetClipPlanef,
+  sgl_PointSizePointerOES,
+  sgl_QueryMatrixxOES,
+  sgl_DrawTexsOES,
+  sgl_DrawTexsvOES,
+  sgl_DrawTexiOES,
+  sgl_DrawTexivOES,
+  sgl_DrawTexxOES,
+  sgl_DrawTexxvOES,
+  sgl_DrawTexfOES,
+  sgl_DrawTexfvOES,
 };
 
 /* The table for the compilation of a display list. */
@@ -8978,6 +9407,61 @@ const struct sgl_dispatch sgl_save_table = {
   sgl_DeleteVertexArrays,
   sgl_GenVertexArrays,
   sgl_IsVertexArray,
+  sgl_AlphaFuncx,
+  sgl_ClearColorx,
+  sgl_ClearDepthx,
+  sgl_ClipPlanex,
+  sgl_Color4x,
+  sgl_DepthRangex,
+  sgl_Fogx,
+  sgl_Fogxv,
+  sgl_Frustumx,
+  sgl_GetClipPlanex,
+  sgl_GetFixedv,
+  sgl_GetLightxv,
+  sgl_GetMaterialxv,
+  sgl_GetTexEnvxv,
+  sgl_GetTexParameterxv,
+  sgl_LightModelx,
+  sgl_LightModelxv,
+  sgl_Lightx,
+  sgl_Lightxv,
+  sgl_LineWidthx,
+  sgl_LoadMatrixx,
+  sgl_Materialx,
+  sgl_Materialxv,
+  sgl_MultMatrixx,
+  sgl_MultiTexCoord4x,
+  sgl_Normal3x,
+  sgl_Orthox,
+  sgl_PointParameterx,
+  sgl_PointParameterxv,
+  sgl_PointSizex,
+  sgl_PolygonOffsetx,
+  sgl_Rotatex,
+  sgl_SampleCoveragex,
+  sgl_Scalex,
+  sgl_TexEnvx,
+  sgl_TexEnvxv,
+  sgl_TexParameterx,
+  sgl_TexParameterxv,
+  sgl_Translatex,
+  sgl_ClearDepthf,
+  sgl_DepthRangef,
+  sgl_Frustumf,
+  sgl_Orthof,
+  sgl_ClipPlanef,
+  sgl_GetClipPlanef,
+  sgl_PointSizePointerOES,
+  sgl_QueryMatrixxOES,
+  sgl_DrawTexsOES,
+  sgl_DrawTexsvOES,
+  sgl_DrawTexiOES,
+  sgl_DrawTexivOES,
+  sgl_DrawTexxOES,
+  sgl_DrawTexxvOES,
+  sgl_DrawTexfOES,
+  sgl_DrawTexfvOES,
 };
 
 /* Plays the generated command with code op and arguments a back. */
@@ -12789,10 +13273,290 @@ GLboolean APIENTRY glIsVertexArray(GLuint array);
 GLboolean APIENTRY glIsVertexArray(GLuint array) {
   return SGL_DISPATCH->IsVertexArray(array);
 }
+void APIENTRY glAlphaFuncx(GLenum func, GLfixed ref);
+/* glAlphaFuncx: an extension, which wglGetProcAddress gives. */
+void APIENTRY glAlphaFuncx(GLenum func, GLfixed ref) {
+  SGL_DISPATCH->AlphaFuncx(func, ref);
+}
+void APIENTRY glClearColorx(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha);
+/* glClearColorx: an extension, which wglGetProcAddress gives. */
+void APIENTRY glClearColorx(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha) {
+  SGL_DISPATCH->ClearColorx(red, green, blue, alpha);
+}
+void APIENTRY glClearDepthx(GLfixed depth);
+/* glClearDepthx: an extension, which wglGetProcAddress gives. */
+void APIENTRY glClearDepthx(GLfixed depth) {
+  SGL_DISPATCH->ClearDepthx(depth);
+}
+void APIENTRY glClipPlanex(GLenum plane, const GLfixed *equation);
+/* glClipPlanex: an extension, which wglGetProcAddress gives. */
+void APIENTRY glClipPlanex(GLenum plane, const GLfixed *equation) {
+  SGL_DISPATCH->ClipPlanex(plane, equation);
+}
+void APIENTRY glColor4x(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha);
+/* glColor4x: an extension, which wglGetProcAddress gives. */
+void APIENTRY glColor4x(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha) {
+  SGL_DISPATCH->Color4x(red, green, blue, alpha);
+}
+void APIENTRY glDepthRangex(GLfixed n, GLfixed f);
+/* glDepthRangex: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDepthRangex(GLfixed n, GLfixed f) {
+  SGL_DISPATCH->DepthRangex(n, f);
+}
+void APIENTRY glFogx(GLenum pname, GLfixed param);
+/* glFogx: an extension, which wglGetProcAddress gives. */
+void APIENTRY glFogx(GLenum pname, GLfixed param) {
+  SGL_DISPATCH->Fogx(pname, param);
+}
+void APIENTRY glFogxv(GLenum pname, const GLfixed *param);
+/* glFogxv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glFogxv(GLenum pname, const GLfixed *param) {
+  SGL_DISPATCH->Fogxv(pname, param);
+}
+void APIENTRY glFrustumx(GLfixed l, GLfixed r, GLfixed b, GLfixed t, GLfixed n, GLfixed f);
+/* glFrustumx: an extension, which wglGetProcAddress gives. */
+void APIENTRY glFrustumx(GLfixed l, GLfixed r, GLfixed b, GLfixed t, GLfixed n, GLfixed f) {
+  SGL_DISPATCH->Frustumx(l, r, b, t, n, f);
+}
+void APIENTRY glGetClipPlanex(GLenum plane, GLfixed *equation);
+/* glGetClipPlanex: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetClipPlanex(GLenum plane, GLfixed *equation) {
+  SGL_DISPATCH->GetClipPlanex(plane, equation);
+}
+void APIENTRY glGetFixedv(GLenum pname, GLfixed *params);
+/* glGetFixedv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetFixedv(GLenum pname, GLfixed *params) {
+  SGL_DISPATCH->GetFixedv(pname, params);
+}
+void APIENTRY glGetLightxv(GLenum light, GLenum pname, GLfixed *params);
+/* glGetLightxv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetLightxv(GLenum light, GLenum pname, GLfixed *params) {
+  SGL_DISPATCH->GetLightxv(light, pname, params);
+}
+void APIENTRY glGetMaterialxv(GLenum face, GLenum pname, GLfixed *params);
+/* glGetMaterialxv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetMaterialxv(GLenum face, GLenum pname, GLfixed *params) {
+  SGL_DISPATCH->GetMaterialxv(face, pname, params);
+}
+void APIENTRY glGetTexEnvxv(GLenum target, GLenum pname, GLfixed *params);
+/* glGetTexEnvxv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetTexEnvxv(GLenum target, GLenum pname, GLfixed *params) {
+  SGL_DISPATCH->GetTexEnvxv(target, pname, params);
+}
+void APIENTRY glGetTexParameterxv(GLenum target, GLenum pname, GLfixed *params);
+/* glGetTexParameterxv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetTexParameterxv(GLenum target, GLenum pname, GLfixed *params) {
+  SGL_DISPATCH->GetTexParameterxv(target, pname, params);
+}
+void APIENTRY glLightModelx(GLenum pname, GLfixed param);
+/* glLightModelx: an extension, which wglGetProcAddress gives. */
+void APIENTRY glLightModelx(GLenum pname, GLfixed param) {
+  SGL_DISPATCH->LightModelx(pname, param);
+}
+void APIENTRY glLightModelxv(GLenum pname, const GLfixed *param);
+/* glLightModelxv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glLightModelxv(GLenum pname, const GLfixed *param) {
+  SGL_DISPATCH->LightModelxv(pname, param);
+}
+void APIENTRY glLightx(GLenum light, GLenum pname, GLfixed param);
+/* glLightx: an extension, which wglGetProcAddress gives. */
+void APIENTRY glLightx(GLenum light, GLenum pname, GLfixed param) {
+  SGL_DISPATCH->Lightx(light, pname, param);
+}
+void APIENTRY glLightxv(GLenum light, GLenum pname, const GLfixed *params);
+/* glLightxv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glLightxv(GLenum light, GLenum pname, const GLfixed *params) {
+  SGL_DISPATCH->Lightxv(light, pname, params);
+}
+void APIENTRY glLineWidthx(GLfixed width);
+/* glLineWidthx: an extension, which wglGetProcAddress gives. */
+void APIENTRY glLineWidthx(GLfixed width) {
+  SGL_DISPATCH->LineWidthx(width);
+}
+void APIENTRY glLoadMatrixx(const GLfixed *m);
+/* glLoadMatrixx: an extension, which wglGetProcAddress gives. */
+void APIENTRY glLoadMatrixx(const GLfixed *m) {
+  SGL_DISPATCH->LoadMatrixx(m);
+}
+void APIENTRY glMaterialx(GLenum face, GLenum pname, GLfixed param);
+/* glMaterialx: an extension, which wglGetProcAddress gives. */
+void APIENTRY glMaterialx(GLenum face, GLenum pname, GLfixed param) {
+  SGL_DISPATCH->Materialx(face, pname, param);
+}
+void APIENTRY glMaterialxv(GLenum face, GLenum pname, const GLfixed *param);
+/* glMaterialxv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glMaterialxv(GLenum face, GLenum pname, const GLfixed *param) {
+  SGL_DISPATCH->Materialxv(face, pname, param);
+}
+void APIENTRY glMultMatrixx(const GLfixed *m);
+/* glMultMatrixx: an extension, which wglGetProcAddress gives. */
+void APIENTRY glMultMatrixx(const GLfixed *m) {
+  SGL_DISPATCH->MultMatrixx(m);
+}
+void APIENTRY glMultiTexCoord4x(GLenum texture, GLfixed s, GLfixed t, GLfixed r, GLfixed q);
+/* glMultiTexCoord4x: an extension, which wglGetProcAddress gives. */
+void APIENTRY glMultiTexCoord4x(GLenum texture, GLfixed s, GLfixed t, GLfixed r, GLfixed q) {
+  SGL_DISPATCH->MultiTexCoord4x(texture, s, t, r, q);
+}
+void APIENTRY glNormal3x(GLfixed nx, GLfixed ny, GLfixed nz);
+/* glNormal3x: an extension, which wglGetProcAddress gives. */
+void APIENTRY glNormal3x(GLfixed nx, GLfixed ny, GLfixed nz) {
+  SGL_DISPATCH->Normal3x(nx, ny, nz);
+}
+void APIENTRY glOrthox(GLfixed l, GLfixed r, GLfixed b, GLfixed t, GLfixed n, GLfixed f);
+/* glOrthox: an extension, which wglGetProcAddress gives. */
+void APIENTRY glOrthox(GLfixed l, GLfixed r, GLfixed b, GLfixed t, GLfixed n, GLfixed f) {
+  SGL_DISPATCH->Orthox(l, r, b, t, n, f);
+}
+void APIENTRY glPointParameterx(GLenum pname, GLfixed param);
+/* glPointParameterx: an extension, which wglGetProcAddress gives. */
+void APIENTRY glPointParameterx(GLenum pname, GLfixed param) {
+  SGL_DISPATCH->PointParameterx(pname, param);
+}
+void APIENTRY glPointParameterxv(GLenum pname, const GLfixed *params);
+/* glPointParameterxv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glPointParameterxv(GLenum pname, const GLfixed *params) {
+  SGL_DISPATCH->PointParameterxv(pname, params);
+}
+void APIENTRY glPointSizex(GLfixed size);
+/* glPointSizex: an extension, which wglGetProcAddress gives. */
+void APIENTRY glPointSizex(GLfixed size) {
+  SGL_DISPATCH->PointSizex(size);
+}
+void APIENTRY glPolygonOffsetx(GLfixed factor, GLfixed units);
+/* glPolygonOffsetx: an extension, which wglGetProcAddress gives. */
+void APIENTRY glPolygonOffsetx(GLfixed factor, GLfixed units) {
+  SGL_DISPATCH->PolygonOffsetx(factor, units);
+}
+void APIENTRY glRotatex(GLfixed angle, GLfixed x, GLfixed y, GLfixed z);
+/* glRotatex: an extension, which wglGetProcAddress gives. */
+void APIENTRY glRotatex(GLfixed angle, GLfixed x, GLfixed y, GLfixed z) {
+  SGL_DISPATCH->Rotatex(angle, x, y, z);
+}
+void APIENTRY glSampleCoveragex(GLclampx value, GLboolean invert);
+/* glSampleCoveragex: an extension, which wglGetProcAddress gives. */
+void APIENTRY glSampleCoveragex(GLclampx value, GLboolean invert) {
+  SGL_DISPATCH->SampleCoveragex(value, invert);
+}
+void APIENTRY glScalex(GLfixed x, GLfixed y, GLfixed z);
+/* glScalex: an extension, which wglGetProcAddress gives. */
+void APIENTRY glScalex(GLfixed x, GLfixed y, GLfixed z) {
+  SGL_DISPATCH->Scalex(x, y, z);
+}
+void APIENTRY glTexEnvx(GLenum target, GLenum pname, GLfixed param);
+/* glTexEnvx: an extension, which wglGetProcAddress gives. */
+void APIENTRY glTexEnvx(GLenum target, GLenum pname, GLfixed param) {
+  SGL_DISPATCH->TexEnvx(target, pname, param);
+}
+void APIENTRY glTexEnvxv(GLenum target, GLenum pname, const GLfixed *params);
+/* glTexEnvxv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glTexEnvxv(GLenum target, GLenum pname, const GLfixed *params) {
+  SGL_DISPATCH->TexEnvxv(target, pname, params);
+}
+void APIENTRY glTexParameterx(GLenum target, GLenum pname, GLfixed param);
+/* glTexParameterx: an extension, which wglGetProcAddress gives. */
+void APIENTRY glTexParameterx(GLenum target, GLenum pname, GLfixed param) {
+  SGL_DISPATCH->TexParameterx(target, pname, param);
+}
+void APIENTRY glTexParameterxv(GLenum target, GLenum pname, const GLfixed *params);
+/* glTexParameterxv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glTexParameterxv(GLenum target, GLenum pname, const GLfixed *params) {
+  SGL_DISPATCH->TexParameterxv(target, pname, params);
+}
+void APIENTRY glTranslatex(GLfixed x, GLfixed y, GLfixed z);
+/* glTranslatex: an extension, which wglGetProcAddress gives. */
+void APIENTRY glTranslatex(GLfixed x, GLfixed y, GLfixed z) {
+  SGL_DISPATCH->Translatex(x, y, z);
+}
+void APIENTRY glClearDepthf(GLclampf depth);
+/* glClearDepthf: an extension, which wglGetProcAddress gives. */
+void APIENTRY glClearDepthf(GLclampf depth) {
+  SGL_DISPATCH->ClearDepthf(depth);
+}
+void APIENTRY glDepthRangef(GLclampf n, GLclampf f);
+/* glDepthRangef: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDepthRangef(GLclampf n, GLclampf f) {
+  SGL_DISPATCH->DepthRangef(n, f);
+}
+void APIENTRY glFrustumf(GLfloat l, GLfloat r, GLfloat b, GLfloat t, GLfloat n, GLfloat f);
+/* glFrustumf: an extension, which wglGetProcAddress gives. */
+void APIENTRY glFrustumf(GLfloat l, GLfloat r, GLfloat b, GLfloat t, GLfloat n, GLfloat f) {
+  SGL_DISPATCH->Frustumf(l, r, b, t, n, f);
+}
+void APIENTRY glOrthof(GLfloat l, GLfloat r, GLfloat b, GLfloat t, GLfloat n, GLfloat f);
+/* glOrthof: an extension, which wglGetProcAddress gives. */
+void APIENTRY glOrthof(GLfloat l, GLfloat r, GLfloat b, GLfloat t, GLfloat n, GLfloat f) {
+  SGL_DISPATCH->Orthof(l, r, b, t, n, f);
+}
+void APIENTRY glClipPlanef(GLenum plane, const GLfloat *equation);
+/* glClipPlanef: an extension, which wglGetProcAddress gives. */
+void APIENTRY glClipPlanef(GLenum plane, const GLfloat *equation) {
+  SGL_DISPATCH->ClipPlanef(plane, equation);
+}
+void APIENTRY glGetClipPlanef(GLenum plane, GLfloat *equation);
+/* glGetClipPlanef: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetClipPlanef(GLenum plane, GLfloat *equation) {
+  SGL_DISPATCH->GetClipPlanef(plane, equation);
+}
+void APIENTRY glPointSizePointerOES(GLenum type, GLsizei stride, const void *pointer);
+/* glPointSizePointerOES: an extension, which wglGetProcAddress gives. */
+void APIENTRY glPointSizePointerOES(GLenum type, GLsizei stride, const void *pointer) {
+  SGL_DISPATCH->PointSizePointerOES(type, stride, pointer);
+}
+GLbitfield APIENTRY glQueryMatrixxOES(GLfixed *mantissa, GLint *exponent);
+/* glQueryMatrixxOES: an extension, which wglGetProcAddress gives. */
+GLbitfield APIENTRY glQueryMatrixxOES(GLfixed *mantissa, GLint *exponent) {
+  return SGL_DISPATCH->QueryMatrixxOES(mantissa, exponent);
+}
+void APIENTRY glDrawTexsOES(GLshort x, GLshort y, GLshort z, GLshort width, GLshort height);
+/* glDrawTexsOES: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDrawTexsOES(GLshort x, GLshort y, GLshort z, GLshort width, GLshort height) {
+  SGL_DISPATCH->DrawTexsOES(x, y, z, width, height);
+}
+void APIENTRY glDrawTexsvOES(const GLshort *coords);
+/* glDrawTexsvOES: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDrawTexsvOES(const GLshort *coords) {
+  SGL_DISPATCH->DrawTexsvOES(coords);
+}
+void APIENTRY glDrawTexiOES(GLint x, GLint y, GLint z, GLint width, GLint height);
+/* glDrawTexiOES: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDrawTexiOES(GLint x, GLint y, GLint z, GLint width, GLint height) {
+  SGL_DISPATCH->DrawTexiOES(x, y, z, width, height);
+}
+void APIENTRY glDrawTexivOES(const GLint *coords);
+/* glDrawTexivOES: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDrawTexivOES(const GLint *coords) {
+  SGL_DISPATCH->DrawTexivOES(coords);
+}
+void APIENTRY glDrawTexxOES(GLfixed x, GLfixed y, GLfixed z, GLfixed width, GLfixed height);
+/* glDrawTexxOES: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDrawTexxOES(GLfixed x, GLfixed y, GLfixed z, GLfixed width, GLfixed height) {
+  SGL_DISPATCH->DrawTexxOES(x, y, z, width, height);
+}
+void APIENTRY glDrawTexxvOES(const GLfixed *coords);
+/* glDrawTexxvOES: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDrawTexxvOES(const GLfixed *coords) {
+  SGL_DISPATCH->DrawTexxvOES(coords);
+}
+void APIENTRY glDrawTexfOES(GLfloat x, GLfloat y, GLfloat z, GLfloat width, GLfloat height);
+/* glDrawTexfOES: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDrawTexfOES(GLfloat x, GLfloat y, GLfloat z, GLfloat width, GLfloat height) {
+  SGL_DISPATCH->DrawTexfOES(x, y, z, width, height);
+}
+void APIENTRY glDrawTexfvOES(const GLfloat *coords);
+/* glDrawTexfvOES: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDrawTexfvOES(const GLfloat *coords) {
+  SGL_DISPATCH->DrawTexfvOES(coords);
+}
 void APIENTRY glActiveTextureARB(GLenum texture);
 /* glActiveTextureARB: the name of glActiveTexture in an extension. */
 void APIENTRY glActiveTextureARB(GLenum texture) {
   SGL_DISPATCH->ActiveTexture(texture);
+}
+void APIENTRY glAlphaFuncxOES(GLenum func, GLfixed ref);
+/* glAlphaFuncxOES: the name of glAlphaFuncx in an extension. */
+void APIENTRY glAlphaFuncxOES(GLenum func, GLfixed ref) {
+  SGL_DISPATCH->AlphaFuncx(func, ref);
 }
 GLboolean APIENTRY glAreTexturesResidentEXT(GLsizei n, const GLuint *textures, GLboolean *residences);
 /* glAreTexturesResidentEXT: the name of glAreTexturesResident in an extension. */
@@ -12824,10 +13588,20 @@ void APIENTRY glBindBufferARB(GLenum target, GLuint buffer);
 void APIENTRY glBindBufferARB(GLenum target, GLuint buffer) {
   SGL_DISPATCH->BindBuffer(target, buffer);
 }
+void APIENTRY glBindFramebufferOES(GLenum target, GLuint framebuffer);
+/* glBindFramebufferOES: the name of glBindFramebufferEXT in an extension. */
+void APIENTRY glBindFramebufferOES(GLenum target, GLuint framebuffer) {
+  SGL_DISPATCH->BindFramebufferEXT(target, framebuffer);
+}
 void APIENTRY glBindProgramNV(GLenum target, GLuint program);
 /* glBindProgramNV: the name of glBindProgramARB in an extension. */
 void APIENTRY glBindProgramNV(GLenum target, GLuint program) {
   SGL_DISPATCH->BindProgramARB(target, program);
+}
+void APIENTRY glBindRenderbufferOES(GLenum target, GLuint renderbuffer);
+/* glBindRenderbufferOES: the name of glBindRenderbufferEXT in an extension. */
+void APIENTRY glBindRenderbufferOES(GLenum target, GLuint renderbuffer) {
+  SGL_DISPATCH->BindRenderbufferEXT(target, renderbuffer);
 }
 void APIENTRY glBindTextureEXT(GLenum target, GLuint texture);
 /* glBindTextureEXT: the name of glBindTexture in an extension. */
@@ -12844,14 +13618,29 @@ void APIENTRY glBlendEquationEXT(GLenum mode);
 void APIENTRY glBlendEquationEXT(GLenum mode) {
   SGL_DISPATCH->BlendEquation(mode);
 }
+void APIENTRY glBlendEquationOES(GLenum mode);
+/* glBlendEquationOES: the name of glBlendEquation in an extension. */
+void APIENTRY glBlendEquationOES(GLenum mode) {
+  SGL_DISPATCH->BlendEquation(mode);
+}
 void APIENTRY glBlendEquationSeparateEXT(GLenum modeRGB, GLenum modeAlpha);
 /* glBlendEquationSeparateEXT: the name of glBlendEquationSeparate in an extension. */
 void APIENTRY glBlendEquationSeparateEXT(GLenum modeRGB, GLenum modeAlpha) {
   SGL_DISPATCH->BlendEquationSeparate(modeRGB, modeAlpha);
 }
+void APIENTRY glBlendEquationSeparateOES(GLenum modeRGB, GLenum modeAlpha);
+/* glBlendEquationSeparateOES: the name of glBlendEquationSeparate in an extension. */
+void APIENTRY glBlendEquationSeparateOES(GLenum modeRGB, GLenum modeAlpha) {
+  SGL_DISPATCH->BlendEquationSeparate(modeRGB, modeAlpha);
+}
 void APIENTRY glBlendFuncSeparateEXT(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlpha, GLenum dfactorAlpha);
 /* glBlendFuncSeparateEXT: the name of glBlendFuncSeparate in an extension. */
 void APIENTRY glBlendFuncSeparateEXT(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlpha, GLenum dfactorAlpha) {
+  SGL_DISPATCH->BlendFuncSeparate(sfactorRGB, dfactorRGB, sfactorAlpha, dfactorAlpha);
+}
+void APIENTRY glBlendFuncSeparateOES(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlpha, GLenum dfactorAlpha);
+/* glBlendFuncSeparateOES: the name of glBlendFuncSeparate in an extension. */
+void APIENTRY glBlendFuncSeparateOES(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlpha, GLenum dfactorAlpha) {
   SGL_DISPATCH->BlendFuncSeparate(sfactorRGB, dfactorRGB, sfactorAlpha, dfactorAlpha);
 }
 void APIENTRY glBufferDataARB(GLenum target, GLsizeiptr size, const void *data, GLenum usage);
@@ -12864,10 +13653,45 @@ void APIENTRY glBufferSubDataARB(GLenum target, GLintptr offset, GLsizeiptr size
 void APIENTRY glBufferSubDataARB(GLenum target, GLintptr offset, GLsizeiptr size, const void *data) {
   SGL_DISPATCH->BufferSubData(target, offset, size, data);
 }
+GLenum APIENTRY glCheckFramebufferStatusOES(GLenum target);
+/* glCheckFramebufferStatusOES: the name of glCheckFramebufferStatusEXT in an extension. */
+GLenum APIENTRY glCheckFramebufferStatusOES(GLenum target) {
+  return SGL_DISPATCH->CheckFramebufferStatusEXT(target);
+}
+void APIENTRY glClearColorxOES(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha);
+/* glClearColorxOES: the name of glClearColorx in an extension. */
+void APIENTRY glClearColorxOES(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha) {
+  SGL_DISPATCH->ClearColorx(red, green, blue, alpha);
+}
+void APIENTRY glClearDepthfOES(GLclampf depth);
+/* glClearDepthfOES: the name of glClearDepthf in an extension. */
+void APIENTRY glClearDepthfOES(GLclampf depth) {
+  SGL_DISPATCH->ClearDepthf(depth);
+}
+void APIENTRY glClearDepthxOES(GLfixed depth);
+/* glClearDepthxOES: the name of glClearDepthx in an extension. */
+void APIENTRY glClearDepthxOES(GLfixed depth) {
+  SGL_DISPATCH->ClearDepthx(depth);
+}
 void APIENTRY glClientActiveTextureARB(GLenum texture);
 /* glClientActiveTextureARB: the name of glClientActiveTexture in an extension. */
 void APIENTRY glClientActiveTextureARB(GLenum texture) {
   SGL_DISPATCH->ClientActiveTexture(texture);
+}
+void APIENTRY glClipPlanefOES(GLenum plane, const GLfloat *equation);
+/* glClipPlanefOES: the name of glClipPlanef in an extension. */
+void APIENTRY glClipPlanefOES(GLenum plane, const GLfloat *equation) {
+  SGL_DISPATCH->ClipPlanef(plane, equation);
+}
+void APIENTRY glClipPlanexOES(GLenum plane, const GLfixed *equation);
+/* glClipPlanexOES: the name of glClipPlanex in an extension. */
+void APIENTRY glClipPlanexOES(GLenum plane, const GLfixed *equation) {
+  SGL_DISPATCH->ClipPlanex(plane, equation);
+}
+void APIENTRY glColor4xOES(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha);
+/* glColor4xOES: the name of glColor4x in an extension. */
+void APIENTRY glColor4xOES(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha) {
+  SGL_DISPATCH->Color4x(red, green, blue, alpha);
 }
 void APIENTRY glColorMaskIndexedEXT(GLuint index, GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha);
 /* glColorMaskIndexedEXT: the name of glColorMaski in an extension. */
@@ -13024,6 +13848,11 @@ void APIENTRY glDeleteBuffersARB(GLsizei n, const GLuint *buffers);
 void APIENTRY glDeleteBuffersARB(GLsizei n, const GLuint *buffers) {
   SGL_DISPATCH->DeleteBuffers(n, buffers);
 }
+void APIENTRY glDeleteFramebuffersOES(GLsizei n, const GLuint *framebuffers);
+/* glDeleteFramebuffersOES: the name of glDeleteFramebuffersEXT in an extension. */
+void APIENTRY glDeleteFramebuffersOES(GLsizei n, const GLuint *framebuffers) {
+  SGL_DISPATCH->DeleteFramebuffersEXT(n, framebuffers);
+}
 void APIENTRY glDeleteProgramsNV(GLsizei n, const GLuint *programs);
 /* glDeleteProgramsNV: the name of glDeleteProgramsARB in an extension. */
 void APIENTRY glDeleteProgramsNV(GLsizei n, const GLuint *programs) {
@@ -13034,10 +13863,25 @@ void APIENTRY glDeleteQueriesARB(GLsizei n, const GLuint *ids);
 void APIENTRY glDeleteQueriesARB(GLsizei n, const GLuint *ids) {
   SGL_DISPATCH->DeleteQueries(n, ids);
 }
+void APIENTRY glDeleteRenderbuffersOES(GLsizei n, const GLuint *renderbuffers);
+/* glDeleteRenderbuffersOES: the name of glDeleteRenderbuffersEXT in an extension. */
+void APIENTRY glDeleteRenderbuffersOES(GLsizei n, const GLuint *renderbuffers) {
+  SGL_DISPATCH->DeleteRenderbuffersEXT(n, renderbuffers);
+}
 void APIENTRY glDeleteTexturesEXT(GLsizei n, const GLuint *textures);
 /* glDeleteTexturesEXT: the name of glDeleteTextures in an extension. */
 void APIENTRY glDeleteTexturesEXT(GLsizei n, const GLuint *textures) {
   SGL_DISPATCH->DeleteTextures(n, textures);
+}
+void APIENTRY glDepthRangefOES(GLclampf n, GLclampf f);
+/* glDepthRangefOES: the name of glDepthRangef in an extension. */
+void APIENTRY glDepthRangefOES(GLclampf n, GLclampf f) {
+  SGL_DISPATCH->DepthRangef(n, f);
+}
+void APIENTRY glDepthRangexOES(GLfixed n, GLfixed f);
+/* glDepthRangexOES: the name of glDepthRangex in an extension. */
+void APIENTRY glDepthRangexOES(GLfixed n, GLfixed f) {
+  SGL_DISPATCH->DepthRangex(n, f);
 }
 void APIENTRY glDetachObjectARB(GLuint program, GLuint shader);
 /* glDetachObjectARB: the name of glDetachShader in an extension. */
@@ -13114,10 +13958,45 @@ void APIENTRY glFogCoordfvEXT(const GLfloat *coord);
 void APIENTRY glFogCoordfvEXT(const GLfloat *coord) {
   SGL_DISPATCH->FogCoordfv(coord);
 }
+void APIENTRY glFogxOES(GLenum pname, GLfixed param);
+/* glFogxOES: the name of glFogx in an extension. */
+void APIENTRY glFogxOES(GLenum pname, GLfixed param) {
+  SGL_DISPATCH->Fogx(pname, param);
+}
+void APIENTRY glFogxvOES(GLenum pname, const GLfixed *param);
+/* glFogxvOES: the name of glFogxv in an extension. */
+void APIENTRY glFogxvOES(GLenum pname, const GLfixed *param) {
+  SGL_DISPATCH->Fogxv(pname, param);
+}
+void APIENTRY glFramebufferRenderbufferOES(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer);
+/* glFramebufferRenderbufferOES: the name of glFramebufferRenderbufferEXT in an extension. */
+void APIENTRY glFramebufferRenderbufferOES(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer) {
+  SGL_DISPATCH->FramebufferRenderbufferEXT(target, attachment, renderbuffertarget, renderbuffer);
+}
+void APIENTRY glFramebufferTexture2DOES(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level);
+/* glFramebufferTexture2DOES: the name of glFramebufferTexture2DEXT in an extension. */
+void APIENTRY glFramebufferTexture2DOES(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level) {
+  SGL_DISPATCH->FramebufferTexture2DEXT(target, attachment, textarget, texture, level);
+}
+void APIENTRY glFrustumfOES(GLfloat l, GLfloat r, GLfloat b, GLfloat t, GLfloat n, GLfloat f);
+/* glFrustumfOES: the name of glFrustumf in an extension. */
+void APIENTRY glFrustumfOES(GLfloat l, GLfloat r, GLfloat b, GLfloat t, GLfloat n, GLfloat f) {
+  SGL_DISPATCH->Frustumf(l, r, b, t, n, f);
+}
+void APIENTRY glFrustumxOES(GLfixed l, GLfixed r, GLfixed b, GLfixed t, GLfixed n, GLfixed f);
+/* glFrustumxOES: the name of glFrustumx in an extension. */
+void APIENTRY glFrustumxOES(GLfixed l, GLfixed r, GLfixed b, GLfixed t, GLfixed n, GLfixed f) {
+  SGL_DISPATCH->Frustumx(l, r, b, t, n, f);
+}
 void APIENTRY glGenBuffersARB(GLsizei n, GLuint *buffers);
 /* glGenBuffersARB: the name of glGenBuffers in an extension. */
 void APIENTRY glGenBuffersARB(GLsizei n, GLuint *buffers) {
   SGL_DISPATCH->GenBuffers(n, buffers);
+}
+void APIENTRY glGenFramebuffersOES(GLsizei n, GLuint *framebuffers);
+/* glGenFramebuffersOES: the name of glGenFramebuffersEXT in an extension. */
+void APIENTRY glGenFramebuffersOES(GLsizei n, GLuint *framebuffers) {
+  SGL_DISPATCH->GenFramebuffersEXT(n, framebuffers);
 }
 void APIENTRY glGenProgramsNV(GLsizei n, GLuint *programs);
 /* glGenProgramsNV: the name of glGenProgramsARB in an extension. */
@@ -13129,10 +14008,20 @@ void APIENTRY glGenQueriesARB(GLsizei n, GLuint *ids);
 void APIENTRY glGenQueriesARB(GLsizei n, GLuint *ids) {
   SGL_DISPATCH->GenQueries(n, ids);
 }
+void APIENTRY glGenRenderbuffersOES(GLsizei n, GLuint *renderbuffers);
+/* glGenRenderbuffersOES: the name of glGenRenderbuffersEXT in an extension. */
+void APIENTRY glGenRenderbuffersOES(GLsizei n, GLuint *renderbuffers) {
+  SGL_DISPATCH->GenRenderbuffersEXT(n, renderbuffers);
+}
 void APIENTRY glGenTexturesEXT(GLsizei n, GLuint *textures);
 /* glGenTexturesEXT: the name of glGenTextures in an extension. */
 void APIENTRY glGenTexturesEXT(GLsizei n, GLuint *textures) {
   SGL_DISPATCH->GenTextures(n, textures);
+}
+void APIENTRY glGenerateMipmapOES(GLenum target);
+/* glGenerateMipmapOES: the name of glGenerateMipmapEXT in an extension. */
+void APIENTRY glGenerateMipmapOES(GLenum target) {
+  SGL_DISPATCH->GenerateMipmapEXT(target);
 }
 void APIENTRY glGetActiveAttribARB(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name);
 /* glGetActiveAttribARB: the name of glGetActiveAttrib in an extension. */
@@ -13164,10 +14053,25 @@ void APIENTRY glGetBufferPointervARB(GLenum target, GLenum pname, void **params)
 void APIENTRY glGetBufferPointervARB(GLenum target, GLenum pname, void **params) {
   SGL_DISPATCH->GetBufferPointerv(target, pname, params);
 }
+void APIENTRY glGetBufferPointervOES(GLenum target, GLenum pname, void **params);
+/* glGetBufferPointervOES: the name of glGetBufferPointerv in an extension. */
+void APIENTRY glGetBufferPointervOES(GLenum target, GLenum pname, void **params) {
+  SGL_DISPATCH->GetBufferPointerv(target, pname, params);
+}
 void APIENTRY glGetBufferSubDataARB(GLenum target, GLintptr offset, GLsizeiptr size, void *data);
 /* glGetBufferSubDataARB: the name of glGetBufferSubData in an extension. */
 void APIENTRY glGetBufferSubDataARB(GLenum target, GLintptr offset, GLsizeiptr size, void *data) {
   SGL_DISPATCH->GetBufferSubData(target, offset, size, data);
+}
+void APIENTRY glGetClipPlanefOES(GLenum plane, GLfloat *equation);
+/* glGetClipPlanefOES: the name of glGetClipPlanef in an extension. */
+void APIENTRY glGetClipPlanefOES(GLenum plane, GLfloat *equation) {
+  SGL_DISPATCH->GetClipPlanef(plane, equation);
+}
+void APIENTRY glGetClipPlanexOES(GLenum plane, GLfixed *equation);
+/* glGetClipPlanexOES: the name of glGetClipPlanex in an extension. */
+void APIENTRY glGetClipPlanexOES(GLenum plane, GLfixed *equation) {
+  SGL_DISPATCH->GetClipPlanex(plane, equation);
 }
 void APIENTRY glGetColorTable(GLenum target, GLenum format, GLenum type, void *data);
 /* glGetColorTable: the name of glGetColorTableEXT in an extension. */
@@ -13219,6 +14123,16 @@ void APIENTRY glGetConvolutionParameterivEXT(GLenum target, GLenum pname, GLint 
 void APIENTRY glGetConvolutionParameterivEXT(GLenum target, GLenum pname, GLint *params) {
   SGL_DISPATCH->GetConvolutionParameteriv(target, pname, params);
 }
+void APIENTRY glGetFixedvOES(GLenum pname, GLfixed *params);
+/* glGetFixedvOES: the name of glGetFixedv in an extension. */
+void APIENTRY glGetFixedvOES(GLenum pname, GLfixed *params) {
+  SGL_DISPATCH->GetFixedv(pname, params);
+}
+void APIENTRY glGetFramebufferAttachmentParameterivOES(GLenum target, GLenum attachment, GLenum pname, GLint *params);
+/* glGetFramebufferAttachmentParameterivOES: the name of glGetFramebufferAttachmentParameterivEXT in an extension. */
+void APIENTRY glGetFramebufferAttachmentParameterivOES(GLenum target, GLenum attachment, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetFramebufferAttachmentParameterivEXT(target, attachment, pname, params);
+}
 void APIENTRY glGetHistogramEXT(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values);
 /* glGetHistogramEXT: the name of glGetHistogram in an extension. */
 void APIENTRY glGetHistogramEXT(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values) {
@@ -13238,6 +14152,16 @@ void APIENTRY glGetIntegerIndexedvEXT(GLenum target, GLuint index, GLint *data);
 /* glGetIntegerIndexedvEXT: the name of glGetIntegeri_v in an extension. */
 void APIENTRY glGetIntegerIndexedvEXT(GLenum target, GLuint index, GLint *data) {
   SGL_DISPATCH->GetIntegeri_v(target, index, data);
+}
+void APIENTRY glGetLightxvOES(GLenum light, GLenum pname, GLfixed *params);
+/* glGetLightxvOES: the name of glGetLightxv in an extension. */
+void APIENTRY glGetLightxvOES(GLenum light, GLenum pname, GLfixed *params) {
+  SGL_DISPATCH->GetLightxv(light, pname, params);
+}
+void APIENTRY glGetMaterialxvOES(GLenum face, GLenum pname, GLfixed *params);
+/* glGetMaterialxvOES: the name of glGetMaterialxv in an extension. */
+void APIENTRY glGetMaterialxvOES(GLenum face, GLenum pname, GLfixed *params) {
+  SGL_DISPATCH->GetMaterialxv(face, pname, params);
 }
 void APIENTRY glGetMinmaxEXT(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values);
 /* glGetMinmaxEXT: the name of glGetMinmax in an extension. */
@@ -13269,6 +14193,11 @@ void APIENTRY glGetQueryivARB(GLenum target, GLenum pname, GLint *params);
 void APIENTRY glGetQueryivARB(GLenum target, GLenum pname, GLint *params) {
   SGL_DISPATCH->GetQueryiv(target, pname, params);
 }
+void APIENTRY glGetRenderbufferParameterivOES(GLenum target, GLenum pname, GLint *params);
+/* glGetRenderbufferParameterivOES: the name of glGetRenderbufferParameterivEXT in an extension. */
+void APIENTRY glGetRenderbufferParameterivOES(GLenum target, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetRenderbufferParameterivEXT(target, pname, params);
+}
 void APIENTRY glGetSeparableFilterEXT(GLenum target, GLenum format, GLenum type, void *row, void *column, void *span);
 /* glGetSeparableFilterEXT: the name of glGetSeparableFilter in an extension. */
 void APIENTRY glGetSeparableFilterEXT(GLenum target, GLenum format, GLenum type, void *row, void *column, void *span) {
@@ -13278,6 +14207,16 @@ void APIENTRY glGetShaderSourceARB(GLuint shader, GLsizei bufSize, GLsizei *leng
 /* glGetShaderSourceARB: the name of glGetShaderSource in an extension. */
 void APIENTRY glGetShaderSourceARB(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *source) {
   SGL_DISPATCH->GetShaderSource(shader, bufSize, length, source);
+}
+void APIENTRY glGetTexEnvxvOES(GLenum target, GLenum pname, GLfixed *params);
+/* glGetTexEnvxvOES: the name of glGetTexEnvxv in an extension. */
+void APIENTRY glGetTexEnvxvOES(GLenum target, GLenum pname, GLfixed *params) {
+  SGL_DISPATCH->GetTexEnvxv(target, pname, params);
+}
+void APIENTRY glGetTexParameterxvOES(GLenum target, GLenum pname, GLfixed *params);
+/* glGetTexParameterxvOES: the name of glGetTexParameterxv in an extension. */
+void APIENTRY glGetTexParameterxvOES(GLenum target, GLenum pname, GLfixed *params) {
+  SGL_DISPATCH->GetTexParameterxv(target, pname, params);
 }
 GLint APIENTRY glGetUniformLocationARB(GLuint program, const GLchar *name);
 /* glGetUniformLocationARB: the name of glGetUniformLocation in an extension. */
@@ -13349,6 +14288,11 @@ GLboolean APIENTRY glIsEnabledIndexedEXT(GLenum target, GLuint index);
 GLboolean APIENTRY glIsEnabledIndexedEXT(GLenum target, GLuint index) {
   return SGL_DISPATCH->IsEnabledi(target, index);
 }
+GLboolean APIENTRY glIsFramebufferOES(GLuint framebuffer);
+/* glIsFramebufferOES: the name of glIsFramebufferEXT in an extension. */
+GLboolean APIENTRY glIsFramebufferOES(GLuint framebuffer) {
+  return SGL_DISPATCH->IsFramebufferEXT(framebuffer);
+}
 GLboolean APIENTRY glIsProgramNV(GLuint program);
 /* glIsProgramNV: the name of glIsProgramARB in an extension. */
 GLboolean APIENTRY glIsProgramNV(GLuint program) {
@@ -13359,15 +14303,50 @@ GLboolean APIENTRY glIsQueryARB(GLuint id);
 GLboolean APIENTRY glIsQueryARB(GLuint id) {
   return SGL_DISPATCH->IsQuery(id);
 }
+GLboolean APIENTRY glIsRenderbufferOES(GLuint renderbuffer);
+/* glIsRenderbufferOES: the name of glIsRenderbufferEXT in an extension. */
+GLboolean APIENTRY glIsRenderbufferOES(GLuint renderbuffer) {
+  return SGL_DISPATCH->IsRenderbufferEXT(renderbuffer);
+}
 GLboolean APIENTRY glIsTextureEXT(GLuint texture);
 /* glIsTextureEXT: the name of glIsTexture in an extension. */
 GLboolean APIENTRY glIsTextureEXT(GLuint texture) {
   return SGL_DISPATCH->IsTexture(texture);
 }
+void APIENTRY glLightModelxOES(GLenum pname, GLfixed param);
+/* glLightModelxOES: the name of glLightModelx in an extension. */
+void APIENTRY glLightModelxOES(GLenum pname, GLfixed param) {
+  SGL_DISPATCH->LightModelx(pname, param);
+}
+void APIENTRY glLightModelxvOES(GLenum pname, const GLfixed *param);
+/* glLightModelxvOES: the name of glLightModelxv in an extension. */
+void APIENTRY glLightModelxvOES(GLenum pname, const GLfixed *param) {
+  SGL_DISPATCH->LightModelxv(pname, param);
+}
+void APIENTRY glLightxOES(GLenum light, GLenum pname, GLfixed param);
+/* glLightxOES: the name of glLightx in an extension. */
+void APIENTRY glLightxOES(GLenum light, GLenum pname, GLfixed param) {
+  SGL_DISPATCH->Lightx(light, pname, param);
+}
+void APIENTRY glLightxvOES(GLenum light, GLenum pname, const GLfixed *params);
+/* glLightxvOES: the name of glLightxv in an extension. */
+void APIENTRY glLightxvOES(GLenum light, GLenum pname, const GLfixed *params) {
+  SGL_DISPATCH->Lightxv(light, pname, params);
+}
+void APIENTRY glLineWidthxOES(GLfixed width);
+/* glLineWidthxOES: the name of glLineWidthx in an extension. */
+void APIENTRY glLineWidthxOES(GLfixed width) {
+  SGL_DISPATCH->LineWidthx(width);
+}
 void APIENTRY glLinkProgramARB(GLuint program);
 /* glLinkProgramARB: the name of glLinkProgram in an extension. */
 void APIENTRY glLinkProgramARB(GLuint program) {
   SGL_DISPATCH->LinkProgram(program);
+}
+void APIENTRY glLoadMatrixxOES(const GLfixed *m);
+/* glLoadMatrixxOES: the name of glLoadMatrixx in an extension. */
+void APIENTRY glLoadMatrixxOES(const GLfixed *m) {
+  SGL_DISPATCH->LoadMatrixx(m);
 }
 void APIENTRY glLoadTransposeMatrixdARB(const GLdouble *m);
 /* glLoadTransposeMatrixdARB: the name of glLoadTransposeMatrixd in an extension. */
@@ -13394,10 +14373,30 @@ void * APIENTRY glMapBufferARB(GLenum target, GLenum access);
 void * APIENTRY glMapBufferARB(GLenum target, GLenum access) {
   return SGL_DISPATCH->MapBuffer(target, access);
 }
+void * APIENTRY glMapBufferOES(GLenum target, GLenum access);
+/* glMapBufferOES: the name of glMapBuffer in an extension. */
+void * APIENTRY glMapBufferOES(GLenum target, GLenum access) {
+  return SGL_DISPATCH->MapBuffer(target, access);
+}
+void APIENTRY glMaterialxOES(GLenum face, GLenum pname, GLfixed param);
+/* glMaterialxOES: the name of glMaterialx in an extension. */
+void APIENTRY glMaterialxOES(GLenum face, GLenum pname, GLfixed param) {
+  SGL_DISPATCH->Materialx(face, pname, param);
+}
+void APIENTRY glMaterialxvOES(GLenum face, GLenum pname, const GLfixed *param);
+/* glMaterialxvOES: the name of glMaterialxv in an extension. */
+void APIENTRY glMaterialxvOES(GLenum face, GLenum pname, const GLfixed *param) {
+  SGL_DISPATCH->Materialxv(face, pname, param);
+}
 void APIENTRY glMinmaxEXT(GLenum target, GLenum internalformat, GLboolean sink);
 /* glMinmaxEXT: the name of glMinmax in an extension. */
 void APIENTRY glMinmaxEXT(GLenum target, GLenum internalformat, GLboolean sink) {
   SGL_DISPATCH->Minmax(target, internalformat, sink);
+}
+void APIENTRY glMultMatrixxOES(const GLfixed *m);
+/* glMultMatrixxOES: the name of glMultMatrixx in an extension. */
+void APIENTRY glMultMatrixxOES(const GLfixed *m) {
+  SGL_DISPATCH->MultMatrixx(m);
 }
 void APIENTRY glMultTransposeMatrixdARB(const GLdouble *m);
 /* glMultTransposeMatrixdARB: the name of glMultTransposeMatrixd in an extension. */
@@ -13579,6 +14578,26 @@ void APIENTRY glMultiTexCoord4svARB(GLenum target, const GLshort *v);
 void APIENTRY glMultiTexCoord4svARB(GLenum target, const GLshort *v) {
   SGL_DISPATCH->MultiTexCoord4sv(target, v);
 }
+void APIENTRY glMultiTexCoord4xOES(GLenum texture, GLfixed s, GLfixed t, GLfixed r, GLfixed q);
+/* glMultiTexCoord4xOES: the name of glMultiTexCoord4x in an extension. */
+void APIENTRY glMultiTexCoord4xOES(GLenum texture, GLfixed s, GLfixed t, GLfixed r, GLfixed q) {
+  SGL_DISPATCH->MultiTexCoord4x(texture, s, t, r, q);
+}
+void APIENTRY glNormal3xOES(GLfixed nx, GLfixed ny, GLfixed nz);
+/* glNormal3xOES: the name of glNormal3x in an extension. */
+void APIENTRY glNormal3xOES(GLfixed nx, GLfixed ny, GLfixed nz) {
+  SGL_DISPATCH->Normal3x(nx, ny, nz);
+}
+void APIENTRY glOrthofOES(GLfloat l, GLfloat r, GLfloat b, GLfloat t, GLfloat n, GLfloat f);
+/* glOrthofOES: the name of glOrthof in an extension. */
+void APIENTRY glOrthofOES(GLfloat l, GLfloat r, GLfloat b, GLfloat t, GLfloat n, GLfloat f) {
+  SGL_DISPATCH->Orthof(l, r, b, t, n, f);
+}
+void APIENTRY glOrthoxOES(GLfixed l, GLfixed r, GLfixed b, GLfixed t, GLfixed n, GLfixed f);
+/* glOrthoxOES: the name of glOrthox in an extension. */
+void APIENTRY glOrthoxOES(GLfixed l, GLfixed r, GLfixed b, GLfixed t, GLfixed n, GLfixed f) {
+  SGL_DISPATCH->Orthox(l, r, b, t, n, f);
+}
 void APIENTRY glPointParameterfARB(GLenum pname, GLfloat param);
 /* glPointParameterfARB: the name of glPointParameterf in an extension. */
 void APIENTRY glPointParameterfARB(GLenum pname, GLfloat param) {
@@ -13609,10 +14628,35 @@ void APIENTRY glPointParameterivNV(GLenum pname, const GLint *params);
 void APIENTRY glPointParameterivNV(GLenum pname, const GLint *params) {
   SGL_DISPATCH->PointParameteriv(pname, params);
 }
+void APIENTRY glPointParameterxOES(GLenum pname, GLfixed param);
+/* glPointParameterxOES: the name of glPointParameterx in an extension. */
+void APIENTRY glPointParameterxOES(GLenum pname, GLfixed param) {
+  SGL_DISPATCH->PointParameterx(pname, param);
+}
+void APIENTRY glPointParameterxvOES(GLenum pname, const GLfixed *params);
+/* glPointParameterxvOES: the name of glPointParameterxv in an extension. */
+void APIENTRY glPointParameterxvOES(GLenum pname, const GLfixed *params) {
+  SGL_DISPATCH->PointParameterxv(pname, params);
+}
+void APIENTRY glPointSizexOES(GLfixed size);
+/* glPointSizexOES: the name of glPointSizex in an extension. */
+void APIENTRY glPointSizexOES(GLfixed size) {
+  SGL_DISPATCH->PointSizex(size);
+}
+void APIENTRY glPolygonOffsetxOES(GLfixed factor, GLfixed units);
+/* glPolygonOffsetxOES: the name of glPolygonOffsetx in an extension. */
+void APIENTRY glPolygonOffsetxOES(GLfixed factor, GLfixed units) {
+  SGL_DISPATCH->PolygonOffsetx(factor, units);
+}
 void APIENTRY glPrioritizeTexturesEXT(GLsizei n, const GLuint *textures, const GLfloat *priorities);
 /* glPrioritizeTexturesEXT: the name of glPrioritizeTextures in an extension. */
 void APIENTRY glPrioritizeTexturesEXT(GLsizei n, const GLuint *textures, const GLfloat *priorities) {
   SGL_DISPATCH->PrioritizeTextures(n, textures, priorities);
+}
+void APIENTRY glRenderbufferStorageOES(GLenum target, GLenum internalformat, GLsizei width, GLsizei height);
+/* glRenderbufferStorageOES: the name of glRenderbufferStorageEXT in an extension. */
+void APIENTRY glRenderbufferStorageOES(GLenum target, GLenum internalformat, GLsizei width, GLsizei height) {
+  SGL_DISPATCH->RenderbufferStorageEXT(target, internalformat, width, height);
 }
 void APIENTRY glResetHistogramEXT(GLenum target);
 /* glResetHistogramEXT: the name of glResetHistogram in an extension. */
@@ -13624,10 +14668,25 @@ void APIENTRY glResetMinmaxEXT(GLenum target);
 void APIENTRY glResetMinmaxEXT(GLenum target) {
   SGL_DISPATCH->ResetMinmax(target);
 }
+void APIENTRY glRotatexOES(GLfixed angle, GLfixed x, GLfixed y, GLfixed z);
+/* glRotatexOES: the name of glRotatex in an extension. */
+void APIENTRY glRotatexOES(GLfixed angle, GLfixed x, GLfixed y, GLfixed z) {
+  SGL_DISPATCH->Rotatex(angle, x, y, z);
+}
 void APIENTRY glSampleCoverageARB(GLfloat value, GLboolean invert);
 /* glSampleCoverageARB: the name of glSampleCoverage in an extension. */
 void APIENTRY glSampleCoverageARB(GLfloat value, GLboolean invert) {
   SGL_DISPATCH->SampleCoverage(value, invert);
+}
+void APIENTRY glSampleCoveragexOES(GLclampx value, GLboolean invert);
+/* glSampleCoveragexOES: the name of glSampleCoveragex in an extension. */
+void APIENTRY glSampleCoveragexOES(GLclampx value, GLboolean invert) {
+  SGL_DISPATCH->SampleCoveragex(value, invert);
+}
+void APIENTRY glScalexOES(GLfixed x, GLfixed y, GLfixed z);
+/* glScalexOES: the name of glScalex in an extension. */
+void APIENTRY glScalexOES(GLfixed x, GLfixed y, GLfixed z) {
+  SGL_DISPATCH->Scalex(x, y, z);
 }
 void APIENTRY glSecondaryColor3bEXT(GLbyte red, GLbyte green, GLbyte blue);
 /* glSecondaryColor3bEXT: the name of glSecondaryColor3b in an extension. */
@@ -13729,10 +14788,30 @@ void APIENTRY glStencilOpSeparateATI(GLenum face, GLenum sfail, GLenum dpfail, G
 void APIENTRY glStencilOpSeparateATI(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass) {
   SGL_DISPATCH->StencilOpSeparate(face, sfail, dpfail, dppass);
 }
+void APIENTRY glTexEnvxOES(GLenum target, GLenum pname, GLfixed param);
+/* glTexEnvxOES: the name of glTexEnvx in an extension. */
+void APIENTRY glTexEnvxOES(GLenum target, GLenum pname, GLfixed param) {
+  SGL_DISPATCH->TexEnvx(target, pname, param);
+}
+void APIENTRY glTexEnvxvOES(GLenum target, GLenum pname, const GLfixed *params);
+/* glTexEnvxvOES: the name of glTexEnvxv in an extension. */
+void APIENTRY glTexEnvxvOES(GLenum target, GLenum pname, const GLfixed *params) {
+  SGL_DISPATCH->TexEnvxv(target, pname, params);
+}
 void APIENTRY glTexImage3DEXT(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, const void *pixels);
 /* glTexImage3DEXT: the name of glTexImage3D in an extension. */
 void APIENTRY glTexImage3DEXT(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, const void *pixels) {
   SGL_DISPATCH->TexImage3D(target, level, internalformat, width, height, depth, border, format, type, pixels);
+}
+void APIENTRY glTexParameterxOES(GLenum target, GLenum pname, GLfixed param);
+/* glTexParameterxOES: the name of glTexParameterx in an extension. */
+void APIENTRY glTexParameterxOES(GLenum target, GLenum pname, GLfixed param) {
+  SGL_DISPATCH->TexParameterx(target, pname, param);
+}
+void APIENTRY glTexParameterxvOES(GLenum target, GLenum pname, const GLfixed *params);
+/* glTexParameterxvOES: the name of glTexParameterxv in an extension. */
+void APIENTRY glTexParameterxvOES(GLenum target, GLenum pname, const GLfixed *params) {
+  SGL_DISPATCH->TexParameterxv(target, pname, params);
 }
 void APIENTRY glTexSubImage1DEXT(GLenum target, GLint level, GLint xoffset, GLsizei width, GLenum format, GLenum type, const void *pixels);
 /* glTexSubImage1DEXT: the name of glTexSubImage1D in an extension. */
@@ -13748,6 +14827,11 @@ void APIENTRY glTexSubImage3DEXT(GLenum target, GLint level, GLint xoffset, GLin
 /* glTexSubImage3DEXT: the name of glTexSubImage3D in an extension. */
 void APIENTRY glTexSubImage3DEXT(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, const void *pixels) {
   SGL_DISPATCH->TexSubImage3D(target, level, xoffset, yoffset, zoffset, width, height, depth, format, type, pixels);
+}
+void APIENTRY glTranslatexOES(GLfixed x, GLfixed y, GLfixed z);
+/* glTranslatexOES: the name of glTranslatex in an extension. */
+void APIENTRY glTranslatexOES(GLfixed x, GLfixed y, GLfixed z) {
+  SGL_DISPATCH->Translatex(x, y, z);
 }
 void APIENTRY glUniform1fARB(GLint location, GLfloat v0);
 /* glUniform1fARB: the name of glUniform1f in an extension. */
@@ -13877,6 +14961,11 @@ void APIENTRY glUniformMatrix4x3fvARB(GLint location, GLsizei count, GLboolean t
 GLboolean APIENTRY glUnmapBufferARB(GLenum target);
 /* glUnmapBufferARB: the name of glUnmapBuffer in an extension. */
 GLboolean APIENTRY glUnmapBufferARB(GLenum target) {
+  return SGL_DISPATCH->UnmapBuffer(target);
+}
+GLboolean APIENTRY glUnmapBufferOES(GLenum target);
+/* glUnmapBufferOES: the name of glUnmapBuffer in an extension. */
+GLboolean APIENTRY glUnmapBufferOES(GLenum target) {
   return SGL_DISPATCH->UnmapBuffer(target);
 }
 void APIENTRY glUseProgramObjectARB(GLuint program);
@@ -14674,22 +15763,90 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glDeleteVertexArrays", (void (*)(void))glDeleteVertexArrays},
   {"glGenVertexArrays", (void (*)(void))glGenVertexArrays},
   {"glIsVertexArray", (void (*)(void))glIsVertexArray},
+  {"glAlphaFuncx", (void (*)(void))glAlphaFuncx},
+  {"glClearColorx", (void (*)(void))glClearColorx},
+  {"glClearDepthx", (void (*)(void))glClearDepthx},
+  {"glClipPlanex", (void (*)(void))glClipPlanex},
+  {"glColor4x", (void (*)(void))glColor4x},
+  {"glDepthRangex", (void (*)(void))glDepthRangex},
+  {"glFogx", (void (*)(void))glFogx},
+  {"glFogxv", (void (*)(void))glFogxv},
+  {"glFrustumx", (void (*)(void))glFrustumx},
+  {"glGetClipPlanex", (void (*)(void))glGetClipPlanex},
+  {"glGetFixedv", (void (*)(void))glGetFixedv},
+  {"glGetLightxv", (void (*)(void))glGetLightxv},
+  {"glGetMaterialxv", (void (*)(void))glGetMaterialxv},
+  {"glGetTexEnvxv", (void (*)(void))glGetTexEnvxv},
+  {"glGetTexParameterxv", (void (*)(void))glGetTexParameterxv},
+  {"glLightModelx", (void (*)(void))glLightModelx},
+  {"glLightModelxv", (void (*)(void))glLightModelxv},
+  {"glLightx", (void (*)(void))glLightx},
+  {"glLightxv", (void (*)(void))glLightxv},
+  {"glLineWidthx", (void (*)(void))glLineWidthx},
+  {"glLoadMatrixx", (void (*)(void))glLoadMatrixx},
+  {"glMaterialx", (void (*)(void))glMaterialx},
+  {"glMaterialxv", (void (*)(void))glMaterialxv},
+  {"glMultMatrixx", (void (*)(void))glMultMatrixx},
+  {"glMultiTexCoord4x", (void (*)(void))glMultiTexCoord4x},
+  {"glNormal3x", (void (*)(void))glNormal3x},
+  {"glOrthox", (void (*)(void))glOrthox},
+  {"glPointParameterx", (void (*)(void))glPointParameterx},
+  {"glPointParameterxv", (void (*)(void))glPointParameterxv},
+  {"glPointSizex", (void (*)(void))glPointSizex},
+  {"glPolygonOffsetx", (void (*)(void))glPolygonOffsetx},
+  {"glRotatex", (void (*)(void))glRotatex},
+  {"glSampleCoveragex", (void (*)(void))glSampleCoveragex},
+  {"glScalex", (void (*)(void))glScalex},
+  {"glTexEnvx", (void (*)(void))glTexEnvx},
+  {"glTexEnvxv", (void (*)(void))glTexEnvxv},
+  {"glTexParameterx", (void (*)(void))glTexParameterx},
+  {"glTexParameterxv", (void (*)(void))glTexParameterxv},
+  {"glTranslatex", (void (*)(void))glTranslatex},
+  {"glClearDepthf", (void (*)(void))glClearDepthf},
+  {"glDepthRangef", (void (*)(void))glDepthRangef},
+  {"glFrustumf", (void (*)(void))glFrustumf},
+  {"glOrthof", (void (*)(void))glOrthof},
+  {"glClipPlanef", (void (*)(void))glClipPlanef},
+  {"glGetClipPlanef", (void (*)(void))glGetClipPlanef},
+  {"glPointSizePointerOES", (void (*)(void))glPointSizePointerOES},
+  {"glQueryMatrixxOES", (void (*)(void))glQueryMatrixxOES},
+  {"glDrawTexsOES", (void (*)(void))glDrawTexsOES},
+  {"glDrawTexsvOES", (void (*)(void))glDrawTexsvOES},
+  {"glDrawTexiOES", (void (*)(void))glDrawTexiOES},
+  {"glDrawTexivOES", (void (*)(void))glDrawTexivOES},
+  {"glDrawTexxOES", (void (*)(void))glDrawTexxOES},
+  {"glDrawTexxvOES", (void (*)(void))glDrawTexxvOES},
+  {"glDrawTexfOES", (void (*)(void))glDrawTexfOES},
+  {"glDrawTexfvOES", (void (*)(void))glDrawTexfvOES},
   {"glActiveTextureARB", (void (*)(void))glActiveTextureARB},
+  {"glAlphaFuncxOES", (void (*)(void))glAlphaFuncxOES},
   {"glAreTexturesResidentEXT", (void (*)(void))glAreTexturesResidentEXT},
   {"glAttachObjectARB", (void (*)(void))glAttachObjectARB},
   {"glBeginConditionalRenderNV", (void (*)(void))glBeginConditionalRenderNV},
   {"glBeginQueryARB", (void (*)(void))glBeginQueryARB},
   {"glBindAttribLocationARB", (void (*)(void))glBindAttribLocationARB},
   {"glBindBufferARB", (void (*)(void))glBindBufferARB},
+  {"glBindFramebufferOES", (void (*)(void))glBindFramebufferOES},
   {"glBindProgramNV", (void (*)(void))glBindProgramNV},
+  {"glBindRenderbufferOES", (void (*)(void))glBindRenderbufferOES},
   {"glBindTextureEXT", (void (*)(void))glBindTextureEXT},
   {"glBlendColorEXT", (void (*)(void))glBlendColorEXT},
   {"glBlendEquationEXT", (void (*)(void))glBlendEquationEXT},
+  {"glBlendEquationOES", (void (*)(void))glBlendEquationOES},
   {"glBlendEquationSeparateEXT", (void (*)(void))glBlendEquationSeparateEXT},
+  {"glBlendEquationSeparateOES", (void (*)(void))glBlendEquationSeparateOES},
   {"glBlendFuncSeparateEXT", (void (*)(void))glBlendFuncSeparateEXT},
+  {"glBlendFuncSeparateOES", (void (*)(void))glBlendFuncSeparateOES},
   {"glBufferDataARB", (void (*)(void))glBufferDataARB},
   {"glBufferSubDataARB", (void (*)(void))glBufferSubDataARB},
+  {"glCheckFramebufferStatusOES", (void (*)(void))glCheckFramebufferStatusOES},
+  {"glClearColorxOES", (void (*)(void))glClearColorxOES},
+  {"glClearDepthfOES", (void (*)(void))glClearDepthfOES},
+  {"glClearDepthxOES", (void (*)(void))glClearDepthxOES},
   {"glClientActiveTextureARB", (void (*)(void))glClientActiveTextureARB},
+  {"glClipPlanefOES", (void (*)(void))glClipPlanefOES},
+  {"glClipPlanexOES", (void (*)(void))glClipPlanexOES},
+  {"glColor4xOES", (void (*)(void))glColor4xOES},
   {"glColorMaskIndexedEXT", (void (*)(void))glColorMaskIndexedEXT},
   {"glColorSubTable", (void (*)(void))glColorSubTable},
   {"glColorTable", (void (*)(void))glColorTable},
@@ -14721,9 +15878,13 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glCreateProgramObjectARB", (void (*)(void))glCreateProgramObjectARB},
   {"glCreateShaderObjectARB", (void (*)(void))glCreateShaderObjectARB},
   {"glDeleteBuffersARB", (void (*)(void))glDeleteBuffersARB},
+  {"glDeleteFramebuffersOES", (void (*)(void))glDeleteFramebuffersOES},
   {"glDeleteProgramsNV", (void (*)(void))glDeleteProgramsNV},
   {"glDeleteQueriesARB", (void (*)(void))glDeleteQueriesARB},
+  {"glDeleteRenderbuffersOES", (void (*)(void))glDeleteRenderbuffersOES},
   {"glDeleteTexturesEXT", (void (*)(void))glDeleteTexturesEXT},
+  {"glDepthRangefOES", (void (*)(void))glDepthRangefOES},
+  {"glDepthRangexOES", (void (*)(void))glDepthRangexOES},
   {"glDetachObjectARB", (void (*)(void))glDetachObjectARB},
   {"glDisableIndexedEXT", (void (*)(void))glDisableIndexedEXT},
   {"glDisableVertexAttribArray", (void (*)(void))glDisableVertexAttribArray},
@@ -14739,17 +15900,29 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glFogCoorddvEXT", (void (*)(void))glFogCoorddvEXT},
   {"glFogCoordfEXT", (void (*)(void))glFogCoordfEXT},
   {"glFogCoordfvEXT", (void (*)(void))glFogCoordfvEXT},
+  {"glFogxOES", (void (*)(void))glFogxOES},
+  {"glFogxvOES", (void (*)(void))glFogxvOES},
+  {"glFramebufferRenderbufferOES", (void (*)(void))glFramebufferRenderbufferOES},
+  {"glFramebufferTexture2DOES", (void (*)(void))glFramebufferTexture2DOES},
+  {"glFrustumfOES", (void (*)(void))glFrustumfOES},
+  {"glFrustumxOES", (void (*)(void))glFrustumxOES},
   {"glGenBuffersARB", (void (*)(void))glGenBuffersARB},
+  {"glGenFramebuffersOES", (void (*)(void))glGenFramebuffersOES},
   {"glGenProgramsNV", (void (*)(void))glGenProgramsNV},
   {"glGenQueriesARB", (void (*)(void))glGenQueriesARB},
+  {"glGenRenderbuffersOES", (void (*)(void))glGenRenderbuffersOES},
   {"glGenTexturesEXT", (void (*)(void))glGenTexturesEXT},
+  {"glGenerateMipmapOES", (void (*)(void))glGenerateMipmapOES},
   {"glGetActiveAttribARB", (void (*)(void))glGetActiveAttribARB},
   {"glGetActiveUniformARB", (void (*)(void))glGetActiveUniformARB},
   {"glGetAttribLocationARB", (void (*)(void))glGetAttribLocationARB},
   {"glGetBooleanIndexedvEXT", (void (*)(void))glGetBooleanIndexedvEXT},
   {"glGetBufferParameterivARB", (void (*)(void))glGetBufferParameterivARB},
   {"glGetBufferPointervARB", (void (*)(void))glGetBufferPointervARB},
+  {"glGetBufferPointervOES", (void (*)(void))glGetBufferPointervOES},
   {"glGetBufferSubDataARB", (void (*)(void))glGetBufferSubDataARB},
+  {"glGetClipPlanefOES", (void (*)(void))glGetClipPlanefOES},
+  {"glGetClipPlanexOES", (void (*)(void))glGetClipPlanexOES},
   {"glGetColorTable", (void (*)(void))glGetColorTable},
   {"glGetColorTableParameterfv", (void (*)(void))glGetColorTableParameterfv},
   {"glGetColorTableParameterfvSGI", (void (*)(void))glGetColorTableParameterfvSGI},
@@ -14760,18 +15933,25 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetConvolutionFilterEXT", (void (*)(void))glGetConvolutionFilterEXT},
   {"glGetConvolutionParameterfvEXT", (void (*)(void))glGetConvolutionParameterfvEXT},
   {"glGetConvolutionParameterivEXT", (void (*)(void))glGetConvolutionParameterivEXT},
+  {"glGetFixedvOES", (void (*)(void))glGetFixedvOES},
+  {"glGetFramebufferAttachmentParameterivOES", (void (*)(void))glGetFramebufferAttachmentParameterivOES},
   {"glGetHistogramEXT", (void (*)(void))glGetHistogramEXT},
   {"glGetHistogramParameterfvEXT", (void (*)(void))glGetHistogramParameterfvEXT},
   {"glGetHistogramParameterivEXT", (void (*)(void))glGetHistogramParameterivEXT},
   {"glGetIntegerIndexedvEXT", (void (*)(void))glGetIntegerIndexedvEXT},
+  {"glGetLightxvOES", (void (*)(void))glGetLightxvOES},
+  {"glGetMaterialxvOES", (void (*)(void))glGetMaterialxvOES},
   {"glGetMinmaxEXT", (void (*)(void))glGetMinmaxEXT},
   {"glGetMinmaxParameterfvEXT", (void (*)(void))glGetMinmaxParameterfvEXT},
   {"glGetMinmaxParameterivEXT", (void (*)(void))glGetMinmaxParameterivEXT},
   {"glGetQueryObjectivARB", (void (*)(void))glGetQueryObjectivARB},
   {"glGetQueryObjectuivARB", (void (*)(void))glGetQueryObjectuivARB},
   {"glGetQueryivARB", (void (*)(void))glGetQueryivARB},
+  {"glGetRenderbufferParameterivOES", (void (*)(void))glGetRenderbufferParameterivOES},
   {"glGetSeparableFilterEXT", (void (*)(void))glGetSeparableFilterEXT},
   {"glGetShaderSourceARB", (void (*)(void))glGetShaderSourceARB},
+  {"glGetTexEnvxvOES", (void (*)(void))glGetTexEnvxvOES},
+  {"glGetTexParameterxvOES", (void (*)(void))glGetTexParameterxvOES},
   {"glGetUniformLocationARB", (void (*)(void))glGetUniformLocationARB},
   {"glGetUniformfvARB", (void (*)(void))glGetUniformfvARB},
   {"glGetUniformivARB", (void (*)(void))glGetUniformivARB},
@@ -14786,16 +15966,28 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glHistogramEXT", (void (*)(void))glHistogramEXT},
   {"glIsBufferARB", (void (*)(void))glIsBufferARB},
   {"glIsEnabledIndexedEXT", (void (*)(void))glIsEnabledIndexedEXT},
+  {"glIsFramebufferOES", (void (*)(void))glIsFramebufferOES},
   {"glIsProgramNV", (void (*)(void))glIsProgramNV},
   {"glIsQueryARB", (void (*)(void))glIsQueryARB},
+  {"glIsRenderbufferOES", (void (*)(void))glIsRenderbufferOES},
   {"glIsTextureEXT", (void (*)(void))glIsTextureEXT},
+  {"glLightModelxOES", (void (*)(void))glLightModelxOES},
+  {"glLightModelxvOES", (void (*)(void))glLightModelxvOES},
+  {"glLightxOES", (void (*)(void))glLightxOES},
+  {"glLightxvOES", (void (*)(void))glLightxvOES},
+  {"glLineWidthxOES", (void (*)(void))glLineWidthxOES},
   {"glLinkProgramARB", (void (*)(void))glLinkProgramARB},
+  {"glLoadMatrixxOES", (void (*)(void))glLoadMatrixxOES},
   {"glLoadTransposeMatrixdARB", (void (*)(void))glLoadTransposeMatrixdARB},
   {"glLoadTransposeMatrixfARB", (void (*)(void))glLoadTransposeMatrixfARB},
   {"glMTexCoord2fSGIS", (void (*)(void))glMTexCoord2fSGIS},
   {"glMTexCoord2fvSGIS", (void (*)(void))glMTexCoord2fvSGIS},
   {"glMapBufferARB", (void (*)(void))glMapBufferARB},
+  {"glMapBufferOES", (void (*)(void))glMapBufferOES},
+  {"glMaterialxOES", (void (*)(void))glMaterialxOES},
+  {"glMaterialxvOES", (void (*)(void))glMaterialxvOES},
   {"glMinmaxEXT", (void (*)(void))glMinmaxEXT},
+  {"glMultMatrixxOES", (void (*)(void))glMultMatrixxOES},
   {"glMultTransposeMatrixdARB", (void (*)(void))glMultTransposeMatrixdARB},
   {"glMultTransposeMatrixfARB", (void (*)(void))glMultTransposeMatrixfARB},
   {"glMultiDrawArraysEXT", (void (*)(void))glMultiDrawArraysEXT},
@@ -14832,16 +16024,28 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glMultiTexCoord4ivARB", (void (*)(void))glMultiTexCoord4ivARB},
   {"glMultiTexCoord4sARB", (void (*)(void))glMultiTexCoord4sARB},
   {"glMultiTexCoord4svARB", (void (*)(void))glMultiTexCoord4svARB},
+  {"glMultiTexCoord4xOES", (void (*)(void))glMultiTexCoord4xOES},
+  {"glNormal3xOES", (void (*)(void))glNormal3xOES},
+  {"glOrthofOES", (void (*)(void))glOrthofOES},
+  {"glOrthoxOES", (void (*)(void))glOrthoxOES},
   {"glPointParameterfARB", (void (*)(void))glPointParameterfARB},
   {"glPointParameterfEXT", (void (*)(void))glPointParameterfEXT},
   {"glPointParameterfvARB", (void (*)(void))glPointParameterfvARB},
   {"glPointParameterfvEXT", (void (*)(void))glPointParameterfvEXT},
   {"glPointParameteriNV", (void (*)(void))glPointParameteriNV},
   {"glPointParameterivNV", (void (*)(void))glPointParameterivNV},
+  {"glPointParameterxOES", (void (*)(void))glPointParameterxOES},
+  {"glPointParameterxvOES", (void (*)(void))glPointParameterxvOES},
+  {"glPointSizexOES", (void (*)(void))glPointSizexOES},
+  {"glPolygonOffsetxOES", (void (*)(void))glPolygonOffsetxOES},
   {"glPrioritizeTexturesEXT", (void (*)(void))glPrioritizeTexturesEXT},
+  {"glRenderbufferStorageOES", (void (*)(void))glRenderbufferStorageOES},
   {"glResetHistogramEXT", (void (*)(void))glResetHistogramEXT},
   {"glResetMinmaxEXT", (void (*)(void))glResetMinmaxEXT},
+  {"glRotatexOES", (void (*)(void))glRotatexOES},
   {"glSampleCoverageARB", (void (*)(void))glSampleCoverageARB},
+  {"glSampleCoveragexOES", (void (*)(void))glSampleCoveragexOES},
+  {"glScalexOES", (void (*)(void))glScalexOES},
   {"glSecondaryColor3bEXT", (void (*)(void))glSecondaryColor3bEXT},
   {"glSecondaryColor3bvEXT", (void (*)(void))glSecondaryColor3bvEXT},
   {"glSecondaryColor3dEXT", (void (*)(void))glSecondaryColor3dEXT},
@@ -14862,10 +16066,15 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glSeparableFilter2DEXT", (void (*)(void))glSeparableFilter2DEXT},
   {"glShaderSourceARB", (void (*)(void))glShaderSourceARB},
   {"glStencilOpSeparateATI", (void (*)(void))glStencilOpSeparateATI},
+  {"glTexEnvxOES", (void (*)(void))glTexEnvxOES},
+  {"glTexEnvxvOES", (void (*)(void))glTexEnvxvOES},
   {"glTexImage3DEXT", (void (*)(void))glTexImage3DEXT},
+  {"glTexParameterxOES", (void (*)(void))glTexParameterxOES},
+  {"glTexParameterxvOES", (void (*)(void))glTexParameterxvOES},
   {"glTexSubImage1DEXT", (void (*)(void))glTexSubImage1DEXT},
   {"glTexSubImage2DEXT", (void (*)(void))glTexSubImage2DEXT},
   {"glTexSubImage3DEXT", (void (*)(void))glTexSubImage3DEXT},
+  {"glTranslatexOES", (void (*)(void))glTranslatexOES},
   {"glUniform1fARB", (void (*)(void))glUniform1fARB},
   {"glUniform1fvARB", (void (*)(void))glUniform1fvARB},
   {"glUniform1iARB", (void (*)(void))glUniform1iARB},
@@ -14892,6 +16101,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glUniformMatrix4x2fvARB", (void (*)(void))glUniformMatrix4x2fvARB},
   {"glUniformMatrix4x3fvARB", (void (*)(void))glUniformMatrix4x3fvARB},
   {"glUnmapBufferARB", (void (*)(void))glUnmapBufferARB},
+  {"glUnmapBufferOES", (void (*)(void))glUnmapBufferOES},
   {"glUseProgramObjectARB", (void (*)(void))glUseProgramObjectARB},
   {"glValidateProgramARB", (void (*)(void))glValidateProgramARB},
   {"glVertexAttrib1d", (void (*)(void))glVertexAttrib1d},

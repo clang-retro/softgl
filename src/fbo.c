@@ -219,6 +219,7 @@ static GLenum rb_base(GLenum f) {
     case GL_RGB: case GL_RGBA: case GL_R3_G3_B2: case GL_RGB4: case GL_RGB5: case GL_RGB8:
     case GL_RGB10: case GL_RGB12: case GL_RGB16: case GL_RGBA2: case GL_RGBA4: case GL_RGB5_A1:
     case GL_RGBA8: case GL_RGB10_A2: case GL_RGBA12: case GL_RGBA16:
+    case 0x8D62: /* GL_RGB565_OES of GL_OES_framebuffer_object */
       return GL_RGBA;
     case GL_DEPTH_COMPONENT: case GL_DEPTH_COMPONENT16: case GL_DEPTH_COMPONENT24:
     case GL_DEPTH_COMPONENT32:

@@ -1158,6 +1158,12 @@ void APIENTRY sgl_TexParameterfv(GLenum target, GLenum pname, const GLfloat *par
     case GL_GENERATE_MIPMAP:
       t->generate_mipmap = params[0] != 0.0f ? GL_TRUE : GL_FALSE;
       break;
+    case GL_TEXTURE_CROP_RECT_OES: {
+      /* GL_OES_draw_texture: the part of the texture of glDrawTex*OES. */
+      int i;
+      for (i = 0; i < 4; i++) t->crop[i] = (GLint)params[i];
+      break;
+    }
     case GL_TEXTURE_COMPARE_MODE:
       if (v != GL_NONE && v != GL_COMPARE_R_TO_TEXTURE) {
         sgl_error(GL_INVALID_ENUM);
@@ -1211,6 +1217,11 @@ void APIENTRY sgl_GetTexParameterfv(GLenum target, GLenum pname, GLfloat *params
     case GL_TEXTURE_COMPARE_MODE: params[0] = (GLfloat)t->compare_mode; break;
     case GL_TEXTURE_COMPARE_FUNC: params[0] = (GLfloat)t->compare_func; break;
     case GL_DEPTH_TEXTURE_MODE: params[0] = (GLfloat)t->depth_mode; break;
+    case GL_TEXTURE_CROP_RECT_OES: {
+      int i;
+      for (i = 0; i < 4; i++) params[i] = (GLfloat)t->crop[i];
+      break;
+    }
     default: sgl_error(GL_INVALID_ENUM); break;
   }
 }
@@ -1218,7 +1229,7 @@ void APIENTRY sgl_GetTexParameterfv(GLenum target, GLenum pname, GLfloat *params
 /* glGetTexParameteriv: as glGetTexParameterfv, as integers. */
 void APIENTRY sgl_GetTexParameteriv(GLenum target, GLenum pname, GLint *params) {
   GLfloat f[4];
-  int i, n = pname == GL_TEXTURE_BORDER_COLOR ? 4 : 1;
+  int i, n = sgl_pname_count(pname);
   sgl_GetTexParameterfv(target, pname, f);
   for (i = 0; i < n; i++)
     params[i] = pname == GL_TEXTURE_BORDER_COLOR ? (GLint)(f[i] * 2147483647.0f) : (GLint)f[i];
@@ -2076,6 +2087,92 @@ static void s3tc_decode(GLenum format, int w, int h, const uint8_t *src, uint8_t
     }
 }
 
+/* GL_OES_compressed_paletted_texture: gives the bytes of a palette
+ * entry of internal format f (GL_PALETTE4_RGB8_OES to
+ * GL_PALETTE8_RGB5_A1_OES), or 0 for another format. */
+static int palette_entry_bytes(GLenum f) {
+  static const int bytes[5] = {3, 4, 2, 2, 2};
+  if (f < GL_PALETTE4_RGB8_OES || f > GL_PALETTE8_RGB5_A1_OES) return 0;
+  return bytes[(f - GL_PALETTE4_RGB8_OES) % 5];
+}
+
+/* Gives the RGBA of entry k of the palette pal of format f. */
+static void palette_rgba(GLenum f, const uint8_t *pal, int k, uint8_t *out) {
+  int kind = (int)(f - GL_PALETTE4_RGB8_OES) % 5;
+  const uint8_t *p = pal + (size_t)k * (size_t)palette_entry_bytes(f);
+  uint16_t v;
+  switch (kind) {
+    case 0: out[0] = p[0]; out[1] = p[1]; out[2] = p[2]; out[3] = 255; return;
+    case 1: memcpy(out, p, 4); return;
+    default: break;
+  }
+  /* The 16-bit entries are in the byte order of the system. */
+  memcpy(&v, p, 2);
+  if (kind == 2) {
+    out[0] = (uint8_t)(((v >> 11) & 31) * 255 / 31);
+    out[1] = (uint8_t)(((v >> 5) & 63) * 255 / 63);
+    out[2] = (uint8_t)((v & 31) * 255 / 31);
+    out[3] = 255;
+  } else if (kind == 3) {
+    out[0] = (uint8_t)(((v >> 12) & 15) * 17);
+    out[1] = (uint8_t)(((v >> 8) & 15) * 17);
+    out[2] = (uint8_t)(((v >> 4) & 15) * 17);
+    out[3] = (uint8_t)((v & 15) * 17);
+  } else {
+    out[0] = (uint8_t)(((v >> 11) & 31) * 255 / 31);
+    out[1] = (uint8_t)(((v >> 6) & 31) * 255 / 31);
+    out[2] = (uint8_t)(((v >> 1) & 31) * 255 / 31);
+    out[3] = (v & 1) ? 255 : 0;
+  }
+}
+
+/* glCompressedTexImage2D with a paletted format of
+ * GL_OES_compressed_paletted_texture: a palette, then the indices of
+ * levels 0 to -level, each half the size of the one before it. 4-bit
+ * indices are two in a byte, the first in the high bits. Each level
+ * becomes an RGB or RGBA image. */
+static void paletted_image(sgl_context *c, GLenum target, GLint level, GLenum f, GLsizei w, GLsizei h,
+                           GLsizei size, const uint8_t *data) {
+  int bits = f <= GL_PALETTE4_RGB5_A1_OES ? 4 : 8, entries = 1 << bits, n = -level + 1, i;
+  size_t need = (size_t)entries * (size_t)palette_entry_bytes(f), off;
+  GLenum base = (f - GL_PALETTE4_RGB8_OES) % 5 == 0 || (f - GL_PALETTE4_RGB8_OES) % 5 == 2 ? GL_RGB : GL_RGBA;
+  int lw, lh;
+  if (level > 0 || w <= 0 || h <= 0) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  /* The size must be the palette and the indices of all the levels. */
+  for (i = 0, lw = w, lh = h; i < n; i++) {
+    need += ((size_t)lw * (size_t)lh * (size_t)bits + 7) / 8;
+    lw = lw > 1 ? lw / 2 : 1;
+    lh = lh > 1 ? lh / 2 : 1;
+  }
+  if ((size_t)size != need) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  off = (size_t)entries * (size_t)palette_entry_bytes(f);
+  for (i = 0, lw = w, lh = h; i < n; i++) {
+    size_t texels = (size_t)lw * (size_t)lh, t;
+    uint8_t *rgba = (uint8_t *)malloc(texels * 4);
+    if (!rgba) {
+      sgl_error(GL_OUT_OF_MEMORY);
+      return;
+    }
+    for (t = 0; t < texels; t++) {
+      int k = bits == 8 ? data[off + t] : (data[off + t / 2] >> ((t & 1) ? 0 : 4)) & 15;
+      palette_rgba(f, data, k, rgba + t * 4);
+    }
+    sgl_pixel_raw = 1;
+    set_image(c, target, i, (GLint)base, lw, lh, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba, &sgl_tight_store);
+    sgl_pixel_raw = 0;
+    free(rgba);
+    off += (texels * (size_t)bits + 7) / 8;
+    lw = lw > 1 ? lw / 2 : 1;
+    lh = lh > 1 ? lh / 2 : 1;
+  }
+}
+
 /* glCompressedTexImage2D: sets a level of the 2D texture or of a face
  * of the cube map from an S3TC image. The renderer decodes the image;
  * it keeps the blocks for glGetCompressedTexImage. */
@@ -2092,6 +2189,14 @@ void APIENTRY sgl_CompressedTexImage2D(GLenum target, GLint level, GLenum intern
     return;
   }
   if (!sgl_pbo_unpack(c, &data, size > 0 ? (size_t)size : 0)) return;
+  if (palette_entry_bytes(internal) && target != GL_PROXY_TEXTURE_2D && target != GL_PROXY_TEXTURE_CUBE_MAP) {
+    if (border != 0) {
+      sgl_error(GL_INVALID_VALUE);
+      return;
+    }
+    paletted_image(c, target, level, internal, w, h, size, (const uint8_t *)data);
+    return;
+  }
   if (!s3tc_block_bytes(internal)) {
     sgl_error(GL_INVALID_ENUM);
     return;
