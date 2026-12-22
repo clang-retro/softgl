@@ -564,6 +564,7 @@ typedef struct sgl_attrib {
   GLfloat fog_coord;       /* OpenGL 1.4: the fog coordinate */
   GLfloat tex[SGL_MAX_TEXTURE_UNITS][4];
   GLfloat vattrib[SGL_MAX_VERTEX_ATTRIBS][4]; /* the generic attributes of the programs */
+  uint32_t vattrib_int;    /* OpenGL 3.0: the generic attributes that hold integer bits */
   GLfloat raster_pos[4], raster_color[4];
   GLfloat raster_sec[4];   /* OpenGL 2.1: GL_CURRENT_RASTER_SECONDARY_COLOR */
   GLfloat raster_tex[SGL_MAX_TEXTURE_UNITS][4];
@@ -677,6 +678,7 @@ typedef struct sgl_array {
   const void *pointer;     /* with a buffer: the offset in the buffer */
   sgl_buffer *buf;         /* OpenGL 1.5: the buffer of the array, or NULL */
   GLboolean normalized;    /* a generic attribute: integers map to [0, 1] or [-1, 1] */
+  GLboolean integer;       /* OpenGL 3.0: a generic attribute that keeps integers (glVertexAttribIPointer) */
 } sgl_array;
 
 /* The arrays of a client state in the order of sgl_client_arrays: the

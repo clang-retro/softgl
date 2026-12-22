@@ -205,6 +205,89 @@ static void test_exact(void) {
   glDeleteProgram(p);
 }
 
+/* Tests the integer attributes of OpenGL 3.0: glVertexAttribI* and
+ * glVertexAttribIPointer give values that a float cannot hold to the int
+ * and uint inputs without a change, and the queries give them back.
+ * Green when all are correct. */
+static void test_int_attribs(void) {
+  static const char vs[] =
+      "#version 130\n"
+      "in vec4 pos;\n"
+      "in ivec2 ia;\n"
+      "in uvec2 ua;\n"
+      "flat out int bad;\n"
+      "void main() {\n"
+      "  gl_Position = pos;\n"
+      "  bad = 0;\n"
+      "  if (ia != ivec2(-2000000001, 16777217)) bad |= 1;\n"
+      "  if (ua != uvec2(0xFFFFFFF1u, 7u)) bad |= 2;\n"
+      "}\n";
+  static const char fs[] =
+      "#version 130\n"
+      "flat in int bad;\n"
+      "out vec4 color;\n"
+      "void main() { color = bad == 0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(float(bad) / 255.0, 0.0, 0.0, 1.0); }\n";
+  static const GLfloat pos[] = {-1, -1, 1, -1, 1, 1, -1, 1};
+  static const GLint ia[] = {-2000000001, 16777217, -2000000001, 16777217,
+                             -2000000001, 16777217, -2000000001, 16777217};
+  GLuint p = glCreateProgram(), v = shader(GL_VERTEX_SHADER, vs), f = shader(GL_FRAGMENT_SHADER, fs);
+  GLint ok = 0, gi[4] = {0, 0, 0, 0};
+  GLuint gu[4] = {0, 0, 0, 0};
+  if (!v || !f) {
+    printf("FAIL: shader: %s\n", info);
+    failures++;
+    return;
+  }
+  reset();
+  glAttachShader(p, v);
+  glAttachShader(p, f);
+  glDeleteShader(v);
+  glDeleteShader(f);
+  glBindAttribLocation(p, 0, "pos");
+  glBindAttribLocation(p, 1, "ia");
+  glBindAttribLocation(p, 6, "ua");
+  glLinkProgram(p);
+  glGetProgramiv(p, GL_LINK_STATUS, &ok);
+  if (!ok) {
+    glGetProgramInfoLog(p, sizeof info, NULL, info);
+    printf("FAIL: link: %s\n", info);
+    failures++;
+    return;
+  }
+  /* The current values. */
+  glVertexAttribI2i(1, -2000000001, 16777217);
+  glVertexAttribI2ui(6, 0xFFFFFFF1u, 7u);
+  glGetVertexAttribIiv(1, GL_CURRENT_VERTEX_ATTRIB, gi);
+  glGetVertexAttribIuiv(6, GL_CURRENT_VERTEX_ATTRIB, gu);
+  check("glGetVertexAttribIiv keeps the bits", gi[0] == -2000000001 && gi[1] == 16777217 && gi[2] == 0 && gi[3] == 1);
+  check("glGetVertexAttribIuiv keeps the bits", gu[0] == 0xFFFFFFF1u && gu[1] == 7u && gu[3] == 1u);
+  glUseProgram(p);
+  quad();
+  expect("int attributes from glVertexAttribI", 32, 32, 0x00FF00, 0);
+  /* The arrays: ia from an array of GL_INT values, ua from the current
+   * value of glVertexAttribI4uiv. */
+  {
+    static const GLuint cur[4] = {0xFFFFFFF1u, 7u, 0u, 1u};
+    glClear(GL_COLOR_BUFFER_BIT);
+    glVertexAttribI4uiv(6, cur);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, pos);
+    glVertexAttribIPointer(1, 2, GL_INT, 0, ia);
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
+    glDrawArrays(GL_QUADS, 0, 4);
+    expect("int attributes from glVertexAttribIPointer", 32, 32, 0x00FF00, 0);
+  }
+  glGetVertexAttribiv(1, GL_VERTEX_ATTRIB_ARRAY_INTEGER, &ok);
+  check("GL_VERTEX_ATTRIB_ARRAY_INTEGER", ok == 1);
+  glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_INTEGER, &ok);
+  check("GL_VERTEX_ATTRIB_ARRAY_INTEGER of a float array", ok == 0);
+  glDisableVertexAttribArray(0);
+  glDisableVertexAttribArray(1);
+  glUseProgram(0);
+  check("no error after the integer attributes", glGetError() == GL_NO_ERROR);
+  glDeleteProgram(p);
+}
+
 /* Tests the texture functions of GLSL 1.30: texture, textureProj,
  * textureLod, texelFetch and textureSize on a mipmapped 2D texture, an
  * isampler2D and a usampler2D on 32-bit integer textures (exact values),
@@ -304,6 +387,49 @@ static void test_textures(void) {
   glDeleteProgram(p);
   glDeleteTextures(5, tex);
   glActiveTexture(GL_TEXTURE0);
+}
+
+/* Tests the new built-in functions of GLSL 1.30. Green when all are
+ * correct. */
+static void test_builtins(void) {
+  static const char fs[] =
+      "#version 130\n"
+      "uniform float zero;\n"
+      "out vec4 color;\n"
+      "bool near(float a, float b) { return abs(a - b) < 0.001; }\n"
+      "void main() {\n"
+      "  int bad = 0;\n"
+      "  if (!near(sinh(1.0), 1.1752) || !near(cosh(1.0), 1.5431) || !near(tanh(0.5), 0.4621) ||\n"
+      "      !near(asinh(1.0), 0.8814) || !near(acosh(2.0), 1.3170) || !near(atanh(0.5), 0.5493))\n"
+      "    bad |= 1;\n"
+      "  if (trunc(-1.5) != -1.0 || round(2.5) != 3.0 || round(-2.5) != -3.0 || roundEven(2.5) != 2.0 ||\n"
+      "      roundEven(3.5) != 4.0)\n"
+      "    bad |= 2;\n"
+      "  float whole;\n"
+      "  vec2 parts;\n"
+      "  if (!near(modf(-2.75, whole), -0.75) || whole != -2.0 || modf(vec2(1.5, 3.25), parts) != vec2(0.5, 0.25) ||\n"
+      "      parts != vec2(1.0, 3.0))\n"
+      "    bad |= 4;\n"
+      "  float inf = 1.0 / zero;\n"
+      "  if (!isnan(inf - inf) || isnan(1.0) || !isinf(inf) || any(isinf(vec2(1.0, 2.0)))) bad |= 8;\n"
+      "  if (abs(-2147483647) != 2147483647 || sign(-7) != -1 || sign(ivec2(0, 9)) != ivec2(0, 1)) bad |= 16;\n"
+      "  if (min(-3, 2) != -3 || max(ivec2(-3, 5), 0) != ivec2(0, 5) || clamp(-20000000, -16777217, 5) != -16777217 ||\n"
+      "      min(4294967295u, 7u) != 7u || max(uvec2(1u, 4294967294u), 2u) != uvec2(2u, 4294967294u) ||\n"
+      "      clamp(4000000000u, 1u, 3000000000u) != 3000000000u)\n"
+      "    bad |= 32;\n"
+      "  if (mix(vec2(1.0, 2.0), vec2(3.0, 4.0), bvec2(true, false)) != vec2(3.0, 2.0)) bad |= 64;\n"
+      "  if (!all(lessThan(uvec2(1u, 2u), uvec2(4294967295u, 3u))) || any(notEqual(uvec2(5u), uvec2(5u)))) bad |= 128;\n"
+      "  color = bad == 0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(float(bad) / 255.0, 0.0, 0.0, 1.0);\n"
+      "}\n";
+  GLuint p;
+  reset();
+  if (!(p = frag(fs))) return;
+  glUseProgram(p);
+  glUniform1f(glGetUniformLocation(p, "zero"), 0.0f);
+  quad();
+  glUseProgram(0);
+  expect("the built-in functions of GLSL 1.30", 32, 32, 0x00FF00, 0);
+  glDeleteProgram(p);
 }
 
 /* Tests switch: fall through, default, break, and continue in a loop. */
@@ -542,7 +668,9 @@ int main(int argc, char **argv) {
   ctx = make_context(0);
   test_integers();
   test_exact();
+  test_int_attribs();
   test_textures();
+  test_builtins();
   test_switch();
   test_interpolation();
   test_fragouts();

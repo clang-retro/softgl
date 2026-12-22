@@ -608,8 +608,13 @@ GLSL 1.30:
   bit. Thus an integer keeps its value also when its bits are the bits
   of a float NaN, on all processors. A `bool` is a float value (1 or
   0).
-- An `int` or a `uint` vertex input gets the value of its attribute,
-  cut toward 0 (the attributes hold float values).
+- An `int` or a `uint` vertex input gets the 32 bits of an attribute
+  from `glVertexAttribI*` or from an array of `glVertexAttribIPointer`.
+  It gets the value of an attribute from `glVertexAttrib*` cut toward 0.
+  `glGetVertexAttribIiv` and `glGetVertexAttribIuiv` give the bits back.
+  The attributes that are also fixed attributes (0, 2 to 5, and 8 and
+  more) hold float values, so their integers are exact only to 2^24.
+  `glLinkProgram` puts integer inputs at the other attributes first.
 - The integer operators: `%`, `&`, `|`, `^`, `~`, `<<` and `>>`, and
   their compound assignments. The two operands of `&`, `|`, `^` and
   `%` have the same signedness. `>>` of an `int` keeps the sign.
@@ -639,6 +644,12 @@ GLSL 1.30:
   `GL_INVALID_OPERATION`.
 - A `precision` statement and the precision qualifiers change
   nothing.
+- The new built-in functions: `sinh`, `cosh`, `tanh`, `asinh`, `acosh`,
+  `atanh`, `trunc`, `round`, `roundEven`, `modf`, `isnan` and `isinf`.
+  `abs`, `sign`, `min`, `max` and `clamp` also take `int`, and `min`,
+  `max` and `clamp` also take `uint`. `mix` also takes a `bvec`
+  selector. `lessThan`, `equal` and the other vector comparisons also
+  take `ivec` and `uvec`.
 
 - The texture functions of GLSL 1.30 for `sampler1D`, `sampler2D`,
   `sampler3D`, `samplerCube`, `sampler1DArray` and `sampler2DArray`
@@ -652,9 +663,8 @@ GLSL 1.30:
   filter. A coordinate outside the level gives the texel of the wrap
   mode.
 
-The integer vertex attributes, `gl_ClipDistance`, `textureOffset`,
-`textureGrad`, the shadow samplers of cube maps and arrays, and the new
-built-in functions are not available yet.
+`gl_ClipDistance`, `textureOffset`, `textureGrad` and the shadow
+samplers of cube maps and arrays are not available yet.
 `glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.20` until they are.
 
 Limits:
@@ -1567,8 +1577,8 @@ values that OpenGL gives back:
   (also its errors and a display list) and the core names of the
   generic vertex attributes. The output is `PASS softgl gl20`.
 - `tests/glsl130.c`: GLSL 1.30: `uint` and the integer operators,
-  exact 32-bit integers, the texture functions and the integer
-  samplers, `switch`, `flat` and `noperspective` varyings, the outputs of a
+  exact 32-bit integers, the integer attributes, the texture functions
+  and the integer samplers, the new built-in functions, `switch`, `flat` and `noperspective` varyings, the outputs of a
   fragment shader into two draw buffers, `gl_VertexID`, the `uint`
   uniforms, and the compile and link errors. The output is
   `PASS softgl glsl130`.

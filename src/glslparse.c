@@ -1837,7 +1837,9 @@ static const struct {
     {"texture1DArrayLod", BF_TEXTURE1DARRAYLOD}, {"texture2DArray", BF_TEXTURE2DARRAY},
     {"texture2DArrayLod", BF_TEXTURE2DARRAYLOD}, {"texture", BF_TEXTURE}, {"textureProj", BF_TEXTUREPROJ},
     {"textureLod", BF_TEXTURELOD}, {"textureProjLod", BF_TEXTUREPROJLOD}, {"texelFetch", BF_TEXELFETCH},
-    {"textureSize", BF_TEXTURESIZE}, {"dFdx", BF_DFDX}, {"dFdy", BF_DFDY}, {"fwidth", BF_FWIDTH},
+    {"textureSize", BF_TEXTURESIZE}, {"sinh", BF_SINH}, {"cosh", BF_COSH}, {"tanh", BF_TANH},
+    {"asinh", BF_ASINH}, {"acosh", BF_ACOSH}, {"atanh", BF_ATANH}, {"trunc", BF_TRUNC}, {"round", BF_ROUND},
+    {"roundEven", BF_ROUNDEVEN}, {"isnan", BF_ISNAN}, {"isinf", BF_ISINF}, {"modf", BF_MODF}, {"dFdx", BF_DFDX}, {"dFdy", BF_DFDY}, {"fwidth", BF_FWIDTH},
     {"noise1", BF_NOISE1}, {"noise2", BF_NOISE2}, {"noise3", BF_NOISE3}, {"noise4", BF_NOISE4},
     {"transpose", BF_TRANSPOSE}, {"outerProduct", BF_OUTERPRODUCT},
 };
@@ -2356,6 +2358,35 @@ static void builtin_protos(sgl_strbuf *b, int stage, int version) {
   }
 }
 
+/* GLSL 1.30: adds the prototypes of the new built-in functions to b:
+ * the hyperbolic and rounding functions, isnan, isinf and modf, the int
+ * and uint forms of abs, sign, min, max and clamp, mix with a bool
+ * selector and the uvec comparisons. */
+static void builtin130_protos(sgl_strbuf *b) {
+  static const char *const gen[] = {"float", "vec2", "vec3", "vec4"}, *const gi[] = {"int", "ivec2", "ivec3", "ivec4"},
+                           *const gu[] = {"uint", "uvec2", "uvec3", "uvec4"},
+                           *const gb[] = {"bool", "bvec2", "bvec3", "bvec4"};
+  static const char *const unary[] = {"sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "trunc", "round",
+                                      "roundEven", NULL};
+  static const char *const cmp[] = {"lessThan", "lessThanEqual", "greaterThan", "greaterThanEqual", "equal",
+                                    "notEqual", NULL};
+  int i, k;
+  for (i = 0; i < 4; i++) {
+    const char *g = gen[i], *n = gi[i], *u = gu[i], *bo = gb[i];
+    for (k = 0; unary[k]; k++) sgl_strbuf_printf(b, "%s %s(%s);", g, unary[k], g);
+    sgl_strbuf_printf(b, "%s isnan(%s);%s isinf(%s);%s modf(%s,out %s);", bo, g, bo, g, g, g, g);
+    sgl_strbuf_printf(b, "%s mix(%s,%s,%s);", g, g, g, bo);
+    sgl_strbuf_printf(b, "%s abs(%s);%s sign(%s);", n, n, n, n);
+    sgl_strbuf_printf(b, "%s min(%s,%s);%s max(%s,%s);%s clamp(%s,%s,%s);", n, n, n, n, n, n, n, n, n, n);
+    sgl_strbuf_printf(b, "%s min(%s,%s);%s max(%s,%s);%s clamp(%s,%s,%s);", u, u, u, u, u, u, u, u, u, u);
+    if (i > 0) {
+      sgl_strbuf_printf(b, "%s min(%s,int);%s max(%s,int);%s clamp(%s,int,int);", n, n, n, n, n, n);
+      sgl_strbuf_printf(b, "%s min(%s,uint);%s max(%s,uint);%s clamp(%s,uint,uint);", u, u, u, u, u, u);
+      for (k = 0; cmp[k]; k++) sgl_strbuf_printf(b, "%s %s(%s,%s);", bo, cmp[k], u, u);
+    }
+  }
+}
+
 /* GLSL 1.30: adds the prototypes of the texture functions of all the
  * samplers to b (bias forms in the fragment stage only). */
 static void texture130_protos(sgl_strbuf *b, int stage) {
@@ -2489,7 +2520,10 @@ static void prelude_text(sgl_strbuf *b, int stage, int version) {
   }
   if (version >= 130 && stage == 0) sgl_strbuf_printf(b, "attribute int gl_VertexID;");
   builtin_protos(b, stage, version);
-  if (version >= 130) texture130_protos(b, stage);
+  if (version >= 130) {
+    builtin130_protos(b);
+    texture130_protos(b, stage);
+  }
 }
 
 /* The built-in variables and their numbers. */

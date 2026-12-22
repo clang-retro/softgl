@@ -1627,6 +1627,16 @@ static opnd builtin(gen *g, glsl_node *n) {
   opnd a[3], r;
   glsl_node *x;
   int nargs = 0, i, rows = comps(&n->type), bf = n->op;
+  if (bf == BF_MODF) {
+    /* GLSL 1.30: the whole part goes to the out argument; the result is
+     * the fraction, with the sign of the value. */
+    opnd v = value(g, n->list), w = new_temp(g, n->type);
+    r = new_temp(g, n->type);
+    emit_fn(g, FN_TRUNC, dst(RF_TEMP, w.index, mask_n(rows)), sv(&v, rows), sk(0), 0);
+    emit2(g, OP_SUB, dst(RF_TEMP, r.index, mask_n(rows)), sv(&v, rows), sv(&w, rows));
+    store(g, place(g, n->list->next), w);
+    return r;
+  }
   for (x = n->list; x && nargs < 3; x = x->next) {
     if (x->type.base == B_SAMPLER)
       a[nargs++] = place(g, x);
@@ -1659,19 +1669,58 @@ static opnd builtin(gen *g, glsl_node *n) {
       case BF_LOG2: emit_fn(g, FN_LOG2, d, sv(&a[0], rows), sk(0), 0); break;
       case BF_SQRT: emit_fn(g, FN_SQRT, d, sv(&a[0], rows), sk(0), 0); break;
       case BF_INVERSESQRT: emit_fn(g, FN_RSQ, d, sv(&a[0], rows), sk(0), 0); break;
-      case BF_ABS: emit1(g, OP_ABS, d, sv(&a[0], rows)); break;
-      case BF_SIGN: emit_fn(g, FN_SIGN, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_ABS:
+        if (is_int_base(n->type.base))
+          emit_iop(g, IOP_ABS, d, sv(&a[0], rows), sk(0));
+        else
+          emit1(g, OP_ABS, d, sv(&a[0], rows));
+        break;
+      case BF_SIGN:
+        if (is_int_base(n->type.base))
+          emit_iop(g, IOP_SIGN, d, sv(&a[0], rows), sk(0));
+        else
+          emit_fn(g, FN_SIGN, d, sv(&a[0], rows), sk(0), 0);
+        break;
+      case BF_SINH: emit_fn(g, FN_SINH, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_COSH: emit_fn(g, FN_COSH, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_TANH: emit_fn(g, FN_TANH, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_ASINH: emit_fn(g, FN_ASINH, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_ACOSH: emit_fn(g, FN_ACOSH, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_ATANH: emit_fn(g, FN_ATANH, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_TRUNC: emit_fn(g, FN_TRUNC, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_ROUND: emit_fn(g, FN_ROUND, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_ROUNDEVEN: emit_fn(g, FN_ROUNDEVEN, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_ISNAN: emit_fn(g, FN_ISNAN, d, sv(&a[0], rows), sk(0), 0); break;
+      case BF_ISINF: emit_fn(g, FN_ISINF, d, sv(&a[0], rows), sk(0), 0); break;
       case BF_FLOOR: emit1(g, OP_FLR, d, sv(&a[0], rows)); break;
       case BF_CEIL: emit_fn(g, FN_CEIL, d, sv(&a[0], rows), sk(0), 0); break;
       case BF_FRACT: emit1(g, OP_FRC, d, sv(&a[0], rows)); break;
       case BF_MOD: emit_fn(g, FN_MOD, d, sv(&a[0], rows), sv(&a[1], rows), 1); break;
-      case BF_MIN: emit2(g, OP_MIN, d, sv(&a[0], rows), sv(&a[1], rows)); break;
-      case BF_MAX: emit2(g, OP_MAX, d, sv(&a[0], rows), sv(&a[1], rows)); break;
-      case BF_CLAMP:
-        emit2(g, OP_MAX, d, sv(&a[0], rows), sv(&a[1], rows));
-        emit2(g, OP_MIN, d, sv(&r, rows), sv(&a[2], rows));
+      case BF_MIN: case BF_MAX: case BF_CLAMP:
+        if (is_int_base(n->type.base)) {
+          /* The uint forms follow the int forms. */
+          int u = n->type.base == B_UINT;
+          if (bf == BF_MIN)
+            emit_iop(g, IOP_MIN + u, d, sv(&a[0], rows), sv(&a[1], rows));
+          else
+            emit_iop(g, IOP_MAX + u, d, sv(&a[0], rows), sv(&a[1], rows));
+          if (bf == BF_CLAMP) emit_iop(g, IOP_MIN + u, d, sv(&r, rows), sv(&a[2], rows));
+        } else {
+          emit2(g, bf == BF_MIN ? OP_MIN : OP_MAX, d, sv(&a[0], rows), sv(&a[1], rows));
+          if (bf == BF_CLAMP) emit2(g, OP_MIN, d, sv(&r, rows), sv(&a[2], rows));
+        }
         break;
-      case BF_MIX: emit(g, OP_LRP, d, sv(&a[2], rows), sv(&a[1], rows), sv(&a[0], rows)); break;
+      case BF_MIX:
+        if (a[2].type.base == B_BOOL) {
+          /* GLSL 1.30: y where the bool is true, else x. CMP takes b
+           * where its first source is less than 0: the negated bool. */
+          src_op sel = sv(&a[2], rows);
+          sel.neg = 0xF;
+          emit(g, OP_CMP, d, sel, sv(&a[1], rows), sv(&a[0], rows));
+        } else {
+          emit(g, OP_LRP, d, sv(&a[2], rows), sv(&a[1], rows), sv(&a[0], rows));
+        }
+        break;
       case BF_STEP: emit2(g, OP_SGE, d, sv(&a[1], rows), sv(&a[0], rows)); break;
       case BF_SMOOTHSTEP: {
         /* t = clamp((x - e0) / (e1 - e0), 0, 1); t * t * (3 - 2 t). */

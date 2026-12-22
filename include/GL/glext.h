@@ -2548,6 +2548,29 @@ GLAPI void APIENTRY glUniform2uiv(GLint location, GLsizei count, const GLuint *v
 GLAPI void APIENTRY glUniform3uiv(GLint location, GLsizei count, const GLuint *value);
 GLAPI void APIENTRY glUniform4uiv(GLint location, GLsizei count, const GLuint *value);
 GLAPI void APIENTRY glGetUniformuiv(GLuint program, GLint location, GLuint *params);
+GLAPI void APIENTRY glVertexAttribI1i(GLuint index, GLint x);
+GLAPI void APIENTRY glVertexAttribI2i(GLuint index, GLint x, GLint y);
+GLAPI void APIENTRY glVertexAttribI3i(GLuint index, GLint x, GLint y, GLint z);
+GLAPI void APIENTRY glVertexAttribI4i(GLuint index, GLint x, GLint y, GLint z, GLint w);
+GLAPI void APIENTRY glVertexAttribI1iv(GLuint index, const GLint *v);
+GLAPI void APIENTRY glVertexAttribI2iv(GLuint index, const GLint *v);
+GLAPI void APIENTRY glVertexAttribI3iv(GLuint index, const GLint *v);
+GLAPI void APIENTRY glVertexAttribI4iv(GLuint index, const GLint *v);
+GLAPI void APIENTRY glVertexAttribI1ui(GLuint index, GLuint x);
+GLAPI void APIENTRY glVertexAttribI2ui(GLuint index, GLuint x, GLuint y);
+GLAPI void APIENTRY glVertexAttribI3ui(GLuint index, GLuint x, GLuint y, GLuint z);
+GLAPI void APIENTRY glVertexAttribI4ui(GLuint index, GLuint x, GLuint y, GLuint z, GLuint w);
+GLAPI void APIENTRY glVertexAttribI1uiv(GLuint index, const GLuint *v);
+GLAPI void APIENTRY glVertexAttribI2uiv(GLuint index, const GLuint *v);
+GLAPI void APIENTRY glVertexAttribI3uiv(GLuint index, const GLuint *v);
+GLAPI void APIENTRY glVertexAttribI4uiv(GLuint index, const GLuint *v);
+GLAPI void APIENTRY glVertexAttribI4bv(GLuint index, const GLbyte *v);
+GLAPI void APIENTRY glVertexAttribI4sv(GLuint index, const GLshort *v);
+GLAPI void APIENTRY glVertexAttribI4ubv(GLuint index, const GLubyte *v);
+GLAPI void APIENTRY glVertexAttribI4usv(GLuint index, const GLushort *v);
+GLAPI void APIENTRY glVertexAttribIPointer(GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer);
+GLAPI void APIENTRY glGetVertexAttribIiv(GLuint index, GLenum pname, GLint *params);
+GLAPI void APIENTRY glGetVertexAttribIuiv(GLuint index, GLenum pname, GLuint *params);
 
 #ifdef __cplusplus
 }
