@@ -61,7 +61,7 @@ The status words are:
 | 3.0 | `glColorMaski`, `glEnablei`, `glGetIntegeri_v` and the other indexed functions | Done | `tests/gl30.c`. The mask and the blending of each draw buffer. |
 | 3.0 | `glClearBuffer` | Done | `tests/gl30.c`, `tests/fbowide.c`. |
 | 3.0 | Float and integer render targets, `glClampColor` | Done | `tests/fbowide.c`. The vertex colors are always clamped. |
-| 3.0 | `glGetStringi`, `GL_NUM_EXTENSIONS`, `GL_MAJOR_VERSION`, `GL_MINOR_VERSION` | Done | `tests/gl30.c`. The version stays 2.1 until all of OpenGL 3.0 is done. |
+| 3.0 | `glGetStringi`, `GL_NUM_EXTENSIONS`, `GL_MAJOR_VERSION`, `GL_MINOR_VERSION` | Done | `tests/gl30.c`. `glGetString(GL_VERSION)` gives `3.0.0`. |
 | 3.0 | R and RG textures, RGTC | Done | `tests/texformats.c`. Each component keeps 8 bits. An R or RG texture can be a color attachment. |
 | 3.0 | Depth-stencil textures and renderbuffers, float depth | Done | `tests/texformats.c`. `GL_DEPTH_STENCIL_ATTACHMENT`, `GL_UNSIGNED_INT_24_8`. A float depth keeps 30 bits. |
 | 3.0 | Float and integer textures, packed float formats, half-float pixels | Done | `tests/texformats.c`. The samplers of the programs read the values. The fixed function reads them clamped to 8 bits. |

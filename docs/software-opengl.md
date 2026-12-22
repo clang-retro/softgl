@@ -28,11 +28,13 @@ To remove the generic implementation, compile with
 
 ## What the renderer does
 
-The renderer gives all of OpenGL 2.1, with the imaging subset of
-OpenGL 1.2 and GLSL 1.20. It exports the OpenGL 1.1 functions, as
+The renderer gives all of OpenGL 3.0, with the imaging subset of
+OpenGL 1.2 and GLSL 1.30. It exports the OpenGL 1.1 functions, as
 `opengl32.dll` of Windows NT 4.0 exports them:
 
-- `glGetString(GL_VERSION)` gives `2.1.0`.
+- `glGetString(GL_VERSION)` gives `3.0.0`. `GL_MAJOR_VERSION` is 3 and
+  `GL_MINOR_VERSION` is 0. `GL_CONTEXT_FLAGS` is 0: the context has
+  all the functions of OpenGL 3.0 and of the versions before it.
   `glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.30` (refer to
   "GLSL 1.30").
   `glGetString(GL_RENDERER)` gives `clang-retro Generic`.
@@ -478,8 +480,8 @@ The fragment shaders of ATI (`GL_ATI_fragment_shader`):
 
 ### GLSL
 
-softgl has GLSL 1.20 and the shader and program objects of OpenGL 2.0
-and 2.1.
+softgl has GLSL 1.30 (refer to "GLSL 1.30") and the shader and
+program objects of OpenGL 2.0 to 3.0.
 It also has the same functions with the names of
 `GL_ARB_shader_objects`, `GL_ARB_vertex_shader`,
 `GL_ARB_fragment_shader` and `GL_ARB_shading_language_100`. It also

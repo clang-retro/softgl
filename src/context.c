@@ -16,7 +16,7 @@ SGL_THREAD const struct sgl_dispatch *sgl_cur = &sgl_nop_table;
  * minor numbers ("2.0"); programs compare them. */
 static const char kVendor[] = "clang-retro";
 static const char kRenderer[] = "clang-retro Generic";
-static const char kVersion[] = "2.1.0";
+static const char kVersion[] = "3.0.0";
 static const char kShadingLanguageVersion[] = "1.30";
 static const char kExtensions[] =
     "GL_WIN_swap_hint GL_EXT_bgra GL_EXT_paletted_texture GL_EXT_vertex_array "
