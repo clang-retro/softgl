@@ -16,7 +16,7 @@ SGL_THREAD const struct sgl_dispatch *sgl_cur = &sgl_nop_table;
  * minor numbers ("2.0"); programs compare them. */
 static const char kVendor[] = "clang-retro";
 static const char kRenderer[] = "clang-retro Generic";
-static const char kVersion[] = "2.1.0";
+static const char kVersion[] = "3.0.0";
 static const char kShadingLanguageVersion[] = "1.30";
 static const char kExtensions[] =
     "GL_WIN_swap_hint GL_EXT_bgra GL_EXT_paletted_texture GL_EXT_vertex_array "
@@ -39,7 +39,8 @@ static const char kExtensions[] =
     "GL_SGIS_multitexture GL_SGIS_texture_border_clamp GL_IBM_texture_mirrored_repeat "
     "GL_NV_texgen_reflection GL_EXT_clip_volume_hint GL_ARB_imaging GL_SGI_color_table "
     "GL_SGI_color_matrix GL_EXT_convolution GL_EXT_histogram GL_EXT_stencil_two_side "
-    "GL_ATI_separate_stencil GL_ARB_vertex_program GL_ARB_fragment_program GL_EXT_framebuffer_object GL_ARB_pixel_buffer_object "
+    "GL_ATI_separate_stencil GL_ARB_vertex_program GL_ARB_fragment_program GL_EXT_framebuffer_object GL_EXT_framebuffer_blit "
+    "GL_EXT_framebuffer_multisample GL_ARB_pixel_buffer_object "
     "GL_NV_register_combiners GL_NV_register_combiners2 GL_NV_vertex_program GL_NV_vertex_program1_1 "
     "GL_ATI_fragment_shader GL_ARB_shader_objects GL_ARB_vertex_shader GL_ARB_fragment_shader "
     "GL_ARB_shading_language_100 GL_ATI_texture_env_combine3 GL_EXT_texture_mirror_clamp "
@@ -415,6 +416,9 @@ sgl_context *sgl_create_context(sgl_context *share) {
   c->table = &sgl_exec_table;
   c->error = GL_NO_ERROR;
   init_attrib(&c->a);
+  c->clamp_vertex = GL_TRUE;
+  c->clamp_fragment = GL_FIXED_ONLY;
+  c->clamp_read = GL_FIXED_ONLY;
   c->shared_palette_format = GL_RGBA;
   c->shared_palette_serial = sgl_new_serial();
   sgl_init_client(&c->c);
@@ -983,14 +987,34 @@ void APIENTRY sgl_Scissor(GLint x, GLint y, GLsizei w, GLsizei h) {
   c->a.scissor[3] = h;
 }
 
-/* glClearColor: sets the color that glClear gives. */
+/* glClearColor: sets the color that glClear gives. OpenGL 3.0: the
+ * color is not clamped, because a float color buffer keeps values
+ * outside [0, 1]. An 8-bit buffer clamps it. */
 void APIENTRY sgl_ClearColor(GLclampf r, GLclampf g, GLclampf b, GLclampf a) {
   sgl_context *c = outside();
   if (!c) return;
-  c->a.clear_color[0] = sgl_clamp01(r);
-  c->a.clear_color[1] = sgl_clamp01(g);
-  c->a.clear_color[2] = sgl_clamp01(b);
-  c->a.clear_color[3] = sgl_clamp01(a);
+  c->a.clear_color[0] = r;
+  c->a.clear_color[1] = g;
+  c->a.clear_color[2] = b;
+  c->a.clear_color[3] = a;
+}
+
+/* glClampColor (OpenGL 3.0): sets the clamp of the vertex colors, of
+ * the fragment colors or of the colors of glReadPixels to GL_TRUE,
+ * GL_FALSE or GL_FIXED_ONLY (clamp for 8-bit buffers only). */
+void APIENTRY sgl_ClampColor(GLenum target, GLenum clamp) {
+  sgl_context *c = outside();
+  if (!c) return;
+  if (clamp != GL_TRUE && clamp != GL_FALSE && clamp != GL_FIXED_ONLY) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  switch (target) {
+    case GL_CLAMP_VERTEX_COLOR: c->clamp_vertex = clamp; break;
+    case GL_CLAMP_FRAGMENT_COLOR: c->clamp_fragment = clamp; break;
+    case GL_CLAMP_READ_COLOR: c->clamp_read = clamp; break;
+    default: sgl_error(GL_INVALID_ENUM); break;
+  }
 }
 
 /* glClearDepth: sets the depth that glClear gives. */
@@ -1423,7 +1447,12 @@ void APIENTRY sgl_DrawBuffers(GLsizei n, const GLenum *bufs) {
 /* glReadBuffer: sets the buffer to read from. */
 void APIENTRY sgl_ReadBuffer(GLenum mode) {
   sgl_context *c = outside();
-  if (c && buffer_ok(c, mode)) c->a.read_buffer = mode;
+  sgl_fb_swap s;
+  if (!c) return;
+  /* OpenGL 3.0: the read buffer of the read framebuffer. */
+  sgl_fb_read_begin(c, &s);
+  if (buffer_ok(c, mode)) c->a.read_buffer = mode;
+  sgl_fb_read_end(c, &s);
 }
 
 /* glFlush: the renderer draws at once; only a back end can have work
@@ -2065,6 +2094,9 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
       *kind = Q_FLOAT;
       return 3;
     case GL_MAX_TEXTURE_LOD_BIAS: v[0] = SGL_MAX_LOD_BIAS; *kind = Q_FLOAT; return 1;
+    case GL_CLAMP_VERTEX_COLOR: v[0] = (GLfloat)c->clamp_vertex; *kind = Q_ENUM; return 1;
+    case GL_CLAMP_FRAGMENT_COLOR: v[0] = (GLfloat)c->clamp_fragment; *kind = Q_ENUM; return 1;
+    case GL_CLAMP_READ_COLOR: v[0] = (GLfloat)c->clamp_read; *kind = Q_ENUM; return 1;
     case GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT: v[0] = SGL_MAX_ANISOTROPY; *kind = Q_FLOAT; return 1;
     case GL_GENERATE_MIPMAP_HINT: v[0] = a->hint_mipmap; *kind = Q_ENUM; return 1;
     case GL_CURRENT_PROGRAM: case GL_MAX_VERTEX_UNIFORM_COMPONENTS: case GL_MAX_FRAGMENT_UNIFORM_COMPONENTS:
@@ -2145,7 +2177,7 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_FOG_COORDINATE_ARRAY_STRIDE: v[0] = c->c.fog.stride; return 1;
     case GL_LOGIC_OP_MODE: v[0] = a->logic_op; *kind = Q_ENUM; return 1;
     case GL_DRAW_BUFFER: v[0] = a->draw_buffers[0]; *kind = Q_ENUM; return 1;
-    case GL_READ_BUFFER: v[0] = a->read_buffer; *kind = Q_ENUM; return 1;
+    case GL_READ_BUFFER: v[0] = sgl_fb_read_buffer(c); *kind = Q_ENUM; return 1;
     case GL_COLOR_WRITEMASK:
       for (i = 0; i < 4; i++) v[i] = a->color_mask[i];
       *kind = Q_BOOL;
@@ -2238,8 +2270,8 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_POLYGON_SMOOTH_HINT: v[0] = a->hint_polygon; *kind = Q_ENUM; return 1;
     case GL_FOG_HINT: v[0] = a->hint_fog; *kind = Q_ENUM; return 1;
     case GL_TEXTURE_COMPRESSION_HINT: v[0] = a->hint_compression; *kind = Q_ENUM; return 1;
-    case GL_SAMPLE_BUFFERS: v[0] = c->ms_samples && !c->fbo ? 1 : 0; return 1;
-    case GL_SAMPLES: v[0] = c->fbo ? 0 : c->ms_samples; return 1;
+    case GL_SAMPLE_BUFFERS: v[0] = sgl_fb_samples(c) ? 1 : 0; return 1;
+    case GL_SAMPLES: v[0] = sgl_fb_samples(c); return 1;
     case GL_SAMPLE_COVERAGE_VALUE: v[0] = a->sample_coverage; *kind = Q_FLOAT; return 1;
     case GL_SAMPLE_COVERAGE_INVERT: v[0] = a->sample_invert; *kind = Q_BOOL; return 1;
     case GL_NUM_COMPRESSED_TEXTURE_FORMATS: v[0] = 6; return 1;

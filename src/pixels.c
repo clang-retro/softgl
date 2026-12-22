@@ -1395,12 +1395,33 @@ static void clear_color(sgl_context *c, uint32_t *color, long rowpixels, int x0,
   }
 }
 
+/* Clears [x0, x1) x [y0, y1) of the float and integer draw buffers
+ * (OpenGL 3.0) to v: the bits of 4 floats, or 4 integers. buf is the
+ * draw buffer, or -1 for all. */
+static void clear_wide(sgl_context *c, int buf, const uint32_t v[4], int x0, int y0, int x1, int y1) {
+  int k, x, y;
+  for (k = 0; k < SGL_MAX_DRAW_BUFFERS; k++) {
+    const sgl_wide_draw *wd = &c->wide_draw[k];
+    uint32_t *color = k ? c->mrt_color[k] : c->color;
+    long rp = k ? c->mrt_rowpixels[k] : c->rowpixels;
+    if (!wd->wide || (buf >= 0 && buf != k)) continue;
+    for (y = y0; y < y1; y++) {
+      long row = (long)(c->height - 1 - y);
+      for (x = x0; x < x1; x++)
+        sgl_wide_put(wd->f, wd->wide + (row * wd->rowpixels + x) * 4, color + row * rp + x, v,
+                     k ? c->a.color_mask_i[k] : c->a.color_mask, 0);
+    }
+  }
+}
+
 /* Sets the buffers in mask to clear values, in the scissor box: the
  * color buffers to color cc, the depth buffer to depth and the stencil
  * buffer to stencil. buf is the draw buffer of the color, or -1 for all
- * the draw buffers (glClear). This is glClear and glClearBuffer. */
-static void clear_buffers(sgl_context *c, GLbitfield mask, int buf, const GLfloat *cc, GLdouble depth,
-                          GLint stencil) {
+ * the draw buffers (glClear). bits is NULL, or the integer color of
+ * glClearBufferiv and glClearBufferuiv for the integer buffers. This is
+ * glClear and glClearBuffer. */
+static void clear_buffers(sgl_context *c, GLbitfield mask, int buf, const GLfloat *cc, const uint32_t *bits,
+                          GLdouble depth, GLint stencil) {
   int x0 = 0, y0 = 0, x1, y1, x, y, s, planes;
   /* No wait for the back end yet: a buffer that the back end clears
    * itself need not come back from the hardware first. */
@@ -1413,7 +1434,7 @@ static void clear_buffers(sgl_context *c, GLbitfield mask, int buf, const GLfloa
   if (x0 >= x1 || y0 >= y1) return;
   if ((mask & GL_STENCIL_BUFFER_BIT) && !sgl_need_stencil(c)) mask &= ~(GLbitfield)GL_STENCIL_BUFFER_BIT;
   /* Multisample: the window buffers have a plane for each sample. */
-  planes = c->ms_color && !c->fbo ? SGL_MS_SAMPLES : 1;
+  planes = c->ms_color ? SGL_MS_SAMPLES : 1;
   if (c->be && c->be->clear && planes == 1 && buf < 0)
     mask &= ~(GLbitfield)backend_clear(c, mask, x0, y0, x1, y1);
   if (!mask) return;
@@ -1437,6 +1458,17 @@ static void clear_buffers(sgl_context *c, GLbitfield mask, int buf, const GLfloa
       v = clear_value(c, cc, c->a.color_mask_i[k], &keep);
       keep |= c->fmt_keep[k];
       clear_color(c, c->mrt_color[k], c->mrt_rowpixels[k], x0, y0, x1, y1, v, keep);
+    }
+    if (c->wide_any) {
+      uint32_t w[4];
+      if (bits) {
+        memcpy(w, bits, sizeof w);
+      } else {
+        GLfloat f[4];
+        for (k = 0; k < 4; k++) f[k] = c->clamp_fragment == GL_TRUE ? sgl_clamp01(cc[k]) : cc[k];
+        memcpy(w, f, sizeof w);
+      }
+      clear_wide(c, buf, w, x0, y0, x1, y1);
     }
   }
   if ((mask & GL_DEPTH_BUFFER_BIT) && c->a.depth_mask && c->depth) {
@@ -1471,12 +1503,14 @@ void APIENTRY sgl_Clear(GLbitfield mask) {
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
-  clear_buffers(c, mask, -1, c->a.clear_color, c->a.clear_depth, c->a.stencil_clear);
+  clear_buffers(c, mask, -1, c->a.clear_color, NULL, c->a.clear_depth, c->a.stencil_clear);
 }
 
 /* Does glClearBuffer with the color value rgba (NULL for a buffer that
- * is not GL_COLOR), the depth and the stencil value. */
-static void clear_buffer(GLenum buffer, GLint drawbuffer, const GLfloat *rgba, GLdouble depth, GLint stencil) {
+ * is not GL_COLOR), the integer color bits (NULL for a float color), the
+ * depth and the stencil value. */
+static void clear_buffer(GLenum buffer, GLint drawbuffer, const GLfloat *rgba, const uint32_t *bits, GLdouble depth,
+                         GLint stencil) {
   sgl_context *c = sgl_ctx;
   GLbitfield mask;
   if (c->prim != SGL_NO_PRIM) {
@@ -1494,31 +1528,31 @@ static void clear_buffer(GLenum buffer, GLint drawbuffer, const GLfloat *rgba, G
     sgl_error(GL_INVALID_VALUE);
     return;
   }
-  clear_buffers(c, mask, drawbuffer, rgba, depth, stencil);
+  clear_buffers(c, mask, drawbuffer, rgba, bits, depth, stencil);
 }
 
 /* glClearBufferfv (OpenGL 3.0): clears one color buffer, or the depth
  * buffer. */
 void APIENTRY sgl_ClearBufferfv(GLenum buffer, GLint drawbuffer, const GLfloat *value) {
   if (buffer == GL_COLOR)
-    clear_buffer(buffer, drawbuffer, value, 0.0, 0);
+    clear_buffer(buffer, drawbuffer, value, NULL, 0.0, 0);
   else if (buffer == GL_DEPTH)
-    clear_buffer(buffer, drawbuffer, NULL, value[0], 0);
+    clear_buffer(buffer, drawbuffer, NULL, NULL, value[0], 0);
   else
     sgl_error(GL_INVALID_ENUM);
 }
 
 /* Clears with the integer values v of glClearBufferiv or
- * glClearBufferuiv. The color buffers have no integer formats, thus an
- * integer color becomes a float. */
-static void clear_buffer_ints(GLenum buffer, GLint drawbuffer, const GLdouble *v) {
+ * glClearBufferuiv, whose bits are bits. An integer buffer takes the
+ * bits; an 8-bit buffer takes the values as floats. */
+static void clear_buffer_ints(GLenum buffer, GLint drawbuffer, const GLdouble *v, const uint32_t *bits) {
   GLfloat rgba[4];
   int i;
   if (buffer == GL_COLOR) {
     for (i = 0; i < 4; i++) rgba[i] = (GLfloat)v[i];
-    clear_buffer(buffer, drawbuffer, rgba, 0.0, 0);
+    clear_buffer(buffer, drawbuffer, rgba, bits, 0.0, 0);
   } else {
-    clear_buffer(buffer, drawbuffer, NULL, 0.0, (GLint)v[0]);
+    clear_buffer(buffer, drawbuffer, NULL, NULL, 0.0, (GLint)v[0]);
   }
 }
 
@@ -1526,25 +1560,33 @@ static void clear_buffer_ints(GLenum buffer, GLint drawbuffer, const GLdouble *v
  * stencil buffer. */
 void APIENTRY sgl_ClearBufferiv(GLenum buffer, GLint drawbuffer, const GLint *value) {
   GLdouble v[4];
+  uint32_t bits[4] = {0, 0, 0, 0};
   int i;
   if (buffer != GL_COLOR && buffer != GL_STENCIL) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
-  for (i = 0; i < (buffer == GL_COLOR ? 4 : 1); i++) v[i] = value[i];
-  clear_buffer_ints(buffer, drawbuffer, v);
+  for (i = 0; i < (buffer == GL_COLOR ? 4 : 1); i++) {
+    v[i] = value[i];
+    bits[i] = (uint32_t)value[i];
+  }
+  clear_buffer_ints(buffer, drawbuffer, v, bits);
 }
 
 /* glClearBufferuiv (OpenGL 3.0): clears one color buffer. */
 void APIENTRY sgl_ClearBufferuiv(GLenum buffer, GLint drawbuffer, const GLuint *value) {
   GLdouble v[4];
+  uint32_t bits[4];
   int i;
   if (buffer != GL_COLOR) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
-  for (i = 0; i < 4; i++) v[i] = value[i];
-  clear_buffer_ints(buffer, drawbuffer, v);
+  for (i = 0; i < 4; i++) {
+    v[i] = value[i];
+    bits[i] = value[i];
+  }
+  clear_buffer_ints(buffer, drawbuffer, v, bits);
 }
 
 /* glClearBufferfi (OpenGL 3.0): clears the depth and the stencil
@@ -1554,7 +1596,7 @@ void APIENTRY sgl_ClearBufferfi(GLenum buffer, GLint drawbuffer, GLfloat depth, 
     sgl_error(GL_INVALID_ENUM);
     return;
   }
-  clear_buffer(buffer, drawbuffer, NULL, depth, stencil);
+  clear_buffer(buffer, drawbuffer, NULL, NULL, depth, stencil);
 }
 
 /* Gives the raster position z as the z of the rasterizer. */
@@ -1595,7 +1637,7 @@ static void rect_pixel(sgl_context *c, int kind, int x, int y, uint32_t z, const
       /* A stencil image goes to the stencil buffer, in the scissor box. */
       int x0 = x, y0 = y, x1 = x + 1, y1 = y + 1;
       size_t i;
-      int s, planes = c->ms_color && !c->fbo ? SGL_MS_SAMPLES : 1;
+      int s, planes = sgl_fb_samples(c) ? SGL_MS_SAMPLES : 1;
       uint8_t w = (uint8_t)c->a.stencil_writemask;
       sgl_clip_rect(c, &x0, &y0, &x1, &y1);
       if (x0 >= x1 || y0 >= y1 || !c->stencil) break;
@@ -1929,12 +1971,60 @@ void APIENTRY sgl_ReadnPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum for
  * software context is never lost. */
 GLenum APIENTRY sgl_GetGraphicsResetStatus(void) { return GL_NO_ERROR; }
 
-/* glReadPixels: reads a rectangle of the color, depth or stencil buffer. */
-void APIENTRY sgl_ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type,
-                             void *pixels) {
-  sgl_context *c = outside();
+/* Copies the rectangle at x, y (w x h) of the float or integer buffer
+ * wd of c into v: 4 words for each pixel, rows bottom first.
+ * Parameters:
+ *   clamp  1 to clamp the floats to [0, 1].
+ * v must be all 0 before the call: a pixel outside the buffer stays 0. */
+static void fetch_wide(const sgl_context *c, const sgl_wide_draw *wd, int x, int y, int w, int h, int clamp,
+                       uint32_t *v) {
+  int i, j, k;
+  for (j = 0; j < h; j++)
+    for (i = 0; i < w; i++) {
+      int px = x + i, py = y + j;
+      uint32_t *to = v + ((size_t)j * w + i) * 4;
+      if (px < 0 || py < 0 || px >= c->width || py >= c->height) continue;
+      memcpy(to, wd->wide + ((long)(c->height - 1 - py) * wd->rowpixels + px) * 4, 16);
+      if (clamp)
+        for (k = 0; k < 4; k++) {
+          GLfloat f;
+          memcpy(&f, &to[k], 4);
+          f = sgl_clamp01(f);
+          memcpy(&to[k], &f, 4);
+        }
+    }
+}
+
+/* Reads the rectangle at x, y (w x h) of the float or integer read
+ * buffer wd into pixels (glReadPixels of OpenGL 3.0).
+ * Parameters:
+ *   is_int  1 for an integer buffer: format is an integer format.
+ * A pixel outside the buffer gives 0. With GL_CLAMP_READ_COLOR on, the
+ * floats are clamped to [0, 1]. */
+static void read_wide(sgl_context *c, const sgl_wide_draw *wd, int x, int y, int w, int h, int is_int, GLenum format,
+                      GLenum type, void *pixels) {
+  uint32_t *v = (uint32_t *)calloc((size_t)w * h, 16);
+  GLenum err = 0;
+  if (!v) {
+    sgl_error(GL_OUT_OF_MEMORY);
+    return;
+  }
+  fetch_wide(c, wd, x, y, w, h, !is_int && c->clamp_read == GL_TRUE, v);
+  if (is_int)
+    err = sgl_pack_rgbai(c, w, h, (const int32_t *)v, format, type, pixels);
+  else if (type == GL_UNSIGNED_INT_10F_11F_11F_REV || type == GL_UNSIGNED_INT_5_9_9_9_REV)
+    err = sgl_pack_packed_float(c, w, h, (const GLfloat *)v, format, type, pixels);
+  else
+    sgl_pack_rgbaf(c, w, h, (const GLfloat *)v, format, type, pixels);
+  if (err) sgl_error(err);
+  free(v);
+}
+
+/* Does the work of glReadPixels with the read framebuffer bound. */
+static void read_pixels(sgl_context *c, GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type,
+                        void *pixels) {
   size_t n, i;
-  if (!c || !sgl_fb_ready(c) || !c->color) return;
+  if (!sgl_fb_can_read(c) || !c->color) return;
   if (w < 0 || h < 0) {
     sgl_error(GL_INVALID_VALUE);
     return;
@@ -1948,12 +2038,24 @@ void APIENTRY sgl_ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum form
     sgl_error(GL_INVALID_ENUM);
     return;
   }
-  if (sgl_integer_format(format)) {
-    /* The color buffers have no integer format. */
-    sgl_error(GL_INVALID_OPERATION);
-    return;
+  {
+    /* OpenGL 3.0: a float or integer read buffer gives its values. */
+    sgl_wide_draw wd;
+    int wide = sgl_read_wide(c, &wd);
+    int is_int = wide && (wd.f->type == GL_INT || wd.f->type == GL_UNSIGNED_INT);
+    if ((sgl_integer_format(format) != 0) != is_int && (is_int || sgl_integer_format(format))) {
+      /* Integer pixels come only from an integer buffer, and the other
+       * way. */
+      sgl_error(GL_INVALID_OPERATION);
+      return;
+    }
+    if (w == 0 || h == 0) return;
+    if (wide && (is_int || type == GL_FLOAT || type == GL_HALF_FLOAT || type == GL_UNSIGNED_INT_10F_11F_11F_REV ||
+                 type == GL_UNSIGNED_INT_5_9_9_9_REV)) {
+      read_wide(c, &wd, x, y, w, h, is_int, format, type, pixels);
+      return;
+    }
   }
-  if (w == 0 || h == 0) return;
   n = (size_t)w * h;
   if (format == GL_DEPTH_STENCIL) {
     /* OpenGL 3.0: the depth and the stencil of each pixel in one value. */
@@ -2055,6 +2157,37 @@ void APIENTRY sgl_ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum form
   }
 }
 
+/* glReadPixels: reads a rectangle of the color, depth or stencil buffer
+ * of the read framebuffer. */
+void APIENTRY sgl_ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type,
+                             void *pixels) {
+  sgl_context *c = outside();
+  sgl_fb_swap s;
+  if (!c) return;
+  sgl_fb_read_begin(c, &s);
+  read_pixels(c, x, y, w, h, format, type, pixels);
+  sgl_fb_read_end(c, &s);
+}
+
+/* Reads w x h values at x, y of the read framebuffer for glCopyPixels,
+ * rows bottom first: 0xAARRGGBB colors for GL_COLOR, window z values
+ * for GL_DEPTH, or stencil values for GL_STENCIL. Gives 0, with an
+ * error, when the read framebuffer is not complete. */
+static int copy_source(sgl_context *c, GLenum type, int x, int y, int w, int h, int32_t *v) {
+  sgl_fb_swap s;
+  int ok;
+  sgl_fb_read_begin(c, &s);
+  ok = sgl_fb_can_read(c);
+  if (ok && type == GL_DEPTH)
+    sgl_read_depth(c, x, y, w, h, v);
+  else if (ok && type == GL_STENCIL)
+    read_stencil(c, x, y, w, h, v);
+  else if (ok)
+    read_rect(c, x, y, w, h, (uint32_t *)v);
+  sgl_fb_read_end(c, &s);
+  return ok;
+}
+
 /* Does the work of glCopyPixels: copies a rectangle of the color,
  * depth or stencil buffer to the raster position. */
 static void copypixels_rect(GLint x, GLint y, GLsizei w, GLsizei h, GLenum type) {
@@ -2081,8 +2214,11 @@ static void copypixels_rect(GLint x, GLint y, GLsizei w, GLsizei h, GLenum type)
     sgl_error(GL_OUT_OF_MEMORY);
     return;
   }
+  if (!copy_source(c, type, x, y, w, h, v)) {
+    free(v);
+    return;
+  }
   if (type == GL_DEPTH) {
-    sgl_read_depth(c, x, y, w, h, v);
     for (i = 0; i < n; i++) {
       GLfloat d = sgl_clamp01((GLfloat)(uint32_t)v[i] / (GLfloat)SGL_Z_MAX * c->a.depth_scale +
                               c->a.depth_bias);
@@ -2091,12 +2227,10 @@ static void copypixels_rect(GLint x, GLint y, GLsizei w, GLsizei h, GLenum type)
     draw_rect(c, RECT_DEPTH, w, h, NULL, v);
   } else if (type == GL_STENCIL) {
     if (sgl_need_stencil(c)) {
-      read_stencil(c, x, y, w, h, v);
       for (i = 0; i < n; i++) v[i] = shift_index(c, v[i], c->a.map_stencil, MAP_S_TO_S);
       draw_rect(c, RECT_STENCIL, w, h, NULL, v);
     }
   } else if (c->index_mode) {
-    read_rect(c, x, y, w, h, (uint32_t *)v);
     for (i = 0; i < n; i++)
       v[i] = shift_index(c, (int32_t)((uint32_t)v[i] & c->index_max), c->a.map_color, MAP_I_TO_I);
     draw_rect(c, RECT_INDEX, w, h, NULL, v);
@@ -2108,7 +2242,6 @@ static void copypixels_rect(GLint x, GLint y, GLsizei w, GLsizei h, GLenum type)
       sgl_error(GL_OUT_OF_MEMORY);
       return;
     }
-    read_rect(c, x, y, w, h, tmp);
     for (i = 0; i < n; i++) {
       px[i * 4] = (uint8_t)(tmp[i] >> 16);
       px[i * 4 + 1] = (uint8_t)(tmp[i] >> 8);
@@ -2170,6 +2303,301 @@ void APIENTRY sgl_CopyPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum type
     copypixels_rect(x, y, w, h, type);
   }
   c->fp = NULL;
+}
+
+/* ---- glBlitFramebuffer (OpenGL 3.0) ---- */
+
+/* A rectangle of the read framebuffer for glBlitFramebuffer: the pixels
+ * of [x, x + w) x [y, y + h), rows bottom first. A buffer that is not
+ * copied is NULL. */
+typedef struct blit_src {
+  int x, y, w, h;
+  int width, height;         /* the size of the read framebuffer */
+  int samples;               /* the samples of the read framebuffer */
+  uint32_t *color;           /* 0xAARRGGBB */
+  uint32_t *wide;            /* 4 words for each pixel of a float or integer buffer */
+  int is_int;                /* wide has integers */
+  int32_t *depth;            /* window z values */
+  int32_t *stencil;
+} blit_src;
+
+/* Frees the buffers of s. */
+static void blit_free(blit_src *s) {
+  free(s->color);
+  free(s->wide);
+  free(s->depth);
+  free(s->stencil);
+}
+
+/* Reads the buffers in mask of the read framebuffer of c into s, whose
+ * rectangle is set. A buffer that the read framebuffer does not have
+ * stays NULL. Gives 0 with an error. */
+static int blit_read(sgl_context *c, GLbitfield mask, blit_src *s) {
+  size_t n = (size_t)s->w * (size_t)s->h;
+  sgl_fb_swap sw;
+  int ok = 1;
+  sgl_fb_read_begin(c, &sw);
+  if (!sgl_fb_ready(c)) {
+    sgl_fb_read_end(c, &sw);
+    return 0;
+  }
+  s->width = c->width;
+  s->height = c->height;
+  s->samples = sgl_fb_samples(c);
+  sgl_be_wait(c);
+  if ((mask & GL_COLOR_BUFFER_BIT) && c->a.read_buffer != GL_NONE) {
+    /* With samples, the color buffer has their average. */
+    sgl_wide_draw wd;
+    s->color = (uint32_t *)malloc(n * 4 + 4);
+    if (s->color) read_rect(c, s->x, s->y, s->w, s->h, s->color);
+    if (sgl_read_wide(c, &wd)) {
+      s->is_int = wd.f->type == GL_INT || wd.f->type == GL_UNSIGNED_INT;
+      s->wide = (uint32_t *)calloc(n + 1, 16);
+      if (s->wide) fetch_wide(c, &wd, s->x, s->y, s->w, s->h, 0, s->wide);
+      ok = s->wide != NULL;
+    }
+    ok = ok && s->color;
+  }
+  if ((mask & GL_DEPTH_BUFFER_BIT) && c->depth) {
+    s->depth = (int32_t *)malloc(n * 4 + 4);
+    if (s->depth) sgl_read_depth(c, s->x, s->y, s->w, s->h, s->depth);
+    ok = ok && s->depth;
+  }
+  if ((mask & GL_STENCIL_BUFFER_BIT) && c->stencil) {
+    s->stencil = (int32_t *)malloc(n * 4 + 4);
+    if (s->stencil) read_stencil(c, s->x, s->y, s->w, s->h, s->stencil);
+    ok = ok && s->stencil;
+  }
+  sgl_fb_read_end(c, &sw);
+  if (!ok) {
+    blit_free(s);
+    sgl_error(GL_OUT_OF_MEMORY);
+  }
+  return ok;
+}
+
+/* Gives the color of s at the point sx, sy of the read framebuffer.
+ * Parameters:
+ *   linear  1 for GL_LINEAR: the average of the 4 nearest pixels, by
+ *           their distance. 0 for GL_NEAREST: the pixel at the point.
+ *   texel   gets the 8-bit color.
+ *   wv      gets the float or integer color, when s has one.
+ * The pixels at the edges of the rectangle of s continue outside it. */
+static void blit_color(const blit_src *s, double sx, double sy, int linear, uint32_t *texel, uint32_t wv[4]) {
+  double u = sx - s->x, v = sy - s->y;
+  int i0, j0, i1, j1, k;
+  if (linear) {
+    u -= 0.5;
+    v -= 0.5;
+  }
+  i0 = (int)floor(u);
+  j0 = (int)floor(v);
+  i1 = i0 + 1;
+  j1 = j0 + 1;
+  i0 = i0 < 0 ? 0 : i0 >= s->w ? s->w - 1 : i0;
+  j0 = j0 < 0 ? 0 : j0 >= s->h ? s->h - 1 : j0;
+  if (!linear) {
+    size_t at = (size_t)j0 * s->w + i0;
+    *texel = s->color[at];
+    if (s->wide) memcpy(wv, s->wide + at * 4, 16);
+    return;
+  }
+  i1 = i1 < 0 ? 0 : i1 >= s->w ? s->w - 1 : i1;
+  j1 = j1 < 0 ? 0 : j1 >= s->h ? s->h - 1 : j1;
+  {
+    /* The weights of the 4 pixels. */
+    double fx = u - floor(u), fy = v - floor(v);
+    size_t at[4];
+    double wt[4];
+    at[0] = (size_t)j0 * s->w + i0;
+    at[1] = (size_t)j0 * s->w + i1;
+    at[2] = (size_t)j1 * s->w + i0;
+    at[3] = (size_t)j1 * s->w + i1;
+    wt[0] = (1.0 - fx) * (1.0 - fy);
+    wt[1] = fx * (1.0 - fy);
+    wt[2] = (1.0 - fx) * fy;
+    wt[3] = fx * fy;
+    *texel = 0;
+    for (k = 0; k < 4; k++) {
+      /* Each byte of the 8-bit color: shift 0 is blue, 24 is alpha. */
+      int shift = k * 8, p;
+      double sum = 0.0;
+      for (p = 0; p < 4; p++) sum += wt[p] * (double)((s->color[at[p]] >> shift) & 0xFF);
+      *texel |= (uint32_t)(sum + 0.5) << shift;
+    }
+    if (s->wide)
+      for (k = 0; k < 4; k++) {
+        double sum = 0.0;
+        GLfloat f;
+        int p;
+        for (p = 0; p < 4; p++) {
+          memcpy(&f, &s->wide[at[p] * 4 + k], 4);
+          sum += wt[p] * (double)f;
+        }
+        f = (GLfloat)sum;
+        memcpy(&wv[k], &f, 4);
+      }
+  }
+}
+
+/* Gives the 8-bit color buffer of draw buffer k of c with its rowpixels,
+ * or NULL when draw buffer k is GL_NONE. */
+static uint32_t *draw_color(sgl_context *c, int k, long *rowpixels) {
+  if (k == 0) {
+    *rowpixels = c->rowpixels;
+    return c->a.draw_buffers[0] != GL_NONE ? c->color : NULL;
+  }
+  *rowpixels = c->mrt_rowpixels[k];
+  return k < c->mrt ? c->mrt_color[k] : NULL;
+}
+
+/* Tells if draw buffer k of c has integers. */
+static int draw_is_int(const sgl_context *c, int k) {
+  const sgl_wide_format *f = c->wide_draw[k].f;
+  return f && (f->type == GL_INT || f->type == GL_UNSIGNED_INT);
+}
+
+/* Writes color texel (and wv, the float or integer color of s) to the
+ * pixel at row (from the top) and x of each draw buffer of c. */
+static void blit_put(sgl_context *c, const blit_src *s, long row, int x, uint32_t texel, const uint32_t wv[4]) {
+  static const GLboolean all[4] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE};
+  int k, i;
+  for (k = 0; k < SGL_MAX_DRAW_BUFFERS; k++) {
+    long rp;
+    uint32_t *p = draw_color(c, k, &rp);
+    const sgl_wide_draw *wd = &c->wide_draw[k];
+    if (!p) continue;
+    p += row * rp + x;
+    if (wd->wide) {
+      /* A float or integer buffer: the values of s, or the floats of the
+       * 8-bit color. */
+      uint32_t bits[4];
+      if (s->wide) {
+        memcpy(bits, wv, sizeof bits);
+      } else {
+        GLfloat f[4];
+        f[0] = (GLfloat)((texel >> 16) & 0xFF) / 255.0f;
+        f[1] = (GLfloat)((texel >> 8) & 0xFF) / 255.0f;
+        f[2] = (GLfloat)(texel & 0xFF) / 255.0f;
+        f[3] = (GLfloat)(texel >> 24) / 255.0f;
+        memcpy(bits, f, sizeof bits);
+      }
+      sgl_wide_put(wd->f, wd->wide + (row * wd->rowpixels + x) * 4, p, bits, all, 0);
+    } else {
+      uint32_t v = texel;
+      if (s->wide && !s->is_int) {
+        /* The floats change to 8 bits, clamped to [0, 1]. */
+        GLfloat f[4];
+        for (i = 0; i < 4; i++) memcpy(&f[i], &wv[i], 4);
+        v = ((uint32_t)to_byte(f[3]) << 24) | ((uint32_t)to_byte(f[0]) << 16) | ((uint32_t)to_byte(f[1]) << 8) |
+            to_byte(f[2]);
+      }
+      *p = (*p & c->fmt_keep[k]) | (v & ~c->fmt_keep[k]);
+    }
+  }
+}
+
+/* Copies s to the rectangle dst (x0, y0, x1, y1) of the draw
+ * framebuffer of c, from the rectangle src of the read framebuffer.
+ * Only the scissor test applies. A pixel whose source is outside the
+ * read framebuffer does not change. */
+static void blit_write(sgl_context *c, const blit_src *s, const GLint src[4], const GLint dst[4], int linear) {
+  int x0 = dst[0] < dst[2] ? dst[0] : dst[2], x1 = dst[0] < dst[2] ? dst[2] : dst[0];
+  int y0 = dst[1] < dst[3] ? dst[1] : dst[3], y1 = dst[1] < dst[3] ? dst[3] : dst[1];
+  double kx = (double)(src[2] - src[0]) / (double)(dst[2] - dst[0]);
+  double ky = (double)(src[3] - src[1]) / (double)(dst[3] - dst[1]);
+  int x, y;
+  sgl_clip_rect(c, &x0, &y0, &x1, &y1);
+  if (s->stencil && !sgl_need_stencil(c)) return;
+  sgl_be_wait(c);
+  for (y = y0; y < y1; y++) {
+    /* The point of the read framebuffer at the center of the pixel. */
+    double sy = src[1] + (y + 0.5 - dst[1]) * ky;
+    long row = (long)(c->height - 1 - y);
+    if (sy < 0.0 || sy >= (double)s->height) continue;
+    for (x = x0; x < x1; x++) {
+      double sx = src[0] + (x + 0.5 - dst[0]) * kx;
+      int i, j;
+      size_t at;
+      if (sx < 0.0 || sx >= (double)s->width) continue;
+      if (s->color) {
+        uint32_t texel, wv[4];
+        blit_color(s, sx, sy, linear, &texel, wv);
+        blit_put(c, s, row, x, texel, wv);
+      }
+      if (!s->depth && !s->stencil) continue;
+      /* The depth and the stencil use GL_NEAREST. */
+      i = (int)floor(sx) - s->x;
+      j = (int)floor(sy) - s->y;
+      i = i < 0 ? 0 : i >= s->w ? s->w - 1 : i;
+      j = j < 0 ? 0 : j >= s->h ? s->h - 1 : j;
+      at = (size_t)j * s->w + i;
+      if (s->depth && c->depth)
+        c->depth[(size_t)row * c->width + x] = (sgl_depth_t)((uint32_t)s->depth[at] >> SGL_DEPTH_SHIFT);
+      if (s->stencil) c->stencil[(size_t)row * c->width + x] = (uint8_t)s->stencil[at];
+    }
+  }
+}
+
+/* glBlitFramebuffer (OpenGL 3.0, GL_EXT_framebuffer_blit): copies the
+ * rectangle src (srcX0, srcY0, srcX1, srcY1) of the read framebuffer to
+ * the rectangle dst of the draw framebuffer, with a change of size. A
+ * rectangle with x1 < x0 or y1 < y0 turns the image over.
+ *   mask    GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT and
+ *           GL_STENCIL_BUFFER_BIT: the buffers to copy.
+ *   filter  GL_NEAREST or GL_LINEAR (for the color only). */
+void APIENTRY sgl_BlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0,
+                                  GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter) {
+  sgl_context *c = outside();
+  const GLint src[4] = {srcX0, srcY0, srcX1, srcY1}, dst[4] = {dstX0, dstY0, dstX1, dstY1};
+  blit_src s;
+  int k;
+  if (!c) return;
+  if (mask & ~(GLbitfield)(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT)) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  if (filter != GL_NEAREST && filter != GL_LINEAR) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  if (filter == GL_LINEAR && (mask & (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT))) {
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
+  if (!sgl_fb_ready(c)) return;
+  /* The draw framebuffer cannot have samples. */
+  if (sgl_fb_samples(c)) {
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
+  memset(&s, 0, sizeof s);
+  s.x = srcX0 < srcX1 ? srcX0 : srcX1;
+  s.y = srcY0 < srcY1 ? srcY0 : srcY1;
+  s.w = srcX0 < srcX1 ? srcX1 - srcX0 : srcX0 - srcX1;
+  s.h = srcY0 < srcY1 ? srcY1 - srcY0 : srcY0 - srcY1;
+  if (!blit_read(c, mask, &s)) return;
+  /* A read framebuffer with samples gives their average, with no change
+   * of size or place. */
+  if (s.samples && memcmp(src, dst, sizeof src) != 0) {
+    sgl_error(GL_INVALID_OPERATION);
+    blit_free(&s);
+    return;
+  }
+  if (s.color) {
+    /* Integers go only to integer buffers, with GL_NEAREST. */
+    long rp;
+    for (k = 0; k < SGL_MAX_DRAW_BUFFERS; k++)
+      if (draw_color(c, k, &rp) && draw_is_int(c, k) != s.is_int) break;
+    if (k < SGL_MAX_DRAW_BUFFERS || (s.is_int && filter == GL_LINEAR)) {
+      sgl_error(GL_INVALID_OPERATION);
+      blit_free(&s);
+      return;
+    }
+  }
+  if (s.w > 0 && s.h > 0 && srcX0 != srcX1 && dstX0 != dstX1 && dstY0 != dstY1)
+    blit_write(c, &s, src, dst, filter == GL_LINEAR && !c->index_mode);
+  blit_free(&s);
 }
 
 /* Does the work of glBitmap: draws a bitmap in the raster color at the

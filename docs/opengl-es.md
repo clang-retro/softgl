@@ -10,7 +10,7 @@ tells how to make the contexts, which headers to use, and the limits.
 
 | API | Function | `GL_VERSION` |
 | --- | --- | --- |
-| OpenGL 2.1 | `sgl_create_context(share)` | `2.1.0` |
+| OpenGL 3.0 | `sgl_create_context(share)` | `3.0.0` |
 | OpenGL ES 1.1 | `sgl_create_es_context(share, 1)` | `OpenGL ES-CM 1.1` |
 | OpenGL ES 2.0 | `sgl_create_es_context(share, 2)` | `OpenGL ES 2.0 softgl` |
 | OpenGL SC 1.0 | `sgl_create_sc_context(share, 1)` | `OpenGL SC 1.0` |
@@ -279,7 +279,7 @@ size, the pixels are black.
 `eglBindAPI(EGL_OPENGL_ES_API)` (the default) makes OpenGL ES
 contexts. `EGL_CONTEXT_CLIENT_VERSION` is 1 (the default) or 2. All
 configs have `EGL_OPENGL_ES2_BIT`. `eglBindAPI(EGL_OPENGL_API)`
-makes OpenGL 2.1 contexts. A context of config 4 has 4 samples for
+makes OpenGL 3.0 contexts. A context of config 4 has 4 samples for
 each pixel (`sgl_set_samples`).
 
 The read surface must be the draw surface or a surface of the same

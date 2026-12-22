@@ -122,13 +122,17 @@ static uint8_t wide_byte(const sgl_wide_format *f, uint32_t v) {
   }
 }
 
-/* Makes the 8-bit texel of texel i of level lv from its wide texel. */
-static void make_texel(const sgl_level *lv, const sgl_wide_format *f, size_t i) {
-  const uint32_t *w = lv->wide + i * 4;
+/* Gives the 8-bit texel of the wide texel w of format f. */
+static uint32_t texel_of(const sgl_wide_format *f, const uint32_t *w) {
   uint8_t rgba[4];
   int k;
   for (k = 0; k < 4; k++) rgba[k] = wide_byte(f, w[k]);
-  lv->texels[i] = sgl_texel(lv->base, rgba);
+  return sgl_texel(f->base, rgba);
+}
+
+/* Makes the 8-bit texel of texel i of level lv from its wide texel. */
+static void make_texel(const sgl_level *lv, const sgl_wide_format *f, size_t i) {
+  lv->texels[i] = texel_of(f, lv->wide + i * 4);
 }
 
 /* Writes a rectangle of w x h texels at x, y of image z of level lv from
@@ -177,25 +181,64 @@ GLenum sgl_wide_store(sgl_level *lv, const sgl_pixelstore *ps, int x, int y, int
   return 0;
 }
 
-/* Makes the wide texels of level lv from its 8-bit texels, after the
- * renderer drew into the level as a color attachment. The values thus
- * have 8 bits of precision. */
-void sgl_wide_refresh(sgl_level *lv) {
-  const sgl_wide_format *f = sgl_wide_format_of(lv->internal);
-  size_t i, count = (size_t)lv->width * lv->height * lv->depth;
-  int k, n = base_components(lv->base);
+/* Makes the wide texels of format f from the 8-bit texels that the
+ * renderer changed (count texels). The renderer writes the wide texel
+ * and its 8-bit texel when a fragment program draws into a float or
+ * integer color buffer (sgl_wide_put); the other ways to draw (the
+ * fixed function, glDrawPixels) change only the 8-bit texels. Thus a
+ * texel whose 8-bit texel is not the one of its wide texel takes the
+ * 8-bit values, with 8 bits of precision. */
+void sgl_wide_sync(const sgl_wide_format *f, uint32_t *wide, const uint32_t *texels, size_t count) {
+  size_t i;
+  int k, n = base_components(f->base);
   static const int shift[4] = {16, 8, 0, 24};
-  if (!f || !lv->wide) return;
-  for (i = 0; i < count; i++)
+  for (i = 0; i < count; i++) {
+    if (texels[i] == texel_of(f, wide + i * 4)) continue;
     for (k = 0; k < n; k++) {
-      uint32_t b = (lv->texels[i] >> shift[k]) & 0xFF;
+      uint32_t b = (texels[i] >> shift[k]) & 0xFF;
       if (is_integer(f)) {
-        lv->wide[i * 4 + k] = b;
+        wide[i * 4 + k] = b;
       } else {
         GLfloat x = (GLfloat)b * (1.0f / 255.0f);
-        memcpy(&lv->wide[i * 4 + k], &x, 4);
+        memcpy(&wide[i * 4 + k], &x, 4);
       }
     }
+  }
+}
+
+/* Writes a color into one texel of a float or integer color buffer and
+ * its 8-bit texel.
+ * Parameters:
+ *   f      the format of the buffer.
+ *   wide   the wide texel (4 words).
+ *   texel  the 8-bit texel.
+ *   v      the color: the bits of 4 floats, or 4 integers (the bits of
+ *          a GLSL int or uint output).
+ *   mask   the components to write (glColorMask).
+ *   clamp  1 to clamp float values to [0, 1] (GL_CLAMP_FRAGMENT_COLOR).
+ * An integer changes to the range of the format; a float changes to the
+ * precision of the format. */
+void sgl_wide_put(const sgl_wide_format *f, uint32_t *wide, uint32_t *texel, const uint32_t v[4],
+                  const GLboolean mask[4], int clamp) {
+  uint32_t w[4];
+  int k, n = base_components(f->base);
+  memcpy(w, wide, sizeof w);
+  if (is_integer(f)) {
+    for (k = 0; k < n; k++)
+      if (mask[k]) w[k] = (uint32_t)clamp_int((int32_t)v[k], f->bits, f->type == GL_UNSIGNED_INT);
+  } else {
+    GLfloat x[4];
+    memcpy(x, w, sizeof x);
+    for (k = 0; k < n; k++)
+      if (mask[k]) {
+        memcpy(&x[k], &v[k], 4);
+        if (clamp) x[k] = sgl_clamp01(x[k]);
+      }
+    round_floats(f, x);
+    memcpy(w, x, sizeof w);
+  }
+  memcpy(wide, w, sizeof w);
+  *texel = texel_of(f, w);
 }
 
 /* Makes the wide texels of level dst (nw x nh x nd) from level src: each

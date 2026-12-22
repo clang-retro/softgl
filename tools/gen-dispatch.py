@@ -503,8 +503,13 @@ GL30 = [
     ("void", "Uniform4uiv", "GLint location, GLsizei count, const GLuint *value"),
     ("void", "GetUniformuiv", "GLuint program, GLint location, GLuint *params"),
     ("void", "VertexAttribIPointer", "GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer"),
+    ("void", "ClampColor", "GLenum target, GLenum clamp"),
     ("void", "GetVertexAttribIiv", "GLuint index, GLenum pname, GLint *params"),
     ("void", "GetVertexAttribIuiv", "GLuint index, GLenum pname, GLuint *params"),
+    # GL_EXT_framebuffer_blit and GL_EXT_framebuffer_multisample (fbo.c
+    # and pixels.c).
+    ("void", "BlitFramebuffer", "GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter"),
+    ("void", "RenderbufferStorageMultisample", "GLenum target, GLsizei samples, GLenum internalformat, GLsizei width, GLsizei height"),
 ]
 
 
@@ -621,7 +626,8 @@ ALIASES = dict(
      ("GetUniformuivEXT", "GetUniformuiv")]
     + [("Uniform%suiEXT" % n, "Uniform%sui" % n) for n in "1234"]
     + [(n + "EXT", n) for _, n, _ in vertexattrib_i()]
-    + [("VertexAttribIPointerEXT", "VertexAttribIPointer"), ("GetVertexAttribIivEXT", "GetVertexAttribIiv"),
+    + [("ClampColorARB", "ClampColor"), ("BlitFramebufferEXT", "BlitFramebuffer"),
+       ("RenderbufferStorageMultisampleEXT", "RenderbufferStorageMultisample"), ("VertexAttribIPointerEXT", "VertexAttribIPointer"), ("GetVertexAttribIivEXT", "GetVertexAttribIiv"),
        ("GetVertexAttribIuivEXT", "GetVertexAttribIuiv")]
     + [("Uniform%suivEXT" % n, "Uniform%suiv" % n) for n in "1234"]
     + [
@@ -777,7 +783,7 @@ PassTexCoordATI SampleMapATI ColorFragmentOp1ATI ColorFragmentOp2ATI ColorFragme
 AlphaFragmentOp1ATI AlphaFragmentOp2ATI AlphaFragmentOp3ATI
 MapBufferRange FlushMappedBufferRange BindVertexArray DeleteVertexArrays GenVertexArrays
 FramebufferTextureLayer BindBufferRange BindBufferBase TransformFeedbackVaryings
-BindFragDataLocation VertexAttribIPointer
+BindFragDataLocation VertexAttribIPointer RenderbufferStorageMultisample
 PointSizePointerOES DrawTexsOES DrawTexiOES DrawTexxOES DrawTexfOES DrawTexsvOES DrawTexivOES
 DrawTexxvOES DrawTexfvOES QueryMatrixxOES ReleaseShaderCompiler ShaderBinary ProgramBinary TexStorage2D ReadnPixels
 """.split()) | set(n for _, n, _ in FBO) | set(

@@ -5675,6 +5675,11 @@ static void APIENTRY nop_VertexAttribIPointer(GLuint index, GLint size, GLenum t
   (void)stride;
   (void)pointer;
 }
+/* Does nothing: no context is current (glClampColor). */
+static void APIENTRY nop_ClampColor(GLenum target, GLenum clamp) {
+  (void)target;
+  (void)clamp;
+}
 /* Does nothing: no context is current (glGetVertexAttribIiv). */
 static void APIENTRY nop_GetVertexAttribIiv(GLuint index, GLenum pname, GLint *params) {
   (void)index;
@@ -5686,6 +5691,27 @@ static void APIENTRY nop_GetVertexAttribIuiv(GLuint index, GLenum pname, GLuint 
   (void)index;
   (void)pname;
   (void)params;
+}
+/* Does nothing: no context is current (glBlitFramebuffer). */
+static void APIENTRY nop_BlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter) {
+  (void)srcX0;
+  (void)srcY0;
+  (void)srcX1;
+  (void)srcY1;
+  (void)dstX0;
+  (void)dstY0;
+  (void)dstX1;
+  (void)dstY1;
+  (void)mask;
+  (void)filter;
+}
+/* Does nothing: no context is current (glRenderbufferStorageMultisample). */
+static void APIENTRY nop_RenderbufferStorageMultisample(GLenum target, GLsizei samples, GLenum internalformat, GLsizei width, GLsizei height) {
+  (void)target;
+  (void)samples;
+  (void)internalformat;
+  (void)width;
+  (void)height;
 }
 /* Does nothing: no context is current (glVertexAttribI1i). */
 static void APIENTRY nop_VertexAttribI1i(GLuint index, GLint x) {
@@ -7622,6 +7648,28 @@ static void APIENTRY save_Uniform4uiv(GLint location, GLsizei count, const GLuin
   if (a) a[2].p = sgl_list_copy(value, (size_t)(count > 0 ? 4 * count : 0) * sizeof(GLuint));
   if (sgl_list_executes()) sgl_Uniform4uiv(location, count, value);
 }
+/* Records glClampColor in the display list that is compiled. */
+static void APIENTRY save_ClampColor(GLenum target, GLenum clamp) {
+  sgl_cell *a = sgl_list_add(SGL_OP_ClampColor, 2);
+  if (a) a[0].u = target;
+  if (a) a[1].u = clamp;
+  if (sgl_list_executes()) sgl_ClampColor(target, clamp);
+}
+/* Records glBlitFramebuffer in the display list that is compiled. */
+static void APIENTRY save_BlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter) {
+  sgl_cell *a = sgl_list_add(SGL_OP_BlitFramebuffer, 10);
+  if (a) a[0].i = srcX0;
+  if (a) a[1].i = srcY0;
+  if (a) a[2].i = srcX1;
+  if (a) a[3].i = srcY1;
+  if (a) a[4].i = dstX0;
+  if (a) a[5].i = dstY0;
+  if (a) a[6].i = dstX1;
+  if (a) a[7].i = dstY1;
+  if (a) a[8].u = mask;
+  if (a) a[9].u = filter;
+  if (sgl_list_executes()) sgl_BlitFramebuffer(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1, mask, filter);
+}
 /* Records glVertexAttribI4i in the display list that is compiled. */
 static void APIENTRY save_VertexAttribI4i(GLuint index, GLint x, GLint y, GLint z, GLint w) {
   sgl_cell *a = sgl_list_add(SGL_OP_VertexAttribI4i, 5);
@@ -8391,8 +8439,11 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_Uniform4uiv,
   nop_GetUniformuiv,
   nop_VertexAttribIPointer,
+  nop_ClampColor,
   nop_GetVertexAttribIiv,
   nop_GetVertexAttribIuiv,
+  nop_BlitFramebuffer,
+  nop_RenderbufferStorageMultisample,
   nop_VertexAttribI1i,
   nop_VertexAttribI1iv,
   nop_VertexAttribI2i,
@@ -9228,8 +9279,11 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_Uniform4uiv,
   sgl_GetUniformuiv,
   sgl_VertexAttribIPointer,
+  sgl_ClampColor,
   sgl_GetVertexAttribIiv,
   sgl_GetVertexAttribIuiv,
+  sgl_BlitFramebuffer,
+  sgl_RenderbufferStorageMultisample,
   cv_VertexAttribI1i,
   cv_VertexAttribI1iv,
   cv_VertexAttribI2i,
@@ -10065,8 +10119,11 @@ const struct sgl_dispatch sgl_save_table = {
   save_Uniform4uiv,
   sgl_GetUniformuiv,
   sgl_VertexAttribIPointer,
+  save_ClampColor,
   sgl_GetVertexAttribIiv,
   sgl_GetVertexAttribIuiv,
+  save_BlitFramebuffer,
+  sgl_RenderbufferStorageMultisample,
   cv_VertexAttribI1i,
   cv_VertexAttribI1iv,
   cv_VertexAttribI2i,
@@ -10708,6 +10765,12 @@ void sgl_play_generated(int op, const sgl_cell *a) {
       break;
     case SGL_OP_Uniform4uiv:
       sgl_Uniform4uiv((GLint)a[0].i, (GLsizei)a[1].i, (const GLuint *)a[2].p);
+      break;
+    case SGL_OP_ClampColor:
+      sgl_ClampColor((GLenum)a[0].u, (GLenum)a[1].u);
+      break;
+    case SGL_OP_BlitFramebuffer:
+      sgl_BlitFramebuffer((GLint)a[0].i, (GLint)a[1].i, (GLint)a[2].i, (GLint)a[3].i, (GLint)a[4].i, (GLint)a[5].i, (GLint)a[6].i, (GLint)a[7].i, (GLbitfield)a[8].u, (GLenum)a[9].u);
       break;
     case SGL_OP_VertexAttribI4i:
       sgl_VertexAttribI4i((GLuint)a[0].u, (GLint)a[1].i, (GLint)a[2].i, (GLint)a[3].i, (GLint)a[4].i);
@@ -14120,6 +14183,11 @@ void APIENTRY glVertexAttribIPointer(GLuint index, GLint size, GLenum type, GLsi
 void APIENTRY glVertexAttribIPointer(GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer) {
   SGL_DISPATCH->VertexAttribIPointer(index, size, type, stride, pointer);
 }
+void APIENTRY glClampColor(GLenum target, GLenum clamp);
+/* glClampColor: an extension, which wglGetProcAddress gives. */
+void APIENTRY glClampColor(GLenum target, GLenum clamp) {
+  SGL_DISPATCH->ClampColor(target, clamp);
+}
 void APIENTRY glGetVertexAttribIiv(GLuint index, GLenum pname, GLint *params);
 /* glGetVertexAttribIiv: an extension, which wglGetProcAddress gives. */
 void APIENTRY glGetVertexAttribIiv(GLuint index, GLenum pname, GLint *params) {
@@ -14129,6 +14197,16 @@ void APIENTRY glGetVertexAttribIuiv(GLuint index, GLenum pname, GLuint *params);
 /* glGetVertexAttribIuiv: an extension, which wglGetProcAddress gives. */
 void APIENTRY glGetVertexAttribIuiv(GLuint index, GLenum pname, GLuint *params) {
   SGL_DISPATCH->GetVertexAttribIuiv(index, pname, params);
+}
+void APIENTRY glBlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter);
+/* glBlitFramebuffer: an extension, which wglGetProcAddress gives. */
+void APIENTRY glBlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter) {
+  SGL_DISPATCH->BlitFramebuffer(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1, mask, filter);
+}
+void APIENTRY glRenderbufferStorageMultisample(GLenum target, GLsizei samples, GLenum internalformat, GLsizei width, GLsizei height);
+/* glRenderbufferStorageMultisample: an extension, which wglGetProcAddress gives. */
+void APIENTRY glRenderbufferStorageMultisample(GLenum target, GLsizei samples, GLenum internalformat, GLsizei width, GLsizei height) {
+  SGL_DISPATCH->RenderbufferStorageMultisample(target, samples, internalformat, width, height);
 }
 void APIENTRY glVertexAttribI1i(GLuint index, GLint x);
 /* glVertexAttribI1i: an extension, which wglGetProcAddress gives. */
@@ -14685,6 +14763,11 @@ void APIENTRY glBlendFuncSeparateOES(GLenum sfactorRGB, GLenum dfactorRGB, GLenu
 void APIENTRY glBlendFuncSeparateOES(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlpha, GLenum dfactorAlpha) {
   SGL_DISPATCH->BlendFuncSeparate(sfactorRGB, dfactorRGB, sfactorAlpha, dfactorAlpha);
 }
+void APIENTRY glBlitFramebufferEXT(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter);
+/* glBlitFramebufferEXT: the name of glBlitFramebuffer in an extension. */
+void APIENTRY glBlitFramebufferEXT(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter) {
+  SGL_DISPATCH->BlitFramebuffer(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1, mask, filter);
+}
 void APIENTRY glBufferDataARB(GLenum target, GLsizeiptr size, const void *data, GLenum usage);
 /* glBufferDataARB: the name of glBufferData in an extension. */
 void APIENTRY glBufferDataARB(GLenum target, GLsizeiptr size, const void *data, GLenum usage) {
@@ -14704,6 +14787,11 @@ GLenum APIENTRY glCheckFramebufferStatusOES(GLenum target);
 /* glCheckFramebufferStatusOES: the name of glCheckFramebufferStatusEXT in an extension. */
 GLenum APIENTRY glCheckFramebufferStatusOES(GLenum target) {
   return SGL_DISPATCH->CheckFramebufferStatusEXT(target);
+}
+void APIENTRY glClampColorARB(GLenum target, GLenum clamp);
+/* glClampColorARB: the name of glClampColor in an extension. */
+void APIENTRY glClampColorARB(GLenum target, GLenum clamp) {
+  SGL_DISPATCH->ClampColor(target, clamp);
 }
 void APIENTRY glClearColorxOES(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha);
 /* glClearColorxOES: the name of glClearColorx in an extension. */
@@ -15869,6 +15957,11 @@ void APIENTRY glRenderbufferStorage(GLenum target, GLenum internalformat, GLsize
 /* glRenderbufferStorage: the name of glRenderbufferStorageEXT in an extension. */
 void APIENTRY glRenderbufferStorage(GLenum target, GLenum internalformat, GLsizei width, GLsizei height) {
   SGL_DISPATCH->RenderbufferStorageEXT(target, internalformat, width, height);
+}
+void APIENTRY glRenderbufferStorageMultisampleEXT(GLenum target, GLsizei samples, GLenum internalformat, GLsizei width, GLsizei height);
+/* glRenderbufferStorageMultisampleEXT: the name of glRenderbufferStorageMultisample in an extension. */
+void APIENTRY glRenderbufferStorageMultisampleEXT(GLenum target, GLsizei samples, GLenum internalformat, GLsizei width, GLsizei height) {
+  SGL_DISPATCH->RenderbufferStorageMultisample(target, samples, internalformat, width, height);
 }
 void APIENTRY glRenderbufferStorageOES(GLenum target, GLenum internalformat, GLsizei width, GLsizei height);
 /* glRenderbufferStorageOES: the name of glRenderbufferStorageEXT in an extension. */
@@ -17158,8 +17251,11 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glUniform4uiv", (void (*)(void))glUniform4uiv},
   {"glGetUniformuiv", (void (*)(void))glGetUniformuiv},
   {"glVertexAttribIPointer", (void (*)(void))glVertexAttribIPointer},
+  {"glClampColor", (void (*)(void))glClampColor},
   {"glGetVertexAttribIiv", (void (*)(void))glGetVertexAttribIiv},
   {"glGetVertexAttribIuiv", (void (*)(void))glGetVertexAttribIuiv},
+  {"glBlitFramebuffer", (void (*)(void))glBlitFramebuffer},
+  {"glRenderbufferStorageMultisample", (void (*)(void))glRenderbufferStorageMultisample},
   {"glVertexAttribI1i", (void (*)(void))glVertexAttribI1i},
   {"glVertexAttribI1iv", (void (*)(void))glVertexAttribI1iv},
   {"glVertexAttribI2i", (void (*)(void))glVertexAttribI2i},
@@ -17271,10 +17367,12 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glBlendEquationSeparateOES", (void (*)(void))glBlendEquationSeparateOES},
   {"glBlendFuncSeparateEXT", (void (*)(void))glBlendFuncSeparateEXT},
   {"glBlendFuncSeparateOES", (void (*)(void))glBlendFuncSeparateOES},
+  {"glBlitFramebufferEXT", (void (*)(void))glBlitFramebufferEXT},
   {"glBufferDataARB", (void (*)(void))glBufferDataARB},
   {"glBufferSubDataARB", (void (*)(void))glBufferSubDataARB},
   {"glCheckFramebufferStatus", (void (*)(void))glCheckFramebufferStatus},
   {"glCheckFramebufferStatusOES", (void (*)(void))glCheckFramebufferStatusOES},
+  {"glClampColorARB", (void (*)(void))glClampColorARB},
   {"glClearColorxOES", (void (*)(void))glClearColorxOES},
   {"glClearDepthfOES", (void (*)(void))glClearDepthfOES},
   {"glClearDepthxOES", (void (*)(void))glClearDepthxOES},
@@ -17508,6 +17606,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glReadnPixelsEXT", (void (*)(void))glReadnPixelsEXT},
   {"glReadnPixelsKHR", (void (*)(void))glReadnPixelsKHR},
   {"glRenderbufferStorage", (void (*)(void))glRenderbufferStorage},
+  {"glRenderbufferStorageMultisampleEXT", (void (*)(void))glRenderbufferStorageMultisampleEXT},
   {"glRenderbufferStorageOES", (void (*)(void))glRenderbufferStorageOES},
   {"glResetHistogramEXT", (void (*)(void))glResetHistogramEXT},
   {"glResetMinmaxEXT", (void (*)(void))glResetMinmaxEXT},

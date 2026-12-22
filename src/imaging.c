@@ -468,13 +468,16 @@ static GLfloat *read_floats(sgl_context *c, int x, int y, int w, int h) {
   GLfloat *f;
   const uint32_t *src;
   long pitch;
+  sgl_fb_swap s;
   int i, j;
-  if (!sgl_fb_ready(c)) return NULL;
+  if (!sgl_fb_read_ready(c)) return NULL;
   f = (GLfloat *)malloc((size_t)w * h * 16 + 16);
   if (!f) {
     sgl_error(GL_OUT_OF_MEMORY);
     return NULL;
   }
+  /* OpenGL 3.0: the pixels of the read framebuffer. */
+  sgl_fb_read_begin(c, &s);
   sgl_be_wait(c);
   src = sgl_read_color(c, &pitch);
   for (j = 0; j < h; j++)
@@ -489,6 +492,7 @@ static GLfloat *read_floats(sgl_context *c, int x, int y, int w, int h) {
       o[2] = (v & 0xFF) / 255.0f;
       o[3] = (v >> 24) / 255.0f;
     }
+  sgl_fb_read_end(c, &s);
   return f;
 }
 

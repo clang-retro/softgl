@@ -51,7 +51,7 @@ static const char *pass_vs =
 static void test_strings(void) {
   const char *ext = (const char *)glGetString(GL_EXTENSIONS);
   GLint v = 0;
-  check("version 2.1", strncmp((const char *)glGetString(GL_VERSION), "2.1", 3) == 0);
+  check("version 3.0", strncmp((const char *)glGetString(GL_VERSION), "3.0", 3) == 0);
   check("shading language 1.30",
         strcmp((const char *)glGetString(GL_SHADING_LANGUAGE_VERSION), "1.30") == 0);
   check("GL_ARB_shader_objects", strstr(ext, "GL_ARB_shader_objects ") != NULL);

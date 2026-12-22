@@ -4,7 +4,7 @@
 
 softgl is a software renderer for OpenGL. Its design is a copy of the
 "generic implementation" of `opengl32.dll` on Windows NT. It gives
-OpenGL 2.1 with GLSL 1.20, the imaging subset, the Windows extensions and the
+OpenGL 3.0 with GLSL 1.30, the imaging subset, the Windows extensions and the
 extensions of the period (also the ARB vertex and fragment programs, the NVIDIA and ATI shader extensions, framebuffer objects and antialiasing), and GLU 1.3 from the SGI reference code. It also gives OpenGL ES 1.1 and 2.0,
 OpenGL SC 1.0 and 2.0, EGL 1.4 and IRIS GL, the Silicon Graphics library that
 came before OpenGL. It operates on a 68000 without a

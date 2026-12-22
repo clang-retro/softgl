@@ -2393,6 +2393,14 @@ GLAPI void APIENTRY glGetnUniformiv(GLuint program, GLint location, GLsizei bufS
 #define GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_LAYER 0x8CD4
 #define GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE 0x8D56
 #define GL_MAX_SAMPLES 0x8D57
+/* GL_EXT_framebuffer_blit and GL_EXT_framebuffer_multisample. */
+#define GL_READ_FRAMEBUFFER_EXT 0x8CA8
+#define GL_DRAW_FRAMEBUFFER_EXT 0x8CA9
+#define GL_DRAW_FRAMEBUFFER_BINDING_EXT 0x8CA6
+#define GL_READ_FRAMEBUFFER_BINDING_EXT 0x8CAA
+#define GL_RENDERBUFFER_SAMPLES_EXT 0x8CAB
+#define GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE_EXT 0x8D56
+#define GL_MAX_SAMPLES_EXT 0x8D57
 /* GL_ARB_depth_buffer_float. */
 #define GL_DEPTH_COMPONENT32F 0x8CAC
 #define GL_DEPTH32F_STENCIL8 0x8CAD
@@ -2507,6 +2515,10 @@ GLAPI void APIENTRY glGetTransformFeedbackVarying(GLuint program, GLuint index, 
 #define GL_SAMPLER_2D_RECT_SHADOW 0x8B64
 #endif
 #define GL_VERTEX_ATTRIB_ARRAY_INTEGER 0x88FD
+#define GL_CLAMP_VERTEX_COLOR 0x891A
+#define GL_CLAMP_FRAGMENT_COLOR 0x891B
+#define GL_CLAMP_READ_COLOR 0x891C
+#define GL_FIXED_ONLY 0x891D
 #define GL_MIN_PROGRAM_TEXEL_OFFSET 0x8904
 #define GL_MAX_PROGRAM_TEXEL_OFFSET 0x8905
 #define GL_MAX_VARYING_COMPONENTS 0x8B4B
@@ -2537,6 +2549,15 @@ GLAPI void APIENTRY glGetTransformFeedbackVarying(GLuint program, GLuint index, 
 #define GL_CLIP_DISTANCE3 GL_CLIP_PLANE3
 #define GL_CLIP_DISTANCE4 GL_CLIP_PLANE4
 #define GL_CLIP_DISTANCE5 GL_CLIP_PLANE5
+GLAPI void APIENTRY glClampColor(GLenum target, GLenum clamp);
+GLAPI void APIENTRY glBlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0,
+                                      GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter);
+GLAPI void APIENTRY glBlitFramebufferEXT(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0,
+                                         GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter);
+GLAPI void APIENTRY glRenderbufferStorageMultisample(GLenum target, GLsizei samples, GLenum internalformat,
+                                                     GLsizei width, GLsizei height);
+GLAPI void APIENTRY glRenderbufferStorageMultisampleEXT(GLenum target, GLsizei samples, GLenum internalformat,
+                                                        GLsizei width, GLsizei height);
 GLAPI void APIENTRY glBindFragDataLocation(GLuint program, GLuint color, const GLchar *name);
 GLAPI GLint APIENTRY glGetFragDataLocation(GLuint program, const GLchar *name);
 GLAPI void APIENTRY glUniform1ui(GLint location, GLuint v0);
