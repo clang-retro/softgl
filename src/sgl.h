@@ -1223,6 +1223,12 @@ enum { SGL_TT_1D, SGL_TT_2D, SGL_TT_3D, SGL_TT_CUBE, SGL_TT_RECT, SGL_TT_1D_ARRA
  * detail). */
 typedef void (*sgl_sampler)(void *user, int unit, int target, int op, const GLfloat coord[4],
                             GLfloat out[4]);
+/* The op of a sampler for the size of a texture level (OP_TXQ): the
+ * level is coord[0]. */
+#define SGL_SAMPLE_SIZE 5
+/* A bit of the target of a sampler: an integer texture gives the bits
+ * of its texels (GLSL 1.30 isampler and usampler). */
+#define SGL_SAMPLE_RAW 0x80
 int sgl_program_begin(sgl_context *c);
 int sgl_program_pixels(sgl_context *c);
 int sgl_program_run(const sgl_program *p, const GLfloat (*in)[4], GLfloat (*out)[4],

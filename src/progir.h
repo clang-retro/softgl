@@ -32,7 +32,8 @@ enum {
   OP_DDY,  /* the change of s[0] to the pixel above (dFdy) */
   OP_NOISE, /* noise of the first unit components of s[0]: a value for each component */
   OP_IOP1, /* the integer unit (IOP_) of s[0], for each component */
-  OP_IOP2  /* the integer unit (IOP_) of s[0] and s[1], for each component */
+  OP_IOP2, /* the integer unit (IOP_) of s[0] and s[1], for each component */
+  OP_TXQ   /* the size of texture level s[0].x (a float value): width, height, depth */
 };
 
 /* The functions of OP_IOP1 and OP_IOP2 (GLSL int and uint). A register

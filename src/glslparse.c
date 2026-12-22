@@ -1835,7 +1835,9 @@ static const struct {
     {"shadow2DProj", BF_SHADOW2DPROJ}, {"shadow2DLod", BF_SHADOW2DLOD},
     {"shadow2DProjLod", BF_SHADOW2DPROJLOD}, {"texture1DArray", BF_TEXTURE1DARRAY},
     {"texture1DArrayLod", BF_TEXTURE1DARRAYLOD}, {"texture2DArray", BF_TEXTURE2DARRAY},
-    {"texture2DArrayLod", BF_TEXTURE2DARRAYLOD}, {"dFdx", BF_DFDX}, {"dFdy", BF_DFDY}, {"fwidth", BF_FWIDTH},
+    {"texture2DArrayLod", BF_TEXTURE2DARRAYLOD}, {"texture", BF_TEXTURE}, {"textureProj", BF_TEXTUREPROJ},
+    {"textureLod", BF_TEXTURELOD}, {"textureProjLod", BF_TEXTUREPROJLOD}, {"texelFetch", BF_TEXELFETCH},
+    {"textureSize", BF_TEXTURESIZE}, {"dFdx", BF_DFDX}, {"dFdy", BF_DFDY}, {"fwidth", BF_FWIDTH},
     {"noise1", BF_NOISE1}, {"noise2", BF_NOISE2}, {"noise3", BF_NOISE3}, {"noise4", BF_NOISE4},
     {"transpose", BF_TRANSPOSE}, {"outerProduct", BF_OUTERPRODUCT},
 };
@@ -2354,6 +2356,57 @@ static void builtin_protos(sgl_strbuf *b, int stage, int version) {
   }
 }
 
+/* GLSL 1.30: adds the prototypes of the texture functions of all the
+ * samplers to b (bias forms in the fragment stage only). */
+static void texture130_protos(sgl_strbuf *b, int stage) {
+  /* Each sampler: its name, the coordinates, the coordinates of the
+   * projective forms ("" for none, else one or two types), the texel
+   * coordinates of texelFetch ("" for none) and the size type. */
+  static const struct {
+    const char *name, *coord, *proj1, *proj2, *fetch, *size;
+  } s[] = {
+      {"sampler1D", "float", "vec2", "vec4", "int", "int"},
+      {"sampler2D", "vec2", "vec3", "vec4", "ivec2", "ivec2"},
+      {"sampler3D", "vec3", "vec4", "", "ivec3", "ivec3"},
+      {"samplerCube", "vec3", "", "", "", "ivec2"},
+      {"sampler1DArray", "vec2", "", "", "ivec2", "ivec2"},
+      {"sampler2DArray", "vec3", "", "", "ivec3", "ivec3"},
+  };
+  static const struct {
+    const char *name, *coord, *proj;
+  } shadow[] = {{"sampler1DShadow", "vec3", "vec4"}, {"sampler2DShadow", "vec3", "vec4"}};
+  static const char *const prefix[3] = {"", "i", "u"};
+  size_t i, k;
+  int pr;
+  for (pr = 0; pr < 3; pr++)
+    for (i = 0; i < sizeof s / sizeof s[0]; i++) {
+      const char *g = prefix[pr], *proj[2];
+      proj[0] = s[i].proj1;
+      proj[1] = s[i].proj2;
+      sgl_strbuf_printf(b, "%svec4 texture(%s%s,%s);", g, g, s[i].name, s[i].coord);
+      sgl_strbuf_printf(b, "%svec4 textureLod(%s%s,%s,float);", g, g, s[i].name, s[i].coord);
+      sgl_strbuf_printf(b, "%s textureSize(%s%s,int);", s[i].size, g, s[i].name);
+      if (stage == 1) sgl_strbuf_printf(b, "%svec4 texture(%s%s,%s,float);", g, g, s[i].name, s[i].coord);
+      if (*s[i].fetch) sgl_strbuf_printf(b, "%svec4 texelFetch(%s%s,%s,int);", g, g, s[i].name, s[i].fetch);
+      for (k = 0; k < 2; k++) {
+        if (!*proj[k]) continue;
+        sgl_strbuf_printf(b, "%svec4 textureProj(%s%s,%s);", g, g, s[i].name, proj[k]);
+        sgl_strbuf_printf(b, "%svec4 textureProjLod(%s%s,%s,float);", g, g, s[i].name, proj[k]);
+        if (stage == 1) sgl_strbuf_printf(b, "%svec4 textureProj(%s%s,%s,float);", g, g, s[i].name, proj[k]);
+      }
+    }
+  for (i = 0; i < sizeof shadow / sizeof shadow[0]; i++) {
+    sgl_strbuf_printf(b, "float texture(%s,%s);float textureLod(%s,%s,float);", shadow[i].name, shadow[i].coord,
+                      shadow[i].name, shadow[i].coord);
+    sgl_strbuf_printf(b, "float textureProj(%s,%s);float textureProjLod(%s,%s,float);", shadow[i].name,
+                      shadow[i].proj, shadow[i].name, shadow[i].proj);
+    sgl_strbuf_printf(b, "%s textureSize(%s,int);", i ? "ivec2" : "int", shadow[i].name);
+    if (stage == 1)
+      sgl_strbuf_printf(b, "float texture(%s,%s,float);float textureProj(%s,%s,float);", shadow[i].name,
+                        shadow[i].coord, shadow[i].name, shadow[i].proj);
+  }
+}
+
 /* Makes the text of the prelude of stage. */
 static void prelude_text(sgl_strbuf *b, int stage, int version) {
   int units = SGL_MAX_TEXTURE_UNITS;
@@ -2436,6 +2489,7 @@ static void prelude_text(sgl_strbuf *b, int stage, int version) {
   }
   if (version >= 130 && stage == 0) sgl_strbuf_printf(b, "attribute int gl_VertexID;");
   builtin_protos(b, stage, version);
+  if (version >= 130) texture130_protos(b, stage);
 }
 
 /* The built-in variables and their numbers. */

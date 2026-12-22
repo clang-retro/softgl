@@ -2046,10 +2046,11 @@ static SGL_ALWAYS_INLINE int step(const sgl_program *p, const inst *x, const GLf
       r[3] = 1.0f;
       break;
     }
-    case OP_TEX: case OP_TXB: case OP_TXP: case OP_TXL:
+    case OP_TEX: case OP_TXB: case OP_TXP: case OP_TXL: case OP_TXQ:
       if (sample)
         sample(user, p->samplers ? p->sampler_unit[x->unit] : x->unit, x->target,
-               x->op == OP_TXB ? 1 : x->op == OP_TXP ? 2 : x->op == OP_TXL ? 3 : 0, a, r);
+               x->op == OP_TXB ? 1 : x->op == OP_TXP ? 2 : x->op == OP_TXL ? 3 : x->op == OP_TXQ ? SGL_SAMPLE_SIZE : 0,
+               a, r);
       else
         r[0] = r[1] = r[2] = 0.0f, r[3] = 1.0f;
       break;

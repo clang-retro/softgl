@@ -105,6 +105,9 @@ typedef struct tunit {
   int layers, array1;
   GLenum wide_type;
   GLfloat wborder[4];
+  /* GLSL 1.30 (isampler, usampler): an integer texture gives the bits of
+   * its texels, not float values (see IOP_ in progir.h). */
+  int raw;
   /* GL_COMBINE: the functions, the sources (SRC_ values or the index of
    * a texture of the frag) and the operands of the arguments, and the
    * scales as shifts. */
@@ -242,6 +245,7 @@ static void setup_texture(frag *f, int k, int u, const sgl_texture *t, GLfloat r
   if (x->srgb_texels) srgb_init();
   x->texels = lv->texels;
   x->wide = lv->wide;
+  x->raw = 0;
   if (x->wide) {
     const sgl_wide_format *wf = sgl_wide_format_of(lv->internal);
     x->wide_type = wf->type == GL_INT || wf->type == GL_UNSIGNED_INT ? wf->type : GL_FLOAT;
@@ -869,10 +873,17 @@ static void wide_texel(const tunit *f, const uint32_t *img, int x, int y, GLfloa
   int k;
   if (!img || (unsigned)x > (unsigned)f->wmask || (unsigned)y > (unsigned)f->hmask) {
     memcpy(out, f->wborder, sizeof f->wborder);
+    if (f->raw)
+      for (k = 0; k < 4; k++) {
+        uint32_t w = f->wide_type == GL_INT ? (uint32_t)(int32_t)f->wborder[k] : (uint32_t)f->wborder[k];
+        memcpy(&out[k], &w, sizeof w);
+      }
     return;
   }
   p = img + (ROW(f, y) + (size_t)x) * 4;
-  if (f->wide_type == GL_INT)
+  if (f->raw)
+    memcpy(out, p, 16);
+  else if (f->wide_type == GL_INT)
     for (k = 0; k < 4; k++) out[k] = (GLfloat)(int32_t)p[k];
   else if (f->wide_type == GL_UNSIGNED_INT)
     for (k = 0; k < 4; k++) out[k] = (GLfloat)p[k];
@@ -2031,15 +2042,39 @@ static void texel_out(const tunit *tu, uint32_t texel, GLfloat out[4]) {
   if (tu->base == GL_ALPHA) out[0] = out[1] = out[2] = 0.0f;
 }
 
+/* Gives in out the size of level lod (from the base level) of texture
+ * t, for textureSize of GLSL 1.30: the width, the height (or the layers
+ * of a 1D array) and the depth (or the layers of a 2D array), as float
+ * values. A level that is not there gives 0. */
+static void texture_size(const sgl_texture *t, GLfloat lod, GLfloat out[4]) {
+  int l = (int)lod;
+  const sgl_level *lv;
+  out[0] = out[1] = out[2] = out[3] = 0.0f;
+  if (!t || !sgl_base_level(t) || l < 0 || t->base_level + l >= SGL_MAX_TEXTURE_LEVELS) return;
+  lv = &t->level[t->base_level + l];
+  if (!lv->texels) return;
+  out[0] = (GLfloat)lv->width;
+  out[1] = (GLfloat)lv->height;
+  out[2] = (GLfloat)lv->depth;
+}
+
 /* Samples a texture for a fragment program (see sgl_sampler in sgl.h).
  * user is the fpstate of the primitive. */
 static void fp_sample(void *user, int unit, int target, int op, const GLfloat coord[4], GLfloat out[4]) {
   fpstate *s = (fpstate *)user;
-  fptex *x = &s->tex[unit][target];
-  const tunit *tu = &x->tu;
+  int raw = target & SGL_SAMPLE_RAW;
+  fptex *x;
+  const tunit *tu;
   tunit biased;
   GLfloat cs = coord[0], ct = coord[1], cr = coord[2];
   uint32_t texel;
+  target &= ~SGL_SAMPLE_RAW;
+  x = &s->tex[unit][target];
+  tu = &x->tu;
+  if (op == SGL_SAMPLE_SIZE) {
+    texture_size(fp_texture(s->f.c, unit, target), coord[0], out);
+    return;
+  }
   if (x->state == 0) {
     const sgl_texture *t = fp_texture(s->f.c, unit, target);
     x->state = 2;
@@ -2076,7 +2111,13 @@ static void fp_sample(void *user, int unit, int target, int op, const GLfloat co
     cr *= q;
   }
   if (tu->wide) {
-    /* A float or integer texture gives its values. */
+    /* A float or integer texture gives its values: the bits of an
+     * integer texture for isampler and usampler. */
+    if (raw && tu->wide_type != GL_FLOAT) {
+      if (tu != &biased) biased = *tu;
+      biased.raw = 1;
+      tu = &biased;
+    }
     fetch_wide(tu, fix(cs * x->ss), fix(ct * x->ts), fix(cr * x->ps), out);
     return;
   }
@@ -2090,9 +2131,14 @@ static void fp_sample(void *user, int unit, int target, int op, const GLfloat co
  * level of detail, and TXL reads the level in w. */
 void sgl_vertex_sample(void *user, int unit, int target, int op, const GLfloat coord[4], GLfloat out[4]) {
   sgl_context *c = (sgl_context *)user;
-  const sgl_texture *t = fp_texture(c, unit, target);
+  int raw = target & SGL_SAMPLE_RAW;
+  const sgl_texture *t = fp_texture(c, unit, target & ~SGL_SAMPLE_RAW);
   GLfloat cs = coord[0], ct = coord[1], cr = coord[2], ss, ts, ps, rho = 1.0f;
   frag f;
+  if (op == SGL_SAMPLE_SIZE) {
+    texture_size(t, coord[0], out);
+    return;
+  }
   if (!t || !sgl_base_level(t)) {
     /* A unit with no complete texture gives (0, 0, 0, 1). */
     out[0] = out[1] = out[2] = 0.0f;
@@ -2110,6 +2156,7 @@ void sgl_vertex_sample(void *user, int unit, int target, int op, const GLfloat c
   f.c = c;
   setup_texture(&f, 0, unit, t, rho);
   set_scales(&ss, &ts, &ps, &f.tu[0]);
+  f.tu[0].raw = raw && f.tu[0].wide_type != GL_FLOAT;
   if (f.tu[0].wide)
     fetch_wide(&f.tu[0], fix(cs * ss), fix(ct * ts), fix(cr * ps), out);
   else

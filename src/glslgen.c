@@ -1536,12 +1536,52 @@ static void tex_inst(gen *g, int op, int slot, int target, opnd coord, opnd r) {
   push(g, &x, 0);
 }
 
+/* GLSL 1.30: gives textureSize of the sampler a with the level lod (an
+ * int), of type t. */
+static opnd texture_size(gen *g, opnd a, opnd lod, glsl_type t) {
+  opnd q = new_temp(g, ty(B_FLOAT, 4, 1)), r = new_temp(g, t);
+  emit_iop(g, IOP_I2F, dst(RF_TEMP, q.index, 1), sc(&lod, 0), sk(0));
+  tex_inst(g, OP_TXQ, a.index, a.type.sampler, q, q);
+  emit_iop(g, IOP_F2I, dst(RF_TEMP, r.index, mask_n(t.rows)), sv(&q, t.rows), sk(0));
+  return r;
+}
+
+/* GLSL 1.30: gives texelFetch of the sampler a at the texel p (an int
+ * or an ivec) of level lod (an int). The texel center goes to a sample
+ * of the level with the nearest texel, so no filter changes it. The
+ * layer of an array is not scaled. */
+static opnd texel_fetch(gen *g, opnd a, opnd p, opnd lod, int target) {
+  int n = comps(&p.type), layer = a.type.sampler == SGL_TT_1D_ARRAY ? 1 : a.type.sampler == SGL_TT_2D_ARRAY ? 2 : -1;
+  opnd size = new_temp(g, ty(B_FLOAT, 4, 1)), c = new_temp(g, ty(B_FLOAT, 4, 1)), r = new_temp(g, ty(B_FLOAT, 4, 1));
+  emit_iop(g, IOP_I2F, dst(RF_TEMP, size.index, 1), sc(&lod, 0), sk(0));
+  tex_inst(g, OP_TXQ, a.index, a.type.sampler, size, size);
+  emit_iop(g, IOP_I2F, dst(RF_TEMP, c.index, mask_n(n)), sv(&p, n), sk(0));
+  if (layer >= 0) emit1(g, OP_MOV, dst(RF_TEMP, size.index, 1 << layer), sk(1));
+  emit2(g, OP_ADD, dst(RF_TEMP, c.index, mask_n(n) & ~(layer >= 0 ? 1 << layer : 0)), sv(&c, n), sks(g, 0.5f));
+  emit2(g, OP_DIV, dst(RF_TEMP, c.index, mask_n(n)), sv(&c, n), sv(&size, n));
+  emit_iop(g, IOP_I2F, dst(RF_TEMP, c.index, 8), sc(&lod, 0), sk(0));
+  tex_inst(g, OP_TXL, a.index, target, c, r);
+  return r;
+}
+
 /* Gives the value of a texture function. */
 static opnd texture(gen *g, glsl_node *n, opnd *a, int nargs) {
   int bf = n->op, slot = a[0].index, target = a[0].type.sampler;
   int proj = 0, lod = 0, op = OP_TEX, cn;
-  opnd c = new_temp(g, ty(B_FLOAT, 4, 1)), r = new_temp(g, ty(B_FLOAT, 4, 1));
+  opnd c, r;
+  /* An isampler or a usampler gives the bits of an integer texture. */
+  if (a[0].type.sint) target |= SGL_SAMPLE_RAW;
+  if (bf == BF_TEXTURESIZE) return texture_size(g, a[0], a[1], n->type);
+  if (bf == BF_TEXELFETCH) return texel_fetch(g, a[0], a[1], a[2], target);
+  c = new_temp(g, ty(B_FLOAT, 4, 1));
+  r = new_temp(g, ty(B_FLOAT, 4, 1));
+  /* GLSL 1.30: the result has the type of the function: a shadow
+   * function gives a float (the x), an isampler an ivec4. */
+  if (bf >= BF_TEXTURE) r.type = n->type;
   switch (bf) {
+    case BF_TEXTUREPROJ: proj = 1; break;
+    case BF_TEXTURELOD: lod = 1; break;
+    case BF_TEXTUREPROJLOD: proj = lod = 1; break;
     case BF_TEXTURE1DPROJ: case BF_TEXTURE2DPROJ: case BF_TEXTURE3DPROJ: case BF_SHADOW1DPROJ:
     case BF_SHADOW2DPROJ: proj = 1; break;
     case BF_TEXTURE1DLOD: case BF_TEXTURE2DLOD: case BF_TEXTURE3DLOD: case BF_TEXTURECUBELOD:
@@ -1593,7 +1633,7 @@ static opnd builtin(gen *g, glsl_node *n) {
     else
       a[nargs++] = value(g, x);
   }
-  if (bf >= BF_TEXTURE1D && bf <= BF_SHADOW2DPROJLOD) return texture(g, n, a, nargs);
+  if (bf >= BF_TEXTURE1D && bf <= BF_TEXTURESIZE) return texture(g, n, a, nargs);
   r = new_temp(g, n->type);
   {
     dst_op d = dst(RF_TEMP, r.index, mask_n(rows));

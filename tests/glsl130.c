@@ -202,6 +202,107 @@ static void test_exact(void) {
   glDeleteProgram(p);
 }
 
+/* Tests the texture functions of GLSL 1.30: texture, textureProj,
+ * textureLod, texelFetch and textureSize on a mipmapped 2D texture, an
+ * isampler2D and a usampler2D on 32-bit integer textures (exact values),
+ * a shadow sampler, and texelFetch of a layer of a 2D array. Green when
+ * all are correct. */
+static void test_textures(void) {
+  static const char fs[] =
+      "#version 130\n"
+      "uniform sampler2D c;\n"
+      "uniform isampler2D si;\n"
+      "uniform usampler2D su;\n"
+      "uniform sampler2DShadow sh;\n"
+      "uniform sampler2DArray ar;\n"
+      "out vec4 color;\n"
+      "void main() {\n"
+      "  int bad = 0;\n"
+      "  if (textureSize(c, 0) != ivec2(4, 4) || textureSize(c, 1) != ivec2(2, 2) || textureSize(ar, 0) != ivec3(2, 2, 3))\n"
+      "    bad |= 1;\n"
+      "  if (texelFetch(c, ivec2(3, 1), 0) != vec4(1.0, 0.0, 0.0, 1.0) || texelFetch(c, ivec2(1, 0), 1).g != 1.0)\n"
+      "    bad |= 2;\n"
+      "  if (texture(c, vec2(0.875, 0.375)).r != 1.0 || textureLod(c, vec2(0.5), 1.0).g != 1.0 ||\n"
+      "      textureProj(c, vec3(1.75, 0.75, 2.0)).r != 1.0)\n"
+      "    bad |= 4;\n"
+      "  ivec4 i = texelFetch(si, ivec2(0, 0), 0);\n"
+      "  if (i != ivec4(-5000000, 2147483647, -1, 16777217) || texture(si, vec2(0.5)) != i) bad |= 8;\n"
+      "  uvec4 u = texelFetch(su, ivec2(0, 0), 0);\n"
+      "  if (u != uvec4(4294967295u, 4294967294u, 0u, 16777217u)) bad |= 16;\n"
+      "  if (texture(sh, vec3(0.5, 0.5, 0.25)) != 1.0 || texture(sh, vec3(0.5, 0.5, 0.75)) != 0.0) bad |= 32;\n"
+      "  if (texelFetch(ar, ivec3(1, 0, 2), 0) != vec4(0.0, 0.0, 1.0, 1.0)) bad |= 64;\n"
+      "  color = bad == 0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(float(bad) / 255.0, 0.0, 0.0, 1.0);\n"
+      "}\n";
+  static const GLint ints[4] = {-5000000, 2147483647, -1, 16777217};
+  static const GLuint uints[4] = {4294967295u, 4294967294u, 0u, 16777217u};
+  static const GLfloat depth = 0.5f;
+  GLubyte l0[4][4][4], l1[2][2][4], layers[3][2][2][4];
+  GLuint tex[5], p;
+  GLint units = 0;
+  int x, y, z;
+  /* The test needs 4 texture units. */
+  glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
+  if (units < 4) return;
+  reset();
+  /* Level 0: black, with red at texel (3, 1). Level 1: green. */
+  memset(l0, 0, sizeof l0);
+  for (y = 0; y < 4; y++)
+    for (x = 0; x < 4; x++) l0[y][x][3] = 255;
+  l0[1][3][0] = 255;
+  for (y = 0; y < 2; y++)
+    for (x = 0; x < 2; x++) {
+      l1[y][x][0] = l1[y][x][2] = 0;
+      l1[y][x][1] = l1[y][x][3] = 255;
+    }
+  /* The layers: layer 2 is blue. */
+  memset(layers, 0, sizeof layers);
+  for (z = 0; z < 3; z++)
+    for (y = 0; y < 2; y++)
+      for (x = 0; x < 2; x++) {
+        layers[z][y][x][z] = 255;
+        layers[z][y][x][3] = 255;
+      }
+  glGenTextures(5, tex);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, tex[0]);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 4, 4, 0, GL_RGBA, GL_UNSIGNED_BYTE, l0);
+  glTexImage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, l1);
+  glTexImage2D(GL_TEXTURE_2D, 2, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, l1);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glActiveTexture(GL_TEXTURE1);
+  glBindTexture(GL_TEXTURE_2D, tex[1]);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32I, 1, 1, 0, GL_RGBA_INTEGER, GL_INT, ints);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glActiveTexture(GL_TEXTURE2);
+  glBindTexture(GL_TEXTURE_2D, tex[2]);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32UI, 1, 1, 0, GL_RGBA_INTEGER, GL_UNSIGNED_INT, uints);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glActiveTexture(GL_TEXTURE3);
+  glBindTexture(GL_TEXTURE_2D, tex[3]);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT, 1, 1, 0, GL_DEPTH_COMPONENT, GL_FLOAT, &depth);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_R_TO_TEXTURE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D_ARRAY, tex[4]);
+  glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, 2, 2, 3, 0, GL_RGBA, GL_UNSIGNED_BYTE, layers);
+  glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  if (!(p = frag(fs))) return;
+  glUseProgram(p);
+  glUniform1i(glGetUniformLocation(p, "c"), 0);
+  glUniform1i(glGetUniformLocation(p, "si"), 1);
+  glUniform1i(glGetUniformLocation(p, "su"), 2);
+  glUniform1i(glGetUniformLocation(p, "sh"), 3);
+  glUniform1i(glGetUniformLocation(p, "ar"), 0);
+  quad();
+  glUseProgram(0);
+  expect("the texture functions of GLSL 1.30", 32, 32, 0x00FF00, 0);
+  glDeleteProgram(p);
+  glDeleteTextures(5, tex);
+  glActiveTexture(GL_TEXTURE0);
+}
+
 /* Tests switch: fall through, default, break, and continue in a loop. */
 static void test_switch(void) {
   static const char fs[] =
@@ -438,6 +539,7 @@ int main(int argc, char **argv) {
   ctx = make_context(0);
   test_integers();
   test_exact();
+  test_textures();
   test_switch();
   test_interpolation();
   test_fragouts();

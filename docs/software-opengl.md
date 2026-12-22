@@ -594,7 +594,7 @@ GLSL 1.20:
   nothing: softgl always gives the same result for the same
   computation, and it samples each varying at the center of the pixel.
 
-GLSL 1.30 (part 1):
+GLSL 1.30:
 
 - `#version 130` is accepted. The words of GLSL 1.30 (`uint`, `in`,
   `out`, `flat`, `switch` and the others) are names in a shader of
@@ -640,9 +640,21 @@ GLSL 1.30 (part 1):
 - A `precision` statement and the precision qualifiers change
   nothing.
 
-The texture functions of GLSL 1.30 (`texture`, `texelFetch`,
-`textureSize` and the others), the integer samplers, the integer
-vertex attributes and `gl_ClipDistance` are not available yet.
+- The texture functions of GLSL 1.30 for `sampler1D`, `sampler2D`,
+  `sampler3D`, `samplerCube`, `sampler1DArray` and `sampler2DArray`
+  and their `isampler` and `usampler` forms: `texture`, `textureProj`,
+  `textureLod`, `textureProjLod`, `texelFetch` and `textureSize`. Also
+  `texture`, `textureProj`, `textureLod` and `textureProjLod` for
+  `sampler1DShadow` and `sampler2DShadow`, which give a `float`.
+- An `isampler` or a `usampler` gives the 32 bits of each texel of an
+  integer texture, so all values are exact.
+- `texelFetch` reads the texel at its integer coordinates, with no
+  filter. A coordinate outside the level gives the texel of the wrap
+  mode.
+
+The integer vertex attributes, `gl_ClipDistance`, `textureOffset`,
+`textureGrad`, the shadow samplers of cube maps and arrays, and the new
+built-in functions are not available yet.
 `glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.20` until they are.
 
 Limits:
@@ -1555,7 +1567,8 @@ values that OpenGL gives back:
   (also its errors and a display list) and the core names of the
   generic vertex attributes. The output is `PASS softgl gl20`.
 - `tests/glsl130.c`: GLSL 1.30: `uint` and the integer operators,
-  `switch`, `flat` and `noperspective` varyings, the outputs of a
+  exact 32-bit integers, the texture functions and the integer
+  samplers, `switch`, `flat` and `noperspective` varyings, the outputs of a
   fragment shader into two draw buffers, `gl_VertexID`, the `uint`
   uniforms, and the compile and link errors. The output is
   `PASS softgl glsl130`.
