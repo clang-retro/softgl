@@ -318,6 +318,28 @@ has the registers of the G100, and the driver uses them as on a G100.
 The driver does not use the WARP setup engine of these cards. 86Box does
 not emulate these cards. **The driver is not tested on them.**
 
+The G400, the G450 and the G550 have two texture units (map 0 and map
+1). On these cards, the driver tells Glide that it has two TMUs, and
+the engine draws two textures in one pass:
+
+- Each TMU has one half of the texture memory.
+- When the texture of TMU 0 is multiplied by the texture of TMU 1, the
+  driver sets the dual texture mode (bit 7 of TEXCTL2). It writes the
+  texture registers and the texture coordinates (TMR0 to TMR8) of map
+  1 while bit 31 of TEXCTL2 selects map 1. The X.Org mga driver uses
+  the same steps.
+- The two texture stages (TDUALSTAGE0 and TDUALSTAGE1) make the color,
+  as in the Mesa mga driver. Stage 0 gives the texture of map 0, or
+  that texture times the vertex color (GL_MODULATE). Stage 1 multiplies
+  the color of stage 0 by the texture of map 1. With one texture,
+  stage 1 is the same as stage 0. On these cards the driver does not
+  use the modulate bit of TEXCTL.
+- When only TMU 1 has a texture, map 0 uses the texture and the
+  coordinates of TMU 1.
+
+The host test `tests/mga.c` examines the register writes of these
+steps on a fake card.
+
 The driver does these steps:
 
 1. `grGlideInit` finds the first PCI function with the vendor ID 102Bh

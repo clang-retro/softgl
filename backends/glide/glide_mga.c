@@ -6,6 +6,15 @@
  * driver also accepts the G200, G400, G450 and G550, whose drawing
  * engine has the registers of the G100. It is not tested on these cards.
  *
+ * The G400, G450 and G550 have two texture units (map 0 and map 1). On
+ * these cards the driver tells Glide that it has two TMUs, and the
+ * engine draws the product of two textures in one pass: the dual
+ * texture mode (TEXCTL2), the two texture stages (TDUALSTAGE0 and
+ * TDUALSTAGE1), and a second set of texture registers that the
+ * driver writes when TEXCTL2 selects map 1. The X.Org mga driver
+ * (mga_exa.c) and the Mesa mga driver (mga_texstate.c) use the same
+ * registers.
+ *
  * The engine draws trapezoids: a span of pixels on each row, between a
  * left edge and a right edge that move with a Bresenham error term. The
  * driver divides each triangle into two trapezoids. The engine
@@ -93,8 +102,11 @@ enum {
   R_TEXHEIGHT = 0x2C2C,
   R_TEXCTL = 0x2C30,
   R_TEXTRANS = 0x2C34,
+  R_TEXCTL2 = 0x2C3C,
   R_TEXFILTER = 0x2C58,
   R_ALPHACTRL = 0x2C7C,
+  R_TDUALSTAGE0 = 0x2CF8,
+  R_TDUALSTAGE1 = 0x2CFC,
   R_GO = 0x100
 };
 
@@ -123,6 +135,20 @@ enum {
 #define TEX_CLAMPU (1u << 28)
 #define TEX_MODULATE (1u << 29)
 
+/* The bits of TEXCTL2 (G400 and later). */
+#define TC2_CKSTRANSDIS (1u << 4) /* no color key transparency */
+#define TC2_DUALTEX (1u << 7)     /* two textures */
+#define TC2_G400 (1u << 15)       /* always set on the G400 */
+#define TC2_MAP1 (1u << 31)       /* the texture registers are the registers of map 1 */
+
+/* The bits of TDUALSTAGE0 and TDUALSTAGE1 (G400 and later). Argument 1
+ * of the color is the texture of the stage. */
+#define TDS_COLOR_ARG2_PREV 3u           /* argument 2: the color of stage 0 (else the vertex color) */
+#define TDS_COLOR_SEL_ARG1 0u            /* the color is argument 1 */
+#define TDS_COLOR_SEL_MUL (3u << 21)     /* the color is argument 1 times argument 2 */
+#define TDS_ALPHA_ARG2_PREV (3u << 24)   /* argument 2: the alpha of stage 0 (else the vertex alpha) */
+#define TDS_ALPHA_SEL_ARG2 (1u << 30)    /* the alpha is argument 2 */
+
 /* The bits of SGN: the left and the right edge go to smaller x. */
 #define SGN_SDXL (1u << 1)
 #define SGN_SDXR (1u << 5)
@@ -137,6 +163,7 @@ static struct {
   volatile uint8_t *ctrl;  /* the registers */
   uint32_t lfb_phys, memory;
   int g100;                /* 1 on a G100: fog */
+  int dual;                /* 1 on a G400, G450 or G550: two texture units */
   int open, width, height, pitch, origin;
   uint32_t buffer[3];      /* the offsets of the color buffers */
   int buffers;             /* 3, or 2 when video memory is small */
@@ -152,9 +179,13 @@ static struct {
   float fog_w[GR_FOG_TABLE_SIZE];
   float fog_color[3];
   int clip[4];             /* minx, miny, maxx, maxy (Glide coordinates) */
-  /* The texture that TexSource selected. */
-  int textured, tex_wlog, tex_hlog, tex_large, tex_linear;
-  uint32_t tex_base, tex_format, tex_clamp;
+  /* The texture of each TMU that TexSource selected. */
+  struct {
+    int on, wlog, hlog, large, linear;
+    uint32_t base, format, clamp;
+  } tex[2];
+  int tmu_combine;         /* the TMUs that TMU 0 gives: TMU_0, TMU_1 or both */
+  uint32_t tex_split;      /* the start of the textures of TMU 1 (dual cards) */
   uint16_t *shadow;        /* the copy of a locked buffer */
   int lock_origin;
 } mg;
@@ -164,6 +195,9 @@ static const sgl_pci_id mga_ids[] = {
     {0x102B, 0x051A}, {0x102B, 0x051B}, {0x102B, 0x051F}, {0x102B, 0x1000}, {0x102B, 0x1001},
     {0x102B, 0x0520}, {0x102B, 0x0521}, {0x102B, 0x0525}, {0x102B, 0x2527}, {0, 0}};
 
+/* The TMUs that the output of TMU 0 uses (grTexCombine). */
+enum { TMU_0 = 1, TMU_1 = 2 };
+
 /* The PCI IDs of the cards with the G100 engine: the G100, G200 (PCI
  * and AGP), G400 and G450 (0525h) and G550. These cards have fog and
  * the bilinear filter. */
@@ -171,16 +205,24 @@ static const sgl_pci_id g100_ids[] = {{0x102B, 0x1000}, {0x102B, 0x1001}, {0x102
                                       {0x102B, 0x0521}, {0x102B, 0x0525}, {0x102B, 0x2527},
                                       {0, 0}};
 
-/* Gives 1 when the PCI device ID is in g100_ids. */
-static int g100_class(uint16_t device) {
-  const sgl_pci_id *id;
-  for (id = g100_ids; id->vendor; id++)
-    if (id->device == device) return 1;
+/* The PCI IDs of the cards with two texture units: the G400 and G450
+ * (0525h) and the G550. */
+static const sgl_pci_id dual_ids[] = {{0x102B, 0x0525}, {0x102B, 0x2527}, {0, 0}};
+
+/* Gives 1 when the PCI device ID is in the list ids. */
+static int in_list(const sgl_pci_id *ids, uint16_t device) {
+  for (; ids->vendor; ids++)
+    if (ids->device == device) return 1;
   return 0;
 }
 
+/* The host tests define SGL_MGA_STORE to record each write. */
+#ifndef SGL_MGA_STORE
+#define SGL_MGA_STORE(addr, value) (*(volatile uint32_t *)(addr) = (value))
+#endif
+
 /* Writes a 32-bit register. */
-static void wr(uint32_t reg, uint32_t value) { *(volatile uint32_t *)(mg.ctrl + reg) = value; }
+static void wr(uint32_t reg, uint32_t value) { SGL_MGA_STORE(mg.ctrl + reg, value); }
 
 /* Writes a 32-bit register with a signed value. */
 static void wri(uint32_t reg, int32_t value) { wr(reg, (uint32_t)value); }
@@ -214,7 +256,9 @@ static void SGL_GLIDE_CALL gr_glide_init(void) {
   int ctrl_bar;
   memset(&mg, 0, sizeof mg);
   if (!sgl_pci_find(mga_ids, 0, &mg.pci)) return;
-  mg.g100 = g100_class(mg.pci.device);
+  mg.g100 = in_list(g100_ids, mg.pci.device);
+  mg.dual = in_list(dual_ids, mg.pci.device);
+  mg.tmu_combine = TMU_0;
   ctrl_bar = (mg.pci.device == 0x051A && mg.pci.revision < 3) ? 0 : 1;
   mg.lfb_phys = sgl_pci_bar(&mg.pci, 1 - ctrl_bar);
   if (!mg.lfb_phys || !sgl_pci_bar(&mg.pci, ctrl_bar)) return;
@@ -225,8 +269,9 @@ static void SGL_GLIDE_CALL gr_glide_init(void) {
 /* grGlideShutdown: closes the screen and frees the mappings. */
 static void SGL_GLIDE_CALL gr_glide_shutdown(void);
 
-/* grSstQueryHardware: one board with one TMU, as a Voodoo Graphics
- * (GrHwConfiguration as 32-bit words). */
+/* grSstQueryHardware: one board with one TMU, or two TMUs on the cards
+ * with two texture units, as a Voodoo Graphics (GrHwConfiguration as
+ * 32-bit words). */
 static int SGL_GLIDE_CALL gr_sst_query_hardware(void *config) {
   int32_t *hw = (int32_t *)config;
   if (!mg.ctrl) return 0;
@@ -234,7 +279,7 @@ static int SGL_GLIDE_CALL gr_sst_query_hardware(void *config) {
   hw[1] = GR_SSTTYPE_VOODOO;
   hw[2] = 4;
   hw[3] = 2;
-  hw[4] = 1;
+  hw[4] = mg.dual ? 2 : 1;
   return 1;
 }
 
@@ -317,6 +362,9 @@ static int SGL_GLIDE_CALL gr_sst_win_open(unsigned long hwnd, int resolution, in
   for (i = 0; i < mg.buffers; i++) mg.buffer[i] = (uint32_t)i * frame;
   mg.zbuffer = mg.buffer[mg.buffers - 1] + frame;
   mg.tex_min = (mg.zbuffer + frame + 63u) & ~63u;
+  /* The cards with two texture units: one half of the texture memory
+   * for each TMU. */
+  mg.tex_split = mg.dual ? (mg.tex_min + (mg.memory - mg.tex_min) / 2u + 63u) & ~63u : mg.memory;
   mg.front = 0;
   mg.back = 1;
   mg.clip[0] = 0, mg.clip[1] = 0, mg.clip[2] = w, mg.clip[3] = h;
@@ -439,8 +487,9 @@ static float fog_visibility(float oow) {
   return 255.0f - ((float)mg.fog_table[i - 1] + f * ((float)mg.fog_table[i] - (float)mg.fog_table[i - 1]));
 }
 
-/* The values that the engine interpolates. */
-enum { A_R, A_G, A_B, A_Z, A_S, A_T, A_Q, A_FOG, A_COUNT };
+/* The values that the engine interpolates: the color, Z, the fog,
+ * and S, T and Q of map 0 and of map 1. */
+enum { A_R, A_G, A_B, A_Z, A_FOG, A_S0, A_T0, A_Q0, A_S1, A_T1, A_Q1, A_COUNT };
 
 /* A vertex on the screen: x, y and the values. */
 typedef struct {
@@ -457,25 +506,30 @@ static int32_t fix(float v) {
   return (int32_t)lrintf(v);
 }
 
+/* A texture map of the engine for a triangle. */
+typedef struct {
+  int unit;       /* the TMU whose texture and coordinates the map uses */
+  int persp;      /* the texture has perspective (the W are not equal) */
+  float qmax;     /* the largest oow of the triangle */
+} tmap;
+
 /* How a triangle is drawn. */
 typedef struct {
   int textured;   /* 1: TEXTURE_TRAP; 0: TRAP with Gouraud shading */
+  int maps;       /* the texture maps: 1, or 2 on a dual card */
+  tmap map[2];
   int modulate;   /* the texture times the color */
   int pixel_fog;  /* the engine does the fog (G100, textured) */
   int vertex_fog; /* the fog is in the vertex colors */
-  int persp;      /* the texture has perspective (the W are not equal) */
-  float qmax;     /* the largest oow of the triangle */
 } how;
 
 /* Converts a Glide vertex to a screen vertex. The colors are 0 to 255,
- * Z is 0 to 65535. S and T are the texture coordinates in units of the
- * texture (2^20 is one width or height), times Q when the texture has
- * perspective. Q is oow / qmax times 2^22. */
+ * Z is 0 to 65535. For each map, S and T are the texture coordinates
+ * in units of the texture (2^20 is one width or height), times Q when
+ * the texture has perspective. Q is oow / qmax times 2^22. */
 static void to_screen(const sgl_gr_vertex *g, const how *hw, sv *s) {
   float c[3], vis = mg.fog ? fog_visibility(g->oow) : 255.0f;
-  float ss = (float)(1 << mg.tex_large) / (float)(1 << mg.tex_wlog) * (1048576.0f / 256.0f);
-  float ts = (float)(1 << mg.tex_large) / (float)(1 << mg.tex_hlog) * (1048576.0f / 256.0f);
-  int i;
+  int i, m;
   c[0] = g->r, c[1] = g->g, c[2] = g->b;
   for (i = 0; i < 3; i++) {
     c[i] = clampf(c[i], 0.0f, 255.0f);
@@ -488,16 +542,25 @@ static void to_screen(const sgl_gr_vertex *g, const how *hw, sv *s) {
   s->v[A_B] = c[2];
   s->v[A_Z] = clampf(g->ooz, 0.0f, 65535.0f);
   s->v[A_FOG] = vis;
-  if (hw->persp) {
-    float q = g->tmu[0].oow / hw->qmax;
-    s->v[A_S] = g->tmu[0].sow / hw->qmax * ss * 64.0f;
-    s->v[A_T] = g->tmu[0].tow / hw->qmax * ts * 64.0f;
-    s->v[A_Q] = q * 4194304.0f;
-  } else {
-    float w = g->tmu[0].oow != 0.0f ? 1.0f / g->tmu[0].oow : 1.0f;
-    s->v[A_S] = g->tmu[0].sow * w * ss;
-    s->v[A_T] = g->tmu[0].tow * w * ts;
-    s->v[A_Q] = 0.0f;
+  for (m = 0; m < 2; m++) {
+    float *v = &s->v[A_S0 + 3 * m];
+    v[0] = v[1] = v[2] = 0.0f;
+    if (hw->textured && m < hw->maps) {
+      const tmap *map = &hw->map[m];
+      int u = map->unit;
+      /* Glide gives s and t in 0 to 256 for the largest side. */
+      float ss = (float)(1 << mg.tex[u].large) / (float)(1 << mg.tex[u].wlog) * (1048576.0f / 256.0f);
+      float ts = (float)(1 << mg.tex[u].large) / (float)(1 << mg.tex[u].hlog) * (1048576.0f / 256.0f);
+      if (map->persp) {
+        v[0] = g->tmu[u].sow / map->qmax * ss * 64.0f;
+        v[1] = g->tmu[u].tow / map->qmax * ts * 64.0f;
+        v[2] = g->tmu[u].oow / map->qmax * 4194304.0f;
+      } else {
+        float w = g->tmu[u].oow != 0.0f ? 1.0f / g->tmu[u].oow : 1.0f;
+        v[0] = g->tmu[u].sow * w * ss;
+        v[1] = g->tmu[u].tow * w * ts;
+      }
+    }
   }
 }
 
@@ -538,6 +601,10 @@ static void edge_setup(int32_t xa, int32_t ya, int32_t xb, int32_t yb, int b, in
  * GR_CMP_NEVER (0) is not drawn. */
 static const uint8_t zmode[8] = {0, 4, 2, 5, 6, 3, 7, 0};
 
+/* Gives TEXCTL2 of a dual card for a triangle: the dual texture mode
+ * when the triangle has two maps. */
+static uint32_t tc2(const how *hw) { return TC2_G400 | TC2_CKSTRANSDIS | (hw->maps == 2 ? TC2_DUALTEX : 0u); }
+
 /* Writes the start value, the x gradient and the y gradient of one
  * value in the 8.15 format, at the three registers. */
 static void wr3(uint32_t r0, uint32_t rx, uint32_t ry, float base, float gx, float gy) {
@@ -571,17 +638,25 @@ static void trapezoid(uint32_t dwgctl, const how *hw, const int32_t *l, const in
   wr3(R_DR8, R_DR10, R_DR11, base[A_G], gx[A_G], gy[A_G]);
   wr3(R_DR12, R_DR14, R_DR15, base[A_B], gx[A_B], gy[A_B]);
   if (hw->textured) {
-    slots(12);
-    wri(R_TMR0 + 0, fix(gx[A_S]));
-    wri(R_TMR0 + 4, fix(gy[A_S]));
-    wri(R_TMR0 + 8, fix(gx[A_T]));
-    wri(R_TMR0 + 12, fix(gy[A_T]));
-    wri(R_TMR0 + 16, fix(gx[A_Q]));
-    wri(R_TMR0 + 20, fix(gy[A_Q]));
-    wri(R_TMR0 + 24, fix(base[A_S]));
-    wri(R_TMR0 + 28, fix(base[A_T]));
-    wri(R_TMR0 + 32, fix(base[A_Q]));
+    int m;
+    for (m = 0; m < hw->maps; m++) {
+      int s0 = A_S0 + 3 * m, t0 = s0 + 1, q0 = s0 + 2;
+      slots(11);
+      /* The registers of map 1 are at the place of the registers of map 0. */
+      if (m == 1) wr(R_TEXCTL2, tc2(hw) | TC2_MAP1);
+      wri(R_TMR0 + 0, fix(gx[s0]));
+      wri(R_TMR0 + 4, fix(gy[s0]));
+      wri(R_TMR0 + 8, fix(gx[t0]));
+      wri(R_TMR0 + 12, fix(gy[t0]));
+      wri(R_TMR0 + 16, fix(gx[q0]));
+      wri(R_TMR0 + 20, fix(gy[q0]));
+      wri(R_TMR0 + 24, fix(base[s0]));
+      wri(R_TMR0 + 28, fix(base[t0]));
+      wri(R_TMR0 + 32, fix(base[q0]));
+      if (m == 1) wr(R_TEXCTL2, tc2(hw));
+    }
     if (hw->pixel_fog) {
+      slots(3);
       wr(R_FOGSTART, (uint32_t)fix(base[A_FOG] * 32768.0f) & 0xFFFFFFu);
       wr(R_FOGXINC, (uint32_t)fix(gx[A_FOG] * 32768.0f) & 0xFFFFFFu);
       wr(R_FOGYINC, (uint32_t)fix(gy[A_FOG] * 32768.0f) & 0xFFFFFFu);
@@ -599,20 +674,65 @@ static void trapezoid(uint32_t dwgctl, const how *hw, const int32_t *l, const in
   wr(R_YDSTLEN + R_GO, ((uint32_t)(r0 & 0xFFFF) << 16) | (uint32_t)(r1 - r0));
 }
 
-/* Writes the texture registers for a triangle. */
+/* Writes the texture registers of each map for a triangle. On a dual
+ * card, the two texture stages make the color: stage 0 gives the
+ * texture of map 0, or that texture times the vertex color; stage 1
+ * gives the color of stage 0 times the texture of map 1. With one map,
+ * stage 1 does the same as stage 0, as in the Mesa mga driver. The
+ * alpha is the vertex alpha (the card does not blend). */
 static void set_texture(const how *hw) {
-  int tpitch = mg.tex_wlog < 3 ? 0 : mg.tex_wlog - 3;
-  uint32_t ctl = mg.tex_format | ((uint32_t)tpitch << 16) | TEX_TAKEY | mg.tex_clamp;
-  if (hw->modulate) ctl |= TEX_MODULATE;
-  if (!hw->persp) ctl |= 1u << 21; /* NPCEN: no perspective */
-  slots(6);
-  wr(R_TEXORG, mg.tex_base);
-  wr(R_TEXWIDTH, (uint32_t)mg.tex_wlog | ((uint32_t)((1 << mg.tex_wlog) - 1) << 18));
-  wr(R_TEXHEIGHT, (uint32_t)mg.tex_hlog | ((uint32_t)((1 << mg.tex_hlog) - 1) << 18));
-  wr(R_TEXCTL, ctl);
-  wr(R_TEXTRANS, 1u); /* the color key 1 with the mask 0: no texel is transparent */
-  /* The bilinear filter of the G100 (the Mystique samples the nearest texel). */
-  if (mg.g100) wr(R_TEXFILTER, mg.tex_linear ? 0x22u : 0x00u);
+  int m;
+  for (m = 0; m < hw->maps; m++) {
+    const tmap *map = &hw->map[m];
+    int u = map->unit, tpitch = mg.tex[u].wlog < 3 ? 0 : mg.tex[u].wlog - 3;
+    uint32_t ctl = mg.tex[u].format | ((uint32_t)tpitch << 16) | TEX_TAKEY | mg.tex[u].clamp;
+    /* The cards with one texture unit modulate in TEXCTL. */
+    if (hw->modulate && !mg.dual) ctl |= TEX_MODULATE;
+    if (!map->persp) ctl |= 1u << 21; /* NPCEN: no perspective */
+    slots(7);
+    if (mg.dual) wr(R_TEXCTL2, tc2(hw) | (m ? TC2_MAP1 : 0u));
+    wr(R_TEXORG, mg.tex[u].base);
+    wr(R_TEXWIDTH, (uint32_t)mg.tex[u].wlog | ((uint32_t)((1 << mg.tex[u].wlog) - 1) << 18));
+    wr(R_TEXHEIGHT, (uint32_t)mg.tex[u].hlog | ((uint32_t)((1 << mg.tex[u].hlog) - 1) << 18));
+    wr(R_TEXCTL, ctl);
+    wr(R_TEXTRANS, 1u); /* the color key 1 with the mask 0: no texel is transparent */
+    /* The bilinear filter of the G100 (the Mystique samples the nearest texel). */
+    if (mg.g100) wr(R_TEXFILTER, mg.tex[u].linear ? 0x22u : 0x00u);
+  }
+  if (mg.dual) {
+    uint32_t stage0 = (hw->modulate ? TDS_COLOR_SEL_MUL : TDS_COLOR_SEL_ARG1) | TDS_ALPHA_SEL_ARG2;
+    uint32_t stage1 = hw->maps == 2
+                          ? TDS_COLOR_ARG2_PREV | TDS_COLOR_SEL_MUL | TDS_ALPHA_ARG2_PREV | TDS_ALPHA_SEL_ARG2
+                          : stage0;
+    slots(3);
+    wr(R_TEXCTL2, tc2(hw));
+    wr(R_TDUALSTAGE0, stage0);
+    wr(R_TDUALSTAGE1, stage1);
+  }
+}
+
+/* Fills the maps of hw for the textures of the triangle g[0..2]: the
+ * TMUs that grTexCombine selected, and only TMU 0 on a card with one
+ * texture unit. Gives 1, or -1 when a TMU has no texture (the triangle
+ * has the vertex color), or 0 when an oow is not positive (the
+ * triangle is not drawn). */
+static int choose_maps(how *hw, const sgl_gr_vertex *const *g) {
+  int m, i;
+  hw->maps = 0;
+  if (mg.tmu_combine & TMU_0) hw->map[hw->maps++].unit = 0;
+  if ((mg.tmu_combine & TMU_1) && (mg.dual || !(mg.tmu_combine & TMU_0))) hw->map[hw->maps++].unit = 1;
+  for (m = 0; m < hw->maps; m++) {
+    tmap *map = &hw->map[m];
+    int u = map->unit;
+    if (!mg.tex[u].on) return -1;
+    map->qmax = g[0]->tmu[u].oow;
+    for (i = 1; i < 3; i++)
+      if (g[i]->tmu[u].oow > map->qmax) map->qmax = g[i]->tmu[u].oow;
+    map->persp = fabsf(g[0]->tmu[u].oow - g[1]->tmu[u].oow) > 1e-6f * map->qmax ||
+                 fabsf(g[0]->tmu[u].oow - g[2]->tmu[u].oow) > 1e-6f * map->qmax;
+    if (map->qmax <= 0.0f) return 0;
+  }
+  return 1;
 }
 
 /* grDrawTriangle: sorts the vertices by y, calculates the gradients of
@@ -632,7 +752,12 @@ static void SGL_GLIDE_CALL gr_draw_triangle(const sgl_gr_vertex *a, const sgl_gr
   if (!mg.open || (mg.depth && mg.depth_func == GR_CMP_NEVER)) return;
   g[0] = a, g[1] = b, g[2] = c;
   memset(&hw, 0, sizeof hw);
-  hw.textured = mg.textured && mg.color_combine != COMBINE_COLOR;
+  hw.textured = mg.color_combine != COMBINE_COLOR;
+  if (hw.textured) {
+    int ok = choose_maps(&hw, g);
+    if (!ok) return;
+    if (ok < 0) hw.textured = 0;
+  }
   hw.modulate = hw.textured && mg.color_combine == COMBINE_MODULATE;
   if (hw.modulate) {
     /* The texture times white is the texture. */
@@ -643,14 +768,6 @@ static void SGL_GLIDE_CALL gr_draw_triangle(const sgl_gr_vertex *a, const sgl_gr
   }
   hw.pixel_fog = mg.fog && hw.textured;
   hw.vertex_fog = mg.fog && !hw.textured;
-  if (hw.textured) {
-    hw.qmax = a->tmu[0].oow;
-    for (i = 1; i < 3; i++)
-      if (g[i]->tmu[0].oow > hw.qmax) hw.qmax = g[i]->tmu[0].oow;
-    hw.persp = fabsf(a->tmu[0].oow - b->tmu[0].oow) > 1e-6f * hw.qmax ||
-               fabsf(a->tmu[0].oow - c->tmu[0].oow) > 1e-6f * hw.qmax;
-    if (hw.qmax <= 0.0f) return;
-  }
   for (i = 0; i < 3; i++) to_screen(g[i], &hw, &p[i]);
   /* Sort by y, the smallest (the top of the screen) first. */
   if (p[0].y > p[1].y) tmp = p[0], p[0] = p[1], p[1] = tmp;
@@ -775,11 +892,20 @@ static void SGL_GLIDE_CALL gr_alpha_combine(int func, int factor, int local, int
   (void)func, (void)factor, (void)local, (void)other, (void)invert;
 }
 
-/* grTexCombine: the card has one texture unit. */
+/* grTexCombine: the combines of glide.c for TMU 0: its texture
+ * (LOCAL), its texture times the texture of TMU 1 (SCALE_OTHER by
+ * LOCAL), or the texture of TMU 1 (SCALE_OTHER by ONE). TMU 1 always
+ * gives its texture. */
 static void SGL_GLIDE_CALL gr_tex_combine(int tmu, int rgb_func, int rgb_factor, int alpha_func, int alpha_factor,
                                           int rgb_invert, int alpha_invert) {
-  (void)tmu, (void)rgb_func, (void)rgb_factor, (void)alpha_func, (void)alpha_factor, (void)rgb_invert,
-      (void)alpha_invert;
+  (void)alpha_func, (void)alpha_factor, (void)rgb_invert, (void)alpha_invert;
+  if (tmu != GR_TMU0) return;
+  if (rgb_func == GR_COMBINE_FUNCTION_SCALE_OTHER && rgb_factor == GR_COMBINE_FACTOR_LOCAL)
+    mg.tmu_combine = TMU_0 | TMU_1;
+  else if (rgb_func == GR_COMBINE_FUNCTION_SCALE_OTHER && rgb_factor == GR_COMBINE_FACTOR_ONE)
+    mg.tmu_combine = TMU_1;
+  else
+    mg.tmu_combine = TMU_0;
 }
 
 /* grAlphaBlendFunction: the card does not blend (see the limits). */
@@ -822,17 +948,13 @@ static void SGL_GLIDE_CALL gr_cull_mode(int mode) { (void)mode; }
 /* grDitherMode: dither the 16-bit pixels, or not. */
 static void SGL_GLIDE_CALL gr_dither_mode(int mode) { mg.dither = mode != GR_DITHER_DISABLE; }
 
-/* grTexMinAddress: the textures start after the Z buffer. */
-static unsigned long SGL_GLIDE_CALL gr_tex_min_address(int tmu) {
-  (void)tmu;
-  return mg.tex_min;
-}
+/* grTexMinAddress: the textures start after the Z buffer. On a dual
+ * card, the textures of TMU 1 start at the second half. */
+static unsigned long SGL_GLIDE_CALL gr_tex_min_address(int tmu) { return tmu == GR_TMU1 ? mg.tex_split : mg.tex_min; }
 
-/* grTexMaxAddress: the textures end at the end of video memory. */
-static unsigned long SGL_GLIDE_CALL gr_tex_max_address(int tmu) {
-  (void)tmu;
-  return mg.memory;
-}
+/* grTexMaxAddress: the textures end at the end of video memory. On a
+ * dual card, the textures of TMU 0 end at the second half. */
+static unsigned long SGL_GLIDE_CALL gr_tex_max_address(int tmu) { return tmu == GR_TMU1 ? mg.memory : mg.tex_split; }
 
 /* Gives the log2 of the width and of the height of the largest level
  * of a texture in *wlog and *hlog. */
@@ -876,27 +998,27 @@ static void SGL_GLIDE_CALL gr_tex_download_mip_map(int tmu, unsigned long start,
   }
 }
 
-/* grTexSource: the texture that the triangles use. */
+/* grTexSource: the texture that the triangles use on a TMU. */
 static void SGL_GLIDE_CALL gr_tex_source(int tmu, unsigned long start, unsigned long even_odd, sgl_gr_texinfo *info) {
-  (void)tmu, (void)even_odd;
-  mg.textured = 1;
-  mg.tex_base = (uint32_t)start;
-  mg.tex_large = 8 - info->large_lod;
-  tex_size(info, &mg.tex_wlog, &mg.tex_hlog);
-  mg.tex_format = info->format == GR_TEXFMT_ARGB_4444 ? TEX_TW12 : TEX_TW16;
+  int u = tmu == GR_TMU1;
+  (void)even_odd;
+  mg.tex[u].on = 1;
+  mg.tex[u].base = (uint32_t)start;
+  mg.tex[u].large = 8 - info->large_lod;
+  tex_size(info, &mg.tex[u].wlog, &mg.tex[u].hlog);
+  mg.tex[u].format = info->format == GR_TEXFMT_ARGB_4444 ? TEX_TW12 : TEX_TW16;
 }
 
 /* grTexFilterMode: one filter for both: bilinear when one of the two
  * is bilinear. */
 static void SGL_GLIDE_CALL gr_tex_filter_mode(int tmu, int min, int mag) {
-  (void)tmu;
-  mg.tex_linear = min == GR_TEXTUREFILTER_BILINEAR || mag == GR_TEXTUREFILTER_BILINEAR;
+  mg.tex[tmu == GR_TMU1].linear = min == GR_TEXTUREFILTER_BILINEAR || mag == GR_TEXTUREFILTER_BILINEAR;
 }
 
 /* grTexClampMode: wrap or clamp, for s and for t. */
 static void SGL_GLIDE_CALL gr_tex_clamp_mode(int tmu, int s, int t) {
-  (void)tmu;
-  mg.tex_clamp = (s == GR_TEXTURECLAMP_CLAMP ? TEX_CLAMPU : 0u) | (t == GR_TEXTURECLAMP_CLAMP ? TEX_CLAMPV : 0u);
+  mg.tex[tmu == GR_TMU1].clamp =
+      (s == GR_TEXTURECLAMP_CLAMP ? TEX_CLAMPU : 0u) | (t == GR_TEXTURECLAMP_CLAMP ? TEX_CLAMPV : 0u);
 }
 
 /* grTexMipMapMode: the card uses the largest level (see the limits). */
@@ -918,7 +1040,7 @@ static int SGL_GLIDE_CALL gr_lfb_lock(int type, int buffer, int write_mode, int 
                                       sgl_gr_lfbinfo *info) {
   int x, y;
   uint32_t base;
-  (void)pixel_pipeline;
+  (void)type, (void)pixel_pipeline;
   if (!mg.open) return 0;
   if (!mg.shadow) mg.shadow = (uint16_t *)malloc((size_t)mg.width * (size_t)mg.height * 2u);
   if (!mg.shadow) return 0;
