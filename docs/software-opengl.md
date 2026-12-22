@@ -912,6 +912,58 @@ float depth format `GL_DEPTH_COMPONENT32F`.
 - A smaller level from `glGenerateMipmap` or `GL_GENERATE_MIPMAP` has
   the depths and no stencil values.
 
+### Float and integer textures
+
+OpenGL 3.0 adds textures that keep floats or integers:
+
+| Formats | Values |
+| --- | --- |
+| `GL_RGBA32F`, `GL_RGB32F`, `GL_RG32F`, `GL_R32F` | 32-bit floats |
+| `GL_RGBA16F`, `GL_RGB16F`, `GL_RG16F`, `GL_R16F` | 16-bit floats |
+| `GL_R11F_G11F_B10F` | Floats with no sign: 11, 11 and 10 bits |
+| `GL_RGB9_E5` | Three 9-bit values with one 5-bit exponent |
+| `GL_RGBA8I` to `GL_R32I`, `GL_RGBA8UI` to `GL_R32UI` | Signed or unsigned integers of 8, 16 or 32 bits |
+
+A level of these formats keeps two images:
+
+- The values, with the precision of the format. `glGetTexImage` gives
+  them back. The samplers of GLSL and of the ARB programs read them,
+  and the linear filter mixes the floats. An integer texture always
+  uses the nearest texel.
+- The usual 8-bit texels: each float clamped to 0 to 1, and each
+  integer clamped to 0 to 255. The fixed function and the back ends use
+  them. Thus these formats do not make the other textures slower.
+
+The pixels:
+
+- An integer texture takes the integer pixel formats only
+  (`GL_RED_INTEGER`, `GL_RG_INTEGER`, `GL_RGB_INTEGER`,
+  `GL_RGBA_INTEGER`, `GL_BGR_INTEGER` and `GL_BGRA_INTEGER`), and the
+  integer pixel formats go only into an integer texture. Else the error
+  is `GL_INVALID_OPERATION`. A value that is too large for the format is
+  clamped.
+- The type `GL_HALF_FLOAT` operates with all the pixel commands. The
+  types `GL_UNSIGNED_INT_10F_11F_11F_REV` and
+  `GL_UNSIGNED_INT_5_9_9_9_REV` operate with the format `GL_RGB` in
+  `glTexImage*`, `glTexSubImage*` and `glGetTexImage`.
+- A float or integer texture takes its pixels with no pixel transfer
+  and has no border.
+- The color buffers have no integer format: `glReadPixels` and
+  `glDrawPixels` give `GL_INVALID_OPERATION` for an integer format.
+
+`glTexParameterIiv` and `glTexParameterIuiv` set the border color as
+integers, with no change to 0 to 1. `glGetTexParameterIiv` and
+`glGetTexParameterIuiv` give them back. `GL_TEXTURE_RED_TYPE` and the
+other type queries give `GL_FLOAT`, `GL_INT`, `GL_UNSIGNED_INT`,
+`GL_UNSIGNED_NORMALIZED` or `GL_NONE`. The size queries give the bits
+of the format, and `GL_TEXTURE_SHARED_SIZE` gives 5 for `GL_RGB9_E5`.
+
+A float or integer texture can be a color attachment. The renderer
+draws into the 8-bit texels, and softgl makes the values from them when
+the drawing stops (as for a depth texture). Thus the values of a
+drawing have 8 bits of precision. `glGenerateMipmap` averages the
+floats, and takes the first texel of each box for an integer texture.
+
 ### Buffer objects
 
 A buffer object (OpenGL 1.5) is a block of memory from `malloc`. While
@@ -1326,8 +1378,10 @@ values that OpenGL gives back:
 - `tests/texformats.c`: the texture formats of OpenGL 3.0: R and RG
   textures, an R texture as a color attachment, the four RGTC formats,
   depth-stencil textures and renderbuffers with the stencil test,
-  `GL_DEPTH_STENCIL` pixels and `GL_DEPTH_COMPONENT32F`. The output is
-  `PASS softgl texformats`.
+  `GL_DEPTH_STENCIL` pixels, `GL_DEPTH_COMPONENT32F`, the float, half
+  float and packed float formats with a GLSL sampler and the linear
+  filter, drawing into a float texture, and the integer formats. The
+  output is `PASS softgl texformats`.
 - `tests/es1.c`: the OpenGL ES 1.1 features: the strings, the
   fixed-point functions, `glGetFixedv`, the matrix queries, the point
   size array, paletted textures and texture rectangles. The output is
@@ -1475,6 +1529,8 @@ In clang-retro MFC:
 - Multisample has 4 samples only, and only on the window: a
   framebuffer object has no samples.
 - There is no compressed format for 1D and 3D textures.
+- Drawing into a float or integer texture keeps 8 bits for each
+  component.
 - A depth texture is 1D or 2D: a 3D texture or a cube map with a depth
   format is not permitted, as in OpenGL 1.4.
 - Pixel rectangles (`glDrawPixels`, `glBitmap`) are not textured by

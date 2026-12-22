@@ -1,6 +1,6 @@
 /* texformats.c - the tests of the texture formats of OpenGL 3.0 in
  * softgl: R and RG textures, RGTC compression, depth-stencil textures,
- * float depth, and float and integer texels.
+ * float depth, float and packed float textures, and integer textures.
  *
  *     texformats [prefix]
  *
@@ -256,6 +256,160 @@ static void test_depth_stencil(void) {
   glDeleteTextures(2, tex);
 }
 
+/* Gives a program of a fragment shader that writes the texel of unit 0
+ * at the texture coordinates of unit 0 times scale (fixed vertex
+ * processing), or 0 with a failure. */
+static GLuint scale_program(const char *scale) {
+  char src[256];
+  const char *p = src;
+  GLuint s = glCreateShader(GL_FRAGMENT_SHADER), prog = glCreateProgram();
+  GLint ok = 0;
+  snprintf(src, sizeof src,
+           "uniform sampler2D t;\nvoid main() { gl_FragColor = texture2D(t, gl_TexCoord[0].xy) * %s; }\n", scale);
+  glShaderSource(s, 1, &p, NULL);
+  glCompileShader(s);
+  glAttachShader(prog, s);
+  glDeleteShader(s);
+  glLinkProgram(prog);
+  glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+  check("the sampler program links", ok);
+  return ok ? prog : 0;
+}
+
+/* Draws the bound 2D texture over the window with program prog. */
+static void draw_with(GLuint prog) {
+  glUseProgram(prog);
+  tex_quad();
+  glUseProgram(0);
+}
+
+/* Tests float textures: the values that glGetTexImage gives back, the
+ * precision of the half and packed float formats, the clamped texels of
+ * the fixed function, and the values and the linear filter of a GLSL
+ * sampler. */
+static void test_float(void) {
+  static const GLfloat big[4] = {4.0f, 2.0f, 0.5f, 8.0f};
+  static const GLfloat ramp[2] = {0.0f, 4.0f};
+  static const GLfloat pk[3] = {1.5f, 3.0f, 0.25f};
+  GLfloat back[16];
+  GLuint packed = 0, prog;
+  GLint v = 0;
+  reset();
+  new_texture();
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, 1, 1, 0, GL_RGBA, GL_FLOAT, big);
+  check("GL_RGBA32F has no error", glGetError() == GL_NO_ERROR);
+  check("GL_RGBA32F red size", level_param(GL_TEXTURE_RED_SIZE) == 32);
+  check("GL_RGBA32F red type", level_param(GL_TEXTURE_RED_TYPE) == GL_FLOAT);
+  glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_FLOAT, back);
+  check("GL_RGBA32F keeps the values", back[0] == 4.0f && back[1] == 2.0f && back[2] == 0.5f && back[3] == 8.0f);
+  /* The fixed function gets the values clamped to 0 to 1. */
+  draw_texture();
+  expect("the fixed function clamps a float texel", 32, 32, 0xFFFF80, 1);
+  /* A sampler gets the values: 4, 2 and 0.5 times 0.25. */
+  prog = scale_program("0.25");
+  draw_with(prog);
+  dump("float-sampler");
+  expect("a sampler of GL_RGBA32F", 32, 32, 0xFF8020, 1);
+  /* GL_RGBA16F keeps half floats. */
+  back[0] = 0.1f;
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, 1, 1, 0, GL_RED, GL_FLOAT, back);
+  glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_FLOAT, back + 4);
+  check("GL_RGBA16F rounds to a half float", back[4] > 0.09997f && back[4] < 0.09998f && back[7] == 1.0f);
+  glGetTexImage(GL_TEXTURE_2D, 0, GL_RED, GL_HALF_FLOAT, &v);
+  check("glGetTexImage of GL_HALF_FLOAT", (v & 0xFFFF) == 0x2E66);
+  /* The packed float formats. */
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, 1, 1, 0, GL_RGB, GL_FLOAT, pk);
+  check("GL_R11F_G11F_B10F has no error", glGetError() == GL_NO_ERROR);
+  check("GL_R11F_G11F_B10F blue size", level_param(GL_TEXTURE_BLUE_SIZE) == 10);
+  glGetTexImage(GL_TEXTURE_2D, 0, GL_RGB, GL_UNSIGNED_INT_10F_11F_11F_REV, &packed);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, 1, 1, 0, GL_RGB, GL_UNSIGNED_INT_10F_11F_11F_REV, &packed);
+  glGetTexImage(GL_TEXTURE_2D, 0, GL_RGB, GL_FLOAT, back);
+  check("GL_UNSIGNED_INT_10F_11F_11F_REV round trip", back[0] == 1.5f && back[1] == 3.0f && back[2] == 0.25f);
+  back[0] = 1.0f;
+  back[1] = 2.0f;
+  back[2] = 3.0f;
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB9_E5, 1, 1, 0, GL_RGB, GL_FLOAT, back);
+  check("GL_TEXTURE_SHARED_SIZE", level_param(GL_TEXTURE_SHARED_SIZE) == 5);
+  glGetTexImage(GL_TEXTURE_2D, 0, GL_RGB, GL_FLOAT, back + 4);
+  check("GL_RGB9_E5 keeps the values", back[4] == 1.0f && back[5] == 2.0f && back[6] == 3.0f);
+  /* The linear filter of a sampler mixes the floats: the middle of 0 and
+   * 4 is 2 (times 0.25). */
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, 2, 1, 0, GL_RED, GL_FLOAT, ramp);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  check("GL_R32F green type", level_param(GL_TEXTURE_GREEN_TYPE) == GL_NONE);
+  draw_with(prog);
+  expect("the linear filter of a float texture", 32, 32, 0x810000, 2);
+  /* Render into a half-float texture: the values have 8 bits. */
+  {
+    GLuint fb;
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, W, H, 0, GL_RGBA, GL_FLOAT, NULL);
+    glGenFramebuffers(1, &fb);
+    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    {
+      GLint name = 0;
+      glGetIntegerv(GL_TEXTURE_BINDING_2D, &name);
+      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, (GLuint)name, 0);
+    }
+    check("a float texture attachment is complete", glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
+    glClearColor(1, 0.5f, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &fb);
+    glClearColor(0, 0, 0, 1);
+    {
+      static GLfloat img[W * H * 4];
+      glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_FLOAT, img);
+      check("drawing into a float texture", img[0] == 1.0f && img[1] > 0.49f && img[1] < 0.51f && img[2] == 0.0f);
+    }
+  }
+  glDeleteProgram(prog);
+  check("the float tests have no error", glGetError() == GL_NO_ERROR);
+}
+
+/* Tests integer textures: the integer pixel formats, the clamp to the
+ * size of the format, the errors, and a GLSL sampler that gives the
+ * integers. */
+static void test_integer(void) {
+  static const GLubyte u8[4] = {200, 100, 50, 255};
+  static const GLint big[4] = {1000, -1000, -5, 7};
+  GLint back[4];
+  GLuint prog;
+  reset();
+  new_texture();
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8UI, 1, 1, 0, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, u8);
+  check("GL_RGBA8UI has no error", glGetError() == GL_NO_ERROR);
+  check("GL_RGBA8UI red type", level_param(GL_TEXTURE_RED_TYPE) == GL_UNSIGNED_INT);
+  glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA_INTEGER, GL_INT, back);
+  check("GL_RGBA8UI keeps the integers", back[0] == 200 && back[1] == 100 && back[2] == 50 && back[3] == 255);
+  prog = scale_program("(1.0 / 255.0)");
+  draw_with(prog);
+  dump("integer-sampler");
+  expect("a sampler of GL_RGBA8UI", 32, 32, 0xC86432, 1);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8UI, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, u8);
+  check("an integer texture needs integer pixels", glGetError() == GL_INVALID_OPERATION);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, u8);
+  check("integer pixels need an integer texture", glGetError() == GL_INVALID_OPERATION);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8I, 1, 1, 0, GL_RGBA_INTEGER, GL_INT, big);
+  glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA_INTEGER, GL_INT, back);
+  check("GL_RGBA8I clamps the integers", back[0] == 127 && back[1] == -128 && back[2] == -5 && back[3] == 7);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32I, 1, 1, 0, GL_RG_INTEGER, GL_INT, big);
+  glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA_INTEGER, GL_INT, back);
+  check("GL_RG32I", back[0] == 1000 && back[1] == -1000 && back[2] == 0 && back[3] == 1);
+  {
+    static const GLint border[4] = {300, -2, 0, 9};
+    GLuint ub[4];
+    glTexParameterIiv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
+    glGetTexParameterIiv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, back);
+    check("glTexParameterIiv keeps the integers", back[0] == 300 && back[1] == -2 && back[3] == 9);
+    glGetTexParameterIuiv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, ub);
+    check("glGetTexParameterIuiv", ub[0] == 300 && ub[1] == 0);
+  }
+  glReadPixels(0, 0, 1, 1, GL_RGBA_INTEGER, GL_INT, back);
+  check("glReadPixels of integers is GL_INVALID_OPERATION", glGetError() == GL_INVALID_OPERATION);
+  glDeleteProgram(prog);
+}
+
 int main(int argc, char **argv) {
   sgl_context *ctx;
   if (argc > 1) prefix = argv[1];
@@ -263,6 +417,8 @@ int main(int argc, char **argv) {
   test_rg();
   test_rgtc();
   test_depth_stencil();
+  test_float();
+  test_integer();
   sgl_destroy_context(ctx);
   if (failures) return 1;
   printf("PASS softgl texformats\n");

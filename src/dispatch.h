@@ -733,6 +733,10 @@ struct sgl_dispatch {
   void (APIENTRY *DeleteVertexArrays)(GLsizei n, const GLuint *arrays);
   void (APIENTRY *GenVertexArrays)(GLsizei n, GLuint *arrays);
   GLboolean (APIENTRY *IsVertexArray)(GLuint array);
+  void (APIENTRY *TexParameterIiv)(GLenum target, GLenum pname, const GLint *params);
+  void (APIENTRY *TexParameterIuiv)(GLenum target, GLenum pname, const GLuint *params);
+  void (APIENTRY *GetTexParameterIiv)(GLenum target, GLenum pname, GLint *params);
+  void (APIENTRY *GetTexParameterIuiv)(GLenum target, GLenum pname, GLuint *params);
   void (APIENTRY *AlphaFuncx)(GLenum func, GLfixed ref);
   void (APIENTRY *ClearColorx)(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha);
   void (APIENTRY *ClearDepthx)(GLfixed depth);
@@ -976,6 +980,8 @@ enum sgl_op {
   SGL_OP_ClearBufferuiv,
   SGL_OP_ClearBufferfv,
   SGL_OP_ClearBufferfi,
+  SGL_OP_TexParameterIiv,
+  SGL_OP_TexParameterIuiv,
   SGL_OP_COUNT
 };
 
@@ -1422,6 +1428,10 @@ void APIENTRY sgl_BindVertexArray(GLuint array);
 void APIENTRY sgl_DeleteVertexArrays(GLsizei n, const GLuint *arrays);
 void APIENTRY sgl_GenVertexArrays(GLsizei n, GLuint *arrays);
 GLboolean APIENTRY sgl_IsVertexArray(GLuint array);
+void APIENTRY sgl_TexParameterIiv(GLenum target, GLenum pname, const GLint *params);
+void APIENTRY sgl_TexParameterIuiv(GLenum target, GLenum pname, const GLuint *params);
+void APIENTRY sgl_GetTexParameterIiv(GLenum target, GLenum pname, GLint *params);
+void APIENTRY sgl_GetTexParameterIuiv(GLenum target, GLenum pname, GLuint *params);
 void APIENTRY sgl_AlphaFuncx(GLenum func, GLfixed ref);
 void APIENTRY sgl_ClearColorx(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha);
 void APIENTRY sgl_ClearDepthx(GLfixed depth);

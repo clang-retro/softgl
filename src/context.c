@@ -46,7 +46,8 @@ static const char kExtensions[] =
     "GL_ATI_texture_mirror_once GL_EXT_framebuffer_sRGB GL_EXT_texture_sRGB GL_ARB_half_float_vertex "
     "GL_ARB_map_buffer_range GL_ARB_vertex_array_object GL_NV_conditional_render GL_EXT_draw_buffers2 "
     "GL_ARB_ES2_compatibility GL_ARB_texture_rg GL_ARB_texture_compression_rgtc GL_EXT_texture_compression_rgtc "
-    "GL_EXT_packed_depth_stencil GL_ARB_depth_buffer_float";
+    "GL_EXT_packed_depth_stencil GL_ARB_depth_buffer_float GL_ARB_texture_float GL_ARB_half_float_pixel "
+    "GL_EXT_packed_float GL_EXT_texture_shared_exponent";
 
 /* The extensions of an OpenGL ES 1.1 context. */
 static const char kExtensionsES1[] =

@@ -38,6 +38,27 @@ GLfloat sgl_half_to_float(GLushort h) {
   return v;
 }
 
+/* Gives the 16-bit float nearest to v (the inverse of
+ * sgl_half_to_float). A value too large becomes infinity, and a value
+ * too small becomes a denormal or 0. */
+GLushort sgl_float_to_half(GLfloat v) {
+  uint32_t bits, sign, e, m;
+  memcpy(&bits, &v, sizeof bits);
+  sign = (bits >> 16) & 0x8000u;
+  e = (bits >> 23) & 255u;
+  m = bits & 0x7FFFFFu;
+  if (e == 255) return (GLushort)(sign | 0x7C00u | (m ? 0x200u : 0)); /* infinity or NaN */
+  if (e > 142) return (GLushort)(sign | 0x7C00u);                     /* too large */
+  if (e < 113) {
+    /* A denormal half: m * 2^-24, rounded to the nearest. */
+    if (e < 102) return (GLushort)sign;
+    m |= 0x800000u;
+    return (GLushort)(sign | ((m + (1u << (125 - e)) ) >> (126 - e)));
+  }
+  /* Round the fraction to 10 bits; a carry goes into the exponent. */
+  return (GLushort)(sign + (((e - 112u) << 10) | (m >> 13)) + ((m >> 12) & 1u));
+}
+
 /* Gives the type of an array: GL_HALF_FLOAT_OES (OpenGL ES 2.0) is
  * GL_HALF_FLOAT. */
 GLenum sgl_array_type(GLenum type) { return type == GL_HALF_FLOAT_OES ? GL_HALF_FLOAT : type; }

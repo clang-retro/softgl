@@ -469,6 +469,9 @@ static void resolve(sgl_context *c) {
   if (f->att[ATT_STENCIL].type == GL_TEXTURE && f->tstencil_loaded) copy_tstencil(f, c->width, c->height, 1);
   for (i = 0; i < ATT_COUNT; i++)
     if (f->att[i].type == GL_TEXTURE) {
+      /* A float or integer texture gets its values from the 8-bit
+       * texels that the renderer wrote. */
+      if (i < ATT_DEPTH && att_level(&f->att[i])->wide) sgl_wide_refresh(att_level(&f->att[i]));
       sgl_texture_touch(f->att[i].tex);
       f->att[i].serial = f->att[i].tex->serial;
     }
