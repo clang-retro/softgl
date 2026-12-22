@@ -20,7 +20,7 @@ int sgl_need_stencil(sgl_context *c) {
   if (c->stencil) return 1;
   /* A framebuffer object has a stencil buffer only as an attachment. */
   if (c->fbo) return 0;
-  c->stencil = (uint8_t *)sgl_be_alloc(c, c->depth_size, 1);
+  c->stencil = (uint8_t *)sgl_be_alloc(c, c->depth_size * (size_t)(c->ms_planes > 1 ? c->ms_planes : 1), 1);
   return c->stencil != NULL;
 }
 
@@ -1124,7 +1124,7 @@ static void clear_color(sgl_context *c, uint32_t *color, long rowpixels, int x0,
  * scissor box. */
 void APIENTRY sgl_Clear(GLbitfield mask) {
   sgl_context *c = sgl_ctx;
-  int x0 = 0, y0 = 0, x1, y1, x, y;
+  int x0 = 0, y0 = 0, x1, y1, x, y, s, planes;
   /* No wait for the back end yet: a buffer that the back end clears
    * itself need not come back from the hardware first. */
   if (c->prim != SGL_NO_PRIM) {
@@ -1139,29 +1139,39 @@ void APIENTRY sgl_Clear(GLbitfield mask) {
   if (c->a.enabled[SGL_SCISSOR_TEST]) sgl_clip_rect(c, &x0, &y0, &x1, &y1);
   if (x0 >= x1 || y0 >= y1) return;
   if ((mask & GL_STENCIL_BUFFER_BIT) && !sgl_need_stencil(c)) mask &= ~(GLbitfield)GL_STENCIL_BUFFER_BIT;
-  if (c->be && c->be->clear) mask &= ~(GLbitfield)backend_clear(c, mask, x0, y0, x1, y1);
+  /* Multisample: the window buffers have a plane for each sample. */
+  planes = c->ms_color && !c->fbo ? SGL_MS_SAMPLES : 1;
+  if (c->be && c->be->clear && planes == 1) mask &= ~(GLbitfield)backend_clear(c, mask, x0, y0, x1, y1);
   if (!mask) return;
   sgl_be_wait(c);
   if (mask & GL_COLOR_BUFFER_BIT) {
     int k;
-    if (c->a.draw_buffers[0] != GL_NONE) clear_color(c, c->color, c->rowpixels, x0, y0, x1, y1);
+    if (planes > 1) {
+      /* The samples, then the pixels get their average. */
+      for (s = 0; s < planes; s++) clear_color(c, c->ms_color + (size_t)s * c->depth_size, c->width, x0, y0, x1, y1);
+      sgl_ms_resolve(c, x0, y0, x1, y1);
+    } else if (c->a.draw_buffers[0] != GL_NONE) {
+      clear_color(c, c->color, c->rowpixels, x0, y0, x1, y1);
+    }
     for (k = 1; k < c->mrt && k < SGL_MAX_DRAW_BUFFERS; k++)
       if (c->mrt_color[k]) clear_color(c, c->mrt_color[k], c->mrt_rowpixels[k], x0, y0, x1, y1);
   }
   if ((mask & GL_DEPTH_BUFFER_BIT) && c->a.depth_mask && c->depth) {
     uint32_t z = clear_depth(c);
-    for (y = y0; y < y1; y++) {
-      sgl_depth_t *row = c->depth + (size_t)(c->height - 1 - y) * c->width;
-      for (x = x0; x < x1; x++) row[x] = (sgl_depth_t)z;
-    }
+    for (s = 0; s < planes; s++)
+      for (y = y0; y < y1; y++) {
+        sgl_depth_t *row = c->depth + (size_t)s * c->depth_size + (size_t)(c->height - 1 - y) * c->width;
+        for (x = x0; x < x1; x++) row[x] = (sgl_depth_t)z;
+      }
   }
   if (mask & GL_STENCIL_BUFFER_BIT) {
-    for (y = y0; y < y1; y++) {
-      uint8_t *row = c->stencil + (size_t)(c->height - 1 - y) * c->width;
-      for (x = x0; x < x1; x++)
-        row[x] = (uint8_t)((row[x] & ~c->a.stencil_writemask) |
-                           ((uint32_t)c->a.stencil_clear & c->a.stencil_writemask));
-    }
+    for (s = 0; s < planes; s++)
+      for (y = y0; y < y1; y++) {
+        uint8_t *row = c->stencil + (size_t)s * c->depth_size + (size_t)(c->height - 1 - y) * c->width;
+        for (x = x0; x < x1; x++)
+          row[x] = (uint8_t)((row[x] & ~c->a.stencil_writemask) |
+                             ((uint32_t)c->a.stencil_clear & c->a.stencil_writemask));
+      }
   }
   if ((mask & GL_ACCUM_BUFFER_BIT) && c->accum) {
     for (y = y0; y < y1; y++) {
@@ -1209,11 +1219,14 @@ static void rect_pixel(sgl_context *c, int kind, int x, int y, uint32_t z, const
       /* A stencil image goes to the stencil buffer, in the scissor box. */
       int x0 = x, y0 = y, x1 = x + 1, y1 = y + 1;
       size_t i;
+      int s, planes = c->ms_color && !c->fbo ? SGL_MS_SAMPLES : 1;
       uint8_t w = (uint8_t)c->a.stencil_writemask;
       sgl_clip_rect(c, &x0, &y0, &x1, &y1);
       if (x0 >= x1 || y0 >= y1 || !c->stencil) break;
       i = (size_t)(c->height - 1 - y) * c->width + (size_t)x;
-      c->stencil[i] = (uint8_t)((c->stencil[i] & ~w) | ((uint8_t)value & w));
+      /* Multisample: each sample gets the value. */
+      for (s = 0; s < planes; s++, i += c->depth_size)
+        c->stencil[i] = (uint8_t)((c->stencil[i] & ~w) | ((uint8_t)value & w));
       break;
     }
   }

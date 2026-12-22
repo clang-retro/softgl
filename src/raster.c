@@ -149,8 +149,24 @@ typedef struct frag {
   GLuint *count;                /* OpenGL 1.5: the counter of the active
                                  * occlusion query, or NULL */
   int aa;                       /* antialiasing is on for the primitive */
-  int cov;                      /* the coverage of the pixel, 0 to AA_FULL */
+  int cov;                      /* the coverage of the pixel, 0 to AA_FULL; with
+                                 * ms_cov, a mask of the samples */
+  /* Multisample (sgl_set_samples): ms is nonzero when the fragments go
+   * to the samples of the window. ms_cov is nonzero when GL_MULTISAMPLE
+   * is also on: then the primitives cover samples (in place of the
+   * antialiasing of GL_*_SMOOTH), and ms_mask, ms_a2c and ms_a21 apply.
+   * ms_dz has the change of the window z from the center of the pixel
+   * to each sample. */
+  int ms, ms_cov;
+  unsigned ms_mask;             /* GL_SAMPLE_COVERAGE: the samples that can change */
+  int ms_a2c, ms_a21;           /* GL_SAMPLE_ALPHA_TO_COVERAGE, GL_SAMPLE_ALPHA_TO_ONE */
+  int32_t ms_dz[SGL_MS_SAMPLES];
 } frag;
+
+/* The positions of the samples of multisample in a pixel, in 1/8 pixel
+ * from its center: a rotated grid, so that a horizontal or a vertical
+ * edge crosses 4 different positions. */
+static const signed char ms_pos[SGL_MS_SAMPLES][2] = {{-1, -3}, {3, -1}, {-3, 1}, {1, 3}};
 
 /* Fills the state of texture unit u (the k-th unit that is on) for a
  * primitive from texture t: the level of detail for the scale rho
@@ -406,6 +422,24 @@ static void setup_frag(frag *f, sgl_context *c) {
   f->late_z = f->alpha_test;
   f->aa = 0;
   f->cov = AA_FULL;
+  memset(f->ms_dz, 0, sizeof f->ms_dz);
+  f->ms = c->ms_color && !c->fbo && !c->index_mode;
+  f->ms_cov = f->ms && a->enabled[SGL_MULTISAMPLE];
+  f->ms_mask = (1u << SGL_MS_SAMPLES) - 1;
+  f->ms_a2c = f->ms_a21 = 0;
+  if (f->ms) {
+    /* Each sample has its own depth test: the tests come last. */
+    f->late_z = 1;
+  }
+  if (f->ms_cov) {
+    f->ms_a2c = a->enabled[SGL_SAMPLE_ALPHA_TO_COVERAGE];
+    f->ms_a21 = a->enabled[SGL_SAMPLE_ALPHA_TO_ONE];
+    if (a->enabled[SGL_SAMPLE_COVERAGE]) {
+      int n = (int)(sgl_clamp01(a->sample_coverage) * (GLfloat)SGL_MS_SAMPLES + 0.5f);
+      f->ms_mask = (1u << n) - 1;
+      if (a->sample_invert) f->ms_mask ^= (1u << SGL_MS_SAMPLES) - 1;
+    }
+  }
 }
 
 /* Gives the logical operation op of the source value s and the
@@ -454,6 +488,8 @@ static inline int mul255(int a, int b) {
 /* Antialiasing: multiplies the alpha (0 to 255) of a fragment by the
  * coverage of its pixel. */
 static inline void apply_cov(const frag *f, int rgba[4]) {
+  /* Multisample: the coverage is a mask of the samples. */
+  if (f->ms_cov) return;
   if (f->aa) rgba[3] = (rgba[3] * f->cov + AA_FULL / 2) / AA_FULL;
 }
 
@@ -1040,6 +1076,107 @@ static inline void write_rgba(const frag *f, uint32_t *px, long row, int x, int 
   finish(f, px, rgba, fogf);
 }
 
+/* Gives the average of the 4 samples of multisample at index i of the
+ * sample colors of c, with rounding. */
+static inline uint32_t ms_average(const sgl_context *c, size_t i) {
+  size_t n = c->depth_size;
+  const uint32_t *p = c->ms_color + i;
+  uint32_t a = p[0], b = p[n], d = p[2 * n], e = p[3 * n];
+  /* Two channels at a time: the sums of 4 values of 8 bits fit in 10. */
+  uint32_t lo = (a & 0x00FF00FFu) + (b & 0x00FF00FFu) + (d & 0x00FF00FFu) + (e & 0x00FF00FFu) + 0x00020002u;
+  uint32_t hi = ((a >> 8) & 0x00FF00FFu) + ((b >> 8) & 0x00FF00FFu) + ((d >> 8) & 0x00FF00FFu) +
+                ((e >> 8) & 0x00FF00FFu) + 0x00020002u;
+  return ((lo >> 2) & 0x00FF00FFu) | (((hi >> 2) & 0x00FF00FFu) << 8);
+}
+
+/* Writes a fragment to the samples of multisample of the pixel at row
+ * (from the top) and x, whose index in the depth buffer is di: the
+ * sample mask, the stencil and depth tests of each sample with its own
+ * z, and the operations after them on the color of each sample that
+ * passes. Then the pixel of the color buffer gets the average of its
+ * samples. z is the window z at the center of the pixel. */
+static void ms_frag(const frag *f, long row, int x, size_t di, uint32_t z, int rgba[4], int fogf) {
+  sgl_context *c = f->c;
+  size_t n = c->depth_size;
+  unsigned mask = f->ms_mask, pass = 0;
+  int s;
+  if (f->ms_cov) {
+    if (f->aa) mask &= (unsigned)f->cov;
+    if (f->ms_a2c) {
+      /* The alpha gives the number of samples. */
+      int k = (rgba[3] * SGL_MS_SAMPLES + 127) / 255;
+      mask &= (1u << k) - 1;
+    }
+    if (f->ms_a21) rgba[3] = 255;
+  }
+  for (s = 0; s < SGL_MS_SAMPLES; s++) {
+    int64_t zs;
+    if (!((mask >> s) & 1)) continue;
+    zs = (int64_t)z + f->ms_dz[s];
+    if (zs < 0) zs = 0;
+    if (zs > SGL_Z_MAX) zs = SGL_Z_MAX;
+    if (test_z(f, di + (size_t)s * n, (uint32_t)zs)) pass |= 1u << s;
+  }
+  if (!pass || !f->write_color) return;
+  if (pass == (1u << SGL_MS_SAMPLES) - 1 && !f->blend && !f->logic && !f->masked) {
+    /* The usual case: no operation reads the samples, so all of them
+     * and the pixel get the same value. */
+    uint32_t *p = c->ms_color + di;
+    finish(f, p, rgba, fogf);
+    for (s = 1; s < SGL_MS_SAMPLES; s++) p[(size_t)s * n] = p[0];
+    c->color[row * c->rowpixels + x] = p[0];
+    return;
+  }
+  for (s = 0; s < SGL_MS_SAMPLES; s++) {
+    int v[4];
+    if (!((pass >> s) & 1)) continue;
+    memcpy(v, rgba, sizeof v);
+    finish(f, c->ms_color + (size_t)s * n + di, v, fogf);
+  }
+  c->color[row * c->rowpixels + x] = ms_average(c, di);
+}
+
+/* Gives each sample of multisample of f the change of z from the center
+ * of the pixel, for a plane of z with the changes dzdx and dzdy for each
+ * pixel (in units of SGL_Z_MAX). */
+static void ms_set_dz(frag *f, GLfloat dzdx, GLfloat dzdy) {
+  int s;
+  for (s = 0; s < SGL_MS_SAMPLES; s++) {
+    GLfloat d = (dzdx * (GLfloat)ms_pos[s][0] + dzdy * (GLfloat)ms_pos[s][1]) * 0.125f;
+    /* A steep plane: the clamp in ms_frag does the rest. */
+    if (d > (GLfloat)SGL_Z_MAX) d = (GLfloat)SGL_Z_MAX;
+    if (d < -(GLfloat)SGL_Z_MAX) d = -(GLfloat)SGL_Z_MAX;
+    f->ms_dz[s] = (int32_t)d;
+  }
+}
+
+/* Sets the color buffer of c to the average of the samples of
+ * multisample in [x0, x1) x [y0, y1) (see sgl.h). */
+void sgl_ms_resolve(sgl_context *c, int x0, int y0, int x1, int y1) {
+  int x, y;
+  if (!c->ms_color || c->fbo) return;
+  for (y = y0; y < y1; y++) {
+    long row = (long)(c->height - 1 - y);
+    size_t di = (size_t)row * (size_t)c->width;
+    uint32_t *p = c->color + row * c->rowpixels;
+    for (x = x0; x < x1; x++) p[x] = ms_average(c, di + (size_t)x);
+  }
+}
+
+/* Sets each sample of multisample of c to the pixel of the color buffer
+ * in [x0, x1) x [y0, y1) (see sgl.h). */
+void sgl_ms_load(sgl_context *c, int x0, int y0, int x1, int y1) {
+  int y, s;
+  if (!c->ms_color || c->fbo || x0 >= x1) return;
+  for (y = y0; y < y1; y++) {
+    long row = (long)(c->height - 1 - y);
+    size_t di = (size_t)row * (size_t)c->width + (size_t)x0;
+    for (s = 0; s < SGL_MS_SAMPLES; s++)
+      memcpy(c->ms_color + (size_t)s * c->depth_size + di, c->color + row * c->rowpixels + x0,
+             (size_t)(x1 - x0) * sizeof(uint32_t));
+  }
+}
+
 /* Runs the operations after the depth test on a fragment of color index
  * mode and writes it to the pixel px: fog, the logical operation and the
  * index mask. idx is the index; fogf is the fog factor 0 to 255. */
@@ -1156,6 +1293,7 @@ typedef struct aa_shape {
   int n;
   int disc;
   GLfloat cx, cy, r;
+  int ms; /* aa_cover gives a mask of the samples of multisample */
 } aa_shape;
 
 /* Makes the vertices of the polygon of s go counterclockwise. */
@@ -1179,6 +1317,7 @@ static void aa_ccw(aa_shape *s) {
 /* Makes s the disc of center cx, cy and radius r. */
 static void aa_disc(aa_shape *s, GLfloat cx, GLfloat cy, GLfloat r) {
   s->disc = 1;
+  s->ms = 0;
   s->cx = cx;
   s->cy = cy;
   s->r = r;
@@ -1197,6 +1336,7 @@ static int aa_rect(aa_shape *s, const GLfloat *a, const GLfloat *b, GLfloat w) {
   nx = -dy / len * w * 0.5f;
   ny = dx / len * w * 0.5f;
   s->disc = 0;
+  s->ms = 0;
   s->n = 4;
   s->p[0][0] = a[0] - nx;
   s->p[0][1] = a[1] - ny;
@@ -1210,18 +1350,54 @@ static int aa_rect(aa_shape *s, const GLfloat *a, const GLfloat *b, GLfloat w) {
   return 1;
 }
 
-/* Gives the coverage (0 to AA_FULL) of pixel x, y by s. */
+/* Tells if the edge from a to b is a top or a left edge of a triangle
+ * whose vertices go counterclockwise: such an edge has its pixels. */
+static inline int top_left(const GLfloat *a, const GLfloat *b) {
+  GLfloat dx = b[0] - a[0], dy = b[1] - a[1];
+  return dy < 0.0f || (dy == 0.0f && dx > 0.0f);
+}
+
+/* Gives the mask of the samples of multisample (ms_pos) of pixel x, y
+ * that s covers. A sample on an edge of a polygon is in it only when
+ * the edge is a top or a left edge, so that two polygons with an edge
+ * in common do not both cover it. */
+static unsigned ms_cover(const aa_shape *s, int x, int y) {
+  unsigned m = 0;
+  int i, k;
+  for (i = 0; i < SGL_MS_SAMPLES; i++) {
+    GLfloat px = (GLfloat)x + 0.5f + (GLfloat)ms_pos[i][0] * 0.125f;
+    GLfloat py = (GLfloat)y + 0.5f + (GLfloat)ms_pos[i][1] * 0.125f;
+    if (s->disc) {
+      GLfloat dx = px - s->cx, dy = py - s->cy;
+      if (dx * dx + dy * dy <= s->r * s->r) m |= 1u << i;
+      continue;
+    }
+    for (k = 0; k < s->n; k++) {
+      const GLfloat *a = s->p[k], *b = s->p[(k + 1) % s->n];
+      GLfloat e = edge_at(a, b, px, py);
+      if (e < 0.0f || (e == 0.0f && !top_left(a, b))) break;
+    }
+    if (k == s->n) m |= 1u << i;
+  }
+  return m;
+}
+
+/* Gives the coverage (0 to AA_FULL) of pixel x, y by s, or with s->ms
+ * the mask of the samples that s covers. */
 static int aa_cover(const aa_shape *s, int x, int y) {
   GLfloat x0 = (GLfloat)x, y0 = (GLfloat)y;
   int i, j, k, n = 0;
+  /* The full value: all the samples. */
+  const int full = s->ms ? (1 << SGL_MS_SAMPLES) - 1 : AA_FULL;
   if (s->disc) {
     GLfloat r2 = s->r * s->r;
     GLfloat fx = fabsf(x0 + 0.5f - s->cx) + 0.5f, fy = fabsf(y0 + 0.5f - s->cy) + 0.5f;
     GLfloat nx = fx - 1.0f > 0.0f ? fx - 1.0f : 0.0f, ny = fy - 1.0f > 0.0f ? fy - 1.0f : 0.0f;
     /* The far corner in the disc: all of the pixel; the near point out
      * of it: none. */
-    if (fx * fx + fy * fy <= r2) return AA_FULL;
+    if (fx * fx + fy * fy <= r2) return full;
     if (nx * nx + ny * ny > r2) return 0;
+    if (s->ms) return (int)ms_cover(s, x, y);
     for (j = 0; j < AA_GRID; j++) {
       GLfloat dy = y0 + ((GLfloat)j + 0.5f) / (GLfloat)AA_GRID - s->cy;
       for (i = 0; i < AA_GRID; i++) {
@@ -1250,8 +1426,9 @@ static int aa_cover(const aa_shape *s, int x, int y) {
       if (hi < 0.0f) return 0;
       if (lo < 0.0f) inside = 0;
     }
-    if (inside) return AA_FULL;
+    if (inside) return full;
   }
+  if (s->ms) return (int)ms_cover(s, x, y);
   for (j = 0; j < AA_GRID; j++) {
     GLfloat py = y0 + ((GLfloat)j + 0.5f) / (GLfloat)AA_GRID;
     for (i = 0; i < AA_GRID; i++) {
@@ -1511,6 +1688,10 @@ static void span(const frag *f, const tri *t, int y, int xs, int xe) {
     }
     apply_cov(f, rgba);
     if (f->alpha_test && !compare(f->afunc, (uint32_t)rgba[3], (uint32_t)f->aref)) goto next;
+    if (f->ms) {
+      ms_frag(f, row, xs + x, di, (uint32_t)z, rgba, col(fg));
+      goto next;
+    }
     if (f->late_z && !test_z(f, di, (uint32_t)z)) goto next;
     if (f->write_color) write_rgba(f, cp, row, xs + x, rgba, col(fg));
   next:
@@ -1774,6 +1955,10 @@ static void fp_fragment(fpstate *s, int x, int y, GLfloat z, GLfloat (*in)[4], G
   di = (size_t)row * (size_t)c->width + (size_t)x;
   apply_cov(f, rgba);
   if (f->alpha_test && !compare(f->afunc, (uint32_t)rgba[3], (uint32_t)f->aref)) return;
+  if (f->ms) {
+    ms_frag(f, row, x, di, (uint32_t)fix(z * (GLfloat)SGL_Z_MAX), rgba, fogf);
+    return;
+  }
   if (!test_z(f, di, (uint32_t)fix(z * (GLfloat)SGL_Z_MAX))) return;
   if (!f->write_color) return;
   if (f->mrt && s->data_out) {
@@ -1816,14 +2001,6 @@ static void fp_pixel(sgl_context *c, int x, int y, uint32_t z, const GLfloat rgb
   fp_fragment(&s, x, y, zf, in, NULL);
 }
 
-
-/* Tells if the edge from a to b is a top or a left edge of a triangle
- * whose vertices go counterclockwise: such an edge has its pixels. */
-static inline int top_left(const GLfloat *a, const GLfloat *b) {
-  GLfloat dx = b[0] - a[0], dy = b[1] - a[1];
-  return dy < 0.0f || (dy == 0.0f && dx > 0.0f);
-}
-
 /* Fills the inputs in of a fragment program at px, py in the triangle v
  * (counterclockwise) whose vertex inputs are vin. l has the edge
  * functions at px, py, and inv is 1 / the area. Gives the window z. */
@@ -1861,7 +2038,7 @@ static void fp_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b
   int x0, x1, y0, y1, x, y, i, k, tl[3];
   aa_shape sh;
   if (!fp_setup(&s, c)) return;
-  s.f.aa = c->a.enabled[SGL_POLYGON_SMOOTH];
+  s.f.aa = c->a.enabled[SGL_POLYGON_SMOOTH] || s.f.ms_cov;
   v[0] = a;
   v[1] = b;
   v[2] = d;
@@ -1879,6 +2056,7 @@ static void fp_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b
   tl[1] = top_left(v[2]->win, v[0]->win);
   tl[2] = top_left(v[0]->win, v[1]->win);
   sh.disc = 0;
+  sh.ms = s.f.ms_cov;
   sh.n = 3;
   for (i = 0; i < 3; i++) memcpy(sh.p[i], v[i]->win, sizeof sh.p[i]);
   {
@@ -1894,6 +2072,10 @@ static void fp_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b
       GLfloat m = fabsf(dzx) > fabsf(dzy) ? fabsf(dzx) : fabsf(dzy);
       zoff = c->a.offset_factor * m + c->a.offset_units / sgl_depth_units();
     }
+    /* A program that writes the depth gives it to all the samples. */
+    if (s.f.ms_cov && !s.depth_out)
+      ms_set_dz(&s.f, GRAD_X(v[0]->win[2], v[1]->win[2], v[2]->win[2]) * (GLfloat)SGL_Z_MAX,
+                GRAD_Y(v[0]->win[2], v[1]->win[2], v[2]->win[2]) * (GLfloat)SGL_Z_MAX);
     for (k = 0; k < SGL_MAX_TEXTURE_UNITS; k++) {
       GLfloat q[3], tc[3][3];
       if (!(s.reads & (1u << (SGL_FP_IN_TEX0 + k)))) continue;
@@ -2033,10 +2215,11 @@ static void fp_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, in
   s.f.stipple = 0;
   fp_vertex_inputs(c, a, side, flat, va);
   fp_vertex_inputs(c, b, side, flat, vb);
-  if (c->a.enabled[SGL_LINE_SMOOTH]) {
+  if (c->a.enabled[SGL_LINE_SMOOTH] || s.f.ms_cov) {
     aa_shape sh;
     fp_aa p;
     if (!aa_rect(&sh, a->win, b->win, c->a.line_width)) return;
+    sh.ms = s.f.ms_cov;
     s.f.aa = 1;
     memset(&p, 0, sizeof p);
     p.s = &s;
@@ -2087,10 +2270,11 @@ static void fp_point(sgl_context *c, const sgl_vertex *a, int side, int size, GL
   if (!fp_setup(&s, c)) return;
   s.f.stipple = 0;
   fp_vertex_inputs(c, a, side, NULL, in);
-  if (smooth) {
+  if (smooth || s.f.ms_cov) {
     aa_shape sh;
     fp_aa p;
     aa_disc(&sh, a->win[0], a->win[1], sz * 0.5f);
+    sh.ms = s.f.ms_cov;
     s.f.aa = 1;
     memset(&p, 0, sizeof p);
     p.s = &s;
@@ -2178,7 +2362,8 @@ void sgl_raster_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *
     return;
   setup_frag(&f, c);
   if (f.x0 >= f.x1 || f.y0 >= f.y1) return;
-  f.aa = c->a.enabled[SGL_POLYGON_SMOOTH];
+  /* Multisample replaces the antialiasing of GL_POLYGON_SMOOTH. */
+  f.aa = c->a.enabled[SGL_POLYGON_SMOOTH] || f.ms_cov;
   units = sgl_texture_units(c);
   xy[0] = b->win[0] - a->win[0];
   xy[1] = b->win[1] - a->win[1];
@@ -2191,6 +2376,7 @@ void sgl_raster_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *
   zb = b->win[2] * (GLfloat)SGL_Z_MAX;
   zd = d->win[2] * (GLfloat)SGL_Z_MAX;
   make_plane(&t.z, xy, za, zb, zd, inv_det);
+  if (f.ms_cov) ms_set_dz(&f, t.z.dx, t.z.dy);
   if (offset != 0.0f) {
     GLfloat m = fabsf(t.z.dx) > fabsf(t.z.dy) ? fabsf(t.z.dx) : fabsf(t.z.dy);
     GLfloat o = c->a.offset_factor * m +
@@ -2379,7 +2565,7 @@ void sgl_raster_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *
   /* A triangle of one color with no test and no operation on the
    * fragments is a fill of each span with one value. */
   if (!f.aa && !t.smooth && !f.ntex && !f.depth_test && !f.stencil && !f.blend && !f.alpha_test && !f.fog &&
-      !f.masked && f.write_color && !f.stipple && !f.logic && !f.srgb && !f.mrt &&
+      !f.masked && f.write_color && !f.stipple && !f.logic && !f.srgb && !f.mrt && !f.ms &&
       (!f.index_mode || f.imask == f.index_max)) {
     if (f.index_mode) {
       value = (uint32_t)(t.flat[0] < 0 ? 0 : t.flat[0]) & f.index_max;
@@ -2400,6 +2586,7 @@ void sgl_raster_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *
     aa_shape sh;
     tri_aa ta;
     sh.disc = 0;
+    sh.ms = f.ms_cov;
     sh.n = 3;
     memcpy(sh.p[0], a->win, sizeof sh.p[0]);
     memcpy(sh.p[1], b->win, sizeof sh.p[1]);
@@ -2522,6 +2709,10 @@ static void plot(const frag *f, const tri *t, int x, int y, uint32_t z, const in
   }
   apply_cov(f, rgba);
   if (f->alpha_test && !compare(f->afunc, (uint32_t)rgba[3], (uint32_t)f->aref)) return;
+  if (f->ms) {
+    ms_frag(f, row, x, di, z, rgba, fogf);
+    return;
+  }
   if (f->late_z && !test_z(f, di, z)) return;
   if (f->write_color) write_rgba(f, c->color + row * c->rowpixels + x, row, x, rgba, fogf);
 }
@@ -2659,11 +2850,13 @@ void sgl_raster_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, i
   l.side = side;
   l.flat = flat;
   l.stipple = c->a.enabled[SGL_LINE_STIPPLE];
-  if (smooth) {
+  if (smooth || f.ms_cov) {
     /* Antialiasing: a rectangle of the width of the line (not rounded)
-     * on the segment, with no extension at the ends. */
+     * on the segment, with no extension at the ends. Multisample
+     * covers the samples of the same rectangle. */
     aa_shape sh;
     if (!aa_rect(&sh, a->win, b->win, c->a.line_width)) return;
+    sh.ms = f.ms_cov;
     l.len = sqrtf(dx * dx + dy * dy);
     l.ux = dx / l.len;
     l.uy = dy / l.len;
@@ -2772,11 +2965,13 @@ void sgl_raster_point(sgl_context *c, const sgl_vertex *a, int side, GLfloat off
     tc[k][2] = a->tex[f.unit[k]][3];
     tc[k][3] = a->tex[f.unit[k]][2];
   }
-  if (smooth) {
-    /* Antialiasing: a disc of diameter sz (not rounded). */
+  if (smooth || f.ms_cov) {
+    /* Antialiasing: a disc of diameter sz (not rounded). Multisample
+     * covers the samples of the same disc. */
     aa_shape sh;
     point_aa p;
     aa_disc(&sh, a->win[0], a->win[1], sz * 0.5f);
+    sh.ms = f.ms_cov;
     f.aa = 1;
     p.f = &f;
     p.t = &t;

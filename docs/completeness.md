@@ -41,7 +41,7 @@ The status words are:
 | 1.2 | Imaging subset (`GL_ARB_imaging`) | Done | `tests/imaging.c`. All the stages and functions. `GL_REDUCE` makes a texture image smaller. |
 | 1.3 | Multitexture, cube maps, compressed textures | Done | `tests/gl13.c`, `tests/d3d.c`. 8 texture units by default. |
 | 1.3 | `GL_COMBINE`, `GL_ADD`, `GL_DOT3`, border clamp | Done | |
-| 1.3 | Multisample | State only | `GL_SAMPLE_BUFFERS` is 0. |
+| 1.3 | Multisample | Done | `tests/msaa.c`. 4 samples for each pixel with `sgl_set_samples`. The window only. |
 | 1.3 | Transpose matrices | Done | |
 | 1.4 | Blend functions, secondary color, fog coordinate | Done | `tests/gl14.c` |
 | 1.4 | Point parameters, `glWindowPos`, `glMultiDraw` | Done | |
@@ -101,7 +101,7 @@ These extensions are in the extension string.
 | `GL_ARB_texture_cube_map`, `GL_EXT_texture_cube_map`, `GL_NV_texgen_reflection` | Done | |
 | `GL_ARB_texture_compression`, `GL_EXT_texture_compression_s3tc` | Done | |
 | `GL_3DFX_texture_compression_FXT1` | Done | `tests/fxt1.c`. The four block modes. The renderer decodes the blocks. |
-| `GL_ARB_multisample` | State only | |
+| `GL_ARB_multisample` | Done | 4 samples with `sgl_set_samples`. |
 | `GL_EXT_blend_color`, `_minmax`, `_subtract`, `_func_separate`, `GL_NV_blend_square` | Done | |
 | `GL_EXT_stencil_wrap` | Done | |
 | `GL_ARB_depth_texture`, `GL_ARB_shadow`, `GL_EXT_shadow_funcs` | Done | |

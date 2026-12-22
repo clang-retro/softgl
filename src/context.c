@@ -469,19 +469,42 @@ static int set_buffer(sgl_context *c, int w, int h, void *pixels, long rowpixels
       rowpixels > SGL_MAX_SIZE)
     return 0;
   n = (size_t)w * (size_t)h;
-  if (n != c->depth_size || !c->depth) {
+  if (n != c->depth_size || !c->depth || c->ms_planes != (c->ms_samples ? c->ms_samples : 1)) {
+    /* Multisample: a depth buffer (and later a stencil buffer) of a
+     * plane for each sample, and the colors of the samples. */
+    int planes = c->ms_samples ? c->ms_samples : 1;
+    size_t all = (n ? n : 1) * (size_t)planes;
     sgl_depth_t *d;
+    uint32_t *mc = NULL;
     sgl_be_wait(c);
-    d = (sgl_depth_t *)sgl_be_alloc(c, (n ? n : 1) * sizeof *d, 0);
+    d = (sgl_depth_t *)sgl_be_alloc(c, all * sizeof *d, 0);
     if (!d) return 0;
+    if (planes > 1 && !(mc = (uint32_t *)malloc(all * sizeof *mc))) {
+      sgl_be_free(c, d);
+      return 0;
+    }
     /* A new size also stops the use of the memory of the caller. */
     sgl_free_window_depth(c);
     c->depth = d;
     c->stencil = NULL; /* made on first use */
+    c->ms_color = mc;
+    c->ms_planes = planes;
     free(c->accum);
     c->accum = NULL;
     c->depth_size = n;
-    memset(d, 0xFF, n * sizeof *d);
+    memset(d, 0xFF, all * sizeof *d);
+    if (mc) {
+      /* The samples start with the pixels of the color buffer. */
+      int y, s;
+      for (s = 0; s < planes; s++)
+        for (y = 0; y < h; y++) {
+          uint32_t *dst = mc + (size_t)s * n + (size_t)y * (size_t)w;
+          if (pixels)
+            memcpy(dst, (const uint32_t *)pixels + (size_t)y * (size_t)rowpixels, (size_t)w * sizeof *dst);
+          else
+            memset(dst, 0, (size_t)w * sizeof *dst);
+        }
+    }
   }
   c->color = (uint32_t *)pixels;
   c->width = w;
@@ -509,6 +532,24 @@ int sgl_set_buffer(sgl_context *c, int w, int h, void *pixels, long rowpixels) {
   return ok;
 }
 
+/* Gives a context sample buffers for multisample antialiasing (see
+ * softgl.h). */
+int sgl_set_samples(sgl_context *c, int samples) {
+  sgl_framebuffer *f;
+  int ok = 1, old;
+  if (!c || (samples != 0 && samples != SGL_MS_SAMPLES) || c->index_mode) return samples == 0;
+  if (samples == c->ms_samples) return 1;
+  f = sgl_fb_suspend(c);
+  old = c->ms_samples;
+  c->ms_samples = samples;
+  if (c->depth && !set_buffer(c, c->width, c->height, c->color, c->rowpixels)) {
+    c->ms_samples = old;
+    ok = 0;
+  }
+  sgl_fb_resume(c, f);
+  return ok;
+}
+
 /* Gives the bits of each element of a depth buffer (see softgl.h). */
 int sgl_depth_bits(void) { return SGL_DEPTH_BITS; }
 
@@ -529,7 +570,8 @@ static void set_stencil(sgl_context *c, void *stencil) {
 /* Points the window buffers of c at depth and stencil memory of the
  * caller. NULL gives back a buffer of softgl (see softgl.h). */
 static int set_depth_buffer(sgl_context *c, void *depth, void *stencil) {
-  if (!c->depth_size) return 0;
+  /* A context with sample buffers keeps a plane for each sample. */
+  if (!c->depth_size || c->ms_planes > 1) return 0;
   sgl_be_wait(c);
   if (depth) {
     if (!c->ext_depth && depth != (void *)c->depth) sgl_be_free(c, c->depth);
@@ -1354,6 +1396,8 @@ void APIENTRY sgl_Accum(GLenum op, GLfloat value) {
       }
     }
   }
+  /* Multisample: the samples get the new pixels. */
+  if (op == GL_RETURN) sgl_ms_load(c, 0, 0, c->width, c->height);
 }
 
 /* The groups of glPushAttrib that each capability belongs to, other
@@ -1990,8 +2034,8 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_POLYGON_SMOOTH_HINT: v[0] = a->hint_polygon; *kind = Q_ENUM; return 1;
     case GL_FOG_HINT: v[0] = a->hint_fog; *kind = Q_ENUM; return 1;
     case GL_TEXTURE_COMPRESSION_HINT: v[0] = a->hint_compression; *kind = Q_ENUM; return 1;
-    case GL_SAMPLE_BUFFERS: v[0] = 0; return 1;
-    case GL_SAMPLES: v[0] = 0; return 1;
+    case GL_SAMPLE_BUFFERS: v[0] = c->ms_samples && !c->fbo ? 1 : 0; return 1;
+    case GL_SAMPLES: v[0] = c->fbo ? 0 : c->ms_samples; return 1;
     case GL_SAMPLE_COVERAGE_VALUE: v[0] = a->sample_coverage; *kind = Q_FLOAT; return 1;
     case GL_SAMPLE_COVERAGE_INVERT: v[0] = a->sample_invert; *kind = Q_BOOL; return 1;
     case GL_NUM_COMPRESSED_TEXTURE_FORMATS: v[0] = 6; return 1;
