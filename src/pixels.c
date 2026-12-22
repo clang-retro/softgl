@@ -1560,6 +1560,22 @@ static size_t pack_bytes(const sgl_context *c, int w, int h, GLenum format, GLen
   return sgl_image_bytes(format == GL_DEPTH_COMPONENT ? &sgl_tight_store : &c->c.pack, w, h, format, type);
 }
 
+/* glReadnPixels (OpenGL SC 2.0, GL_KHR_robustness): glReadPixels, when
+ * the pixels fit in bufSize bytes of client memory. */
+void APIENTRY sgl_ReadnPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type, GLsizei bufSize,
+                              void *pixels) {
+  sgl_context *c = sgl_ctx;
+  if (w >= 0 && h >= 0 && !c->c.pack_buffer && pack_bytes(c, w, h, format, type) > (size_t)(bufSize > 0 ? bufSize : 0)) {
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
+  sgl_ReadPixels(x, y, w, h, format, type, pixels);
+}
+
+/* glGetGraphicsResetStatus (OpenGL SC 2.0, GL_KHR_robustness): a
+ * software context is never lost. */
+GLenum APIENTRY sgl_GetGraphicsResetStatus(void) { return GL_NO_ERROR; }
+
 /* glReadPixels: reads a rectangle of the color, depth or stencil buffer. */
 void APIENTRY sgl_ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type,
                              void *pixels) {

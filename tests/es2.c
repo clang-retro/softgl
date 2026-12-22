@@ -200,6 +200,31 @@ static void test_draw(void) {
     glDeleteFramebuffers(1, &fbo);
     glDeleteTextures(1, &tex);
   }
+  /* A program from the binary of the program. */
+  {
+    unsigned char bin[4096];
+    GLint len = 0, ok = 0;
+    GLsizei got = 0;
+    GLenum fmt = 0;
+    GLuint copy = glCreateProgram();
+    glGetProgramiv(prog, GL_PROGRAM_BINARY_LENGTH_OES, &len);
+    check("GL_PROGRAM_BINARY_LENGTH_OES", len > 0 && len <= (GLint)sizeof bin);
+    glGetProgramBinaryOES(prog, sizeof bin, &got, &fmt, bin);
+    check("glGetProgramBinaryOES", got == len);
+    glProgramBinaryOES(copy, fmt, bin, got);
+    glGetProgramiv(copy, GL_LINK_STATUS, &ok);
+    check("glProgramBinaryOES links", ok == GL_TRUE);
+    glUseProgram(copy);
+    glUniform1f(glGetUniformLocation(copy, "scale"), 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glViewport(0, 0, W, H);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    check("the draw of the program from the binary", (read_rgb(W / 2, H / 2) >> 16) == 0xFF);
+    glGetProgramBinaryOES(prog, 4, &got, &fmt, bin);
+    check("glGetProgramBinaryOES with a small buffer", glGetError() == GL_INVALID_OPERATION);
+    glUseProgram(0);
+    glDeleteProgram(copy);
+  }
   glBindVertexArrayOES(0);
   glDeleteVertexArraysOES(1, &vao);
   glUseProgram(0);

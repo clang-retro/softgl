@@ -5794,6 +5794,58 @@ static void APIENTRY nop_ShaderBinary(GLsizei count, const GLuint *shaders, GLen
   (void)binary;
   (void)length;
 }
+/* Does nothing: no context is current (glGetProgramBinary). */
+static void APIENTRY nop_GetProgramBinary(GLuint program, GLsizei bufSize, GLsizei *length, GLenum *binaryFormat, void *binary) {
+  (void)program;
+  (void)bufSize;
+  (void)length;
+  (void)binaryFormat;
+  (void)binary;
+}
+/* Does nothing: no context is current (glProgramBinary). */
+static void APIENTRY nop_ProgramBinary(GLuint program, GLenum binaryFormat, const void *binary, GLsizei length) {
+  (void)program;
+  (void)binaryFormat;
+  (void)binary;
+  (void)length;
+}
+/* Does nothing: no context is current (glTexStorage2D). */
+static void APIENTRY nop_TexStorage2D(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height) {
+  (void)target;
+  (void)levels;
+  (void)internalformat;
+  (void)width;
+  (void)height;
+}
+/* Does nothing: no context is current (glGetGraphicsResetStatus). */
+static GLenum APIENTRY nop_GetGraphicsResetStatus(void) {
+  return (GLenum)0;
+}
+/* Does nothing: no context is current (glReadnPixels). */
+static void APIENTRY nop_ReadnPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLsizei bufSize, void *data) {
+  (void)x;
+  (void)y;
+  (void)width;
+  (void)height;
+  (void)format;
+  (void)type;
+  (void)bufSize;
+  (void)data;
+}
+/* Does nothing: no context is current (glGetnUniformfv). */
+static void APIENTRY nop_GetnUniformfv(GLuint program, GLint location, GLsizei bufSize, GLfloat *params) {
+  (void)program;
+  (void)location;
+  (void)bufSize;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetnUniformiv). */
+static void APIENTRY nop_GetnUniformiv(GLuint program, GLint location, GLsizei bufSize, GLint *params) {
+  (void)program;
+  (void)location;
+  (void)bufSize;
+  (void)params;
+}
 
 /* Records glCullFace in the display list that is compiled. */
 static void APIENTRY save_CullFace(GLenum mode) {
@@ -7919,6 +7971,13 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_GetShaderPrecisionFormat,
   nop_ReleaseShaderCompiler,
   nop_ShaderBinary,
+  nop_GetProgramBinary,
+  nop_ProgramBinary,
+  nop_TexStorage2D,
+  nop_GetGraphicsResetStatus,
+  nop_ReadnPixels,
+  nop_GetnUniformfv,
+  nop_GetnUniformiv,
 };
 
 /* The table for execution. */
@@ -8704,6 +8763,13 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_GetShaderPrecisionFormat,
   sgl_ReleaseShaderCompiler,
   sgl_ShaderBinary,
+  sgl_GetProgramBinary,
+  sgl_ProgramBinary,
+  sgl_TexStorage2D,
+  sgl_GetGraphicsResetStatus,
+  sgl_ReadnPixels,
+  sgl_GetnUniformfv,
+  sgl_GetnUniformiv,
 };
 
 /* The table for the compilation of a display list. */
@@ -9489,6 +9555,13 @@ const struct sgl_dispatch sgl_save_table = {
   sgl_GetShaderPrecisionFormat,
   sgl_ReleaseShaderCompiler,
   sgl_ShaderBinary,
+  sgl_GetProgramBinary,
+  sgl_ProgramBinary,
+  sgl_TexStorage2D,
+  sgl_GetGraphicsResetStatus,
+  sgl_ReadnPixels,
+  sgl_GetnUniformfv,
+  sgl_GetnUniformiv,
 };
 
 /* Plays the generated command with code op and arguments a back. */
@@ -13590,6 +13663,41 @@ void APIENTRY glShaderBinary(GLsizei count, const GLuint *shaders, GLenum binary
 void APIENTRY glShaderBinary(GLsizei count, const GLuint *shaders, GLenum binaryformat, const void *binary, GLsizei length) {
   SGL_DISPATCH->ShaderBinary(count, shaders, binaryformat, binary, length);
 }
+void APIENTRY glGetProgramBinary(GLuint program, GLsizei bufSize, GLsizei *length, GLenum *binaryFormat, void *binary);
+/* glGetProgramBinary: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetProgramBinary(GLuint program, GLsizei bufSize, GLsizei *length, GLenum *binaryFormat, void *binary) {
+  SGL_DISPATCH->GetProgramBinary(program, bufSize, length, binaryFormat, binary);
+}
+void APIENTRY glProgramBinary(GLuint program, GLenum binaryFormat, const void *binary, GLsizei length);
+/* glProgramBinary: an extension, which wglGetProcAddress gives. */
+void APIENTRY glProgramBinary(GLuint program, GLenum binaryFormat, const void *binary, GLsizei length) {
+  SGL_DISPATCH->ProgramBinary(program, binaryFormat, binary, length);
+}
+void APIENTRY glTexStorage2D(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height);
+/* glTexStorage2D: an extension, which wglGetProcAddress gives. */
+void APIENTRY glTexStorage2D(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height) {
+  SGL_DISPATCH->TexStorage2D(target, levels, internalformat, width, height);
+}
+GLenum APIENTRY glGetGraphicsResetStatus(void);
+/* glGetGraphicsResetStatus: an extension, which wglGetProcAddress gives. */
+GLenum APIENTRY glGetGraphicsResetStatus(void) {
+  return SGL_DISPATCH->GetGraphicsResetStatus();
+}
+void APIENTRY glReadnPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLsizei bufSize, void *data);
+/* glReadnPixels: an extension, which wglGetProcAddress gives. */
+void APIENTRY glReadnPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLsizei bufSize, void *data) {
+  SGL_DISPATCH->ReadnPixels(x, y, width, height, format, type, bufSize, data);
+}
+void APIENTRY glGetnUniformfv(GLuint program, GLint location, GLsizei bufSize, GLfloat *params);
+/* glGetnUniformfv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetnUniformfv(GLuint program, GLint location, GLsizei bufSize, GLfloat *params) {
+  SGL_DISPATCH->GetnUniformfv(program, location, bufSize, params);
+}
+void APIENTRY glGetnUniformiv(GLuint program, GLint location, GLsizei bufSize, GLint *params);
+/* glGetnUniformiv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetnUniformiv(GLuint program, GLint location, GLsizei bufSize, GLint *params) {
+  SGL_DISPATCH->GetnUniformiv(program, location, bufSize, params);
+}
 void APIENTRY glActiveTextureARB(GLenum texture);
 /* glActiveTextureARB: the name of glActiveTexture in an extension. */
 void APIENTRY glActiveTextureARB(GLenum texture) {
@@ -14255,6 +14363,16 @@ void APIENTRY glGetFramebufferAttachmentParameterivOES(GLenum target, GLenum att
 void APIENTRY glGetFramebufferAttachmentParameterivOES(GLenum target, GLenum attachment, GLenum pname, GLint *params) {
   SGL_DISPATCH->GetFramebufferAttachmentParameterivEXT(target, attachment, pname, params);
 }
+GLenum APIENTRY glGetGraphicsResetStatusEXT(void);
+/* glGetGraphicsResetStatusEXT: the name of glGetGraphicsResetStatus in an extension. */
+GLenum APIENTRY glGetGraphicsResetStatusEXT(void) {
+  return SGL_DISPATCH->GetGraphicsResetStatus();
+}
+GLenum APIENTRY glGetGraphicsResetStatusKHR(void);
+/* glGetGraphicsResetStatusKHR: the name of glGetGraphicsResetStatus in an extension. */
+GLenum APIENTRY glGetGraphicsResetStatusKHR(void) {
+  return SGL_DISPATCH->GetGraphicsResetStatus();
+}
 void APIENTRY glGetHistogramEXT(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values);
 /* glGetHistogramEXT: the name of glGetHistogram in an extension. */
 void APIENTRY glGetHistogramEXT(GLenum target, GLboolean reset, GLenum format, GLenum type, void *values) {
@@ -14299,6 +14417,11 @@ void APIENTRY glGetMinmaxParameterivEXT(GLenum target, GLenum pname, GLint *para
 /* glGetMinmaxParameterivEXT: the name of glGetMinmaxParameteriv in an extension. */
 void APIENTRY glGetMinmaxParameterivEXT(GLenum target, GLenum pname, GLint *params) {
   SGL_DISPATCH->GetMinmaxParameteriv(target, pname, params);
+}
+void APIENTRY glGetProgramBinaryOES(GLuint program, GLsizei bufSize, GLsizei *length, GLenum *binaryFormat, void *binary);
+/* glGetProgramBinaryOES: the name of glGetProgramBinary in an extension. */
+void APIENTRY glGetProgramBinaryOES(GLuint program, GLsizei bufSize, GLsizei *length, GLenum *binaryFormat, void *binary) {
+  SGL_DISPATCH->GetProgramBinary(program, bufSize, length, binaryFormat, binary);
 }
 void APIENTRY glGetQueryObjectivARB(GLuint id, GLenum pname, GLint *params);
 /* glGetQueryObjectivARB: the name of glGetQueryObjectiv in an extension. */
@@ -14399,6 +14522,26 @@ void APIENTRY glGetVertexAttribivNV(GLuint index, GLenum pname, GLint *params);
 /* glGetVertexAttribivNV: the name of glGetVertexAttribivARB in an extension. */
 void APIENTRY glGetVertexAttribivNV(GLuint index, GLenum pname, GLint *params) {
   SGL_DISPATCH->GetVertexAttribivARB(index, pname, params);
+}
+void APIENTRY glGetnUniformfvEXT(GLuint program, GLint location, GLsizei bufSize, GLfloat *params);
+/* glGetnUniformfvEXT: the name of glGetnUniformfv in an extension. */
+void APIENTRY glGetnUniformfvEXT(GLuint program, GLint location, GLsizei bufSize, GLfloat *params) {
+  SGL_DISPATCH->GetnUniformfv(program, location, bufSize, params);
+}
+void APIENTRY glGetnUniformfvKHR(GLuint program, GLint location, GLsizei bufSize, GLfloat *params);
+/* glGetnUniformfvKHR: the name of glGetnUniformfv in an extension. */
+void APIENTRY glGetnUniformfvKHR(GLuint program, GLint location, GLsizei bufSize, GLfloat *params) {
+  SGL_DISPATCH->GetnUniformfv(program, location, bufSize, params);
+}
+void APIENTRY glGetnUniformivEXT(GLuint program, GLint location, GLsizei bufSize, GLint *params);
+/* glGetnUniformivEXT: the name of glGetnUniformiv in an extension. */
+void APIENTRY glGetnUniformivEXT(GLuint program, GLint location, GLsizei bufSize, GLint *params) {
+  SGL_DISPATCH->GetnUniformiv(program, location, bufSize, params);
+}
+void APIENTRY glGetnUniformivKHR(GLuint program, GLint location, GLsizei bufSize, GLint *params);
+/* glGetnUniformivKHR: the name of glGetnUniformiv in an extension. */
+void APIENTRY glGetnUniformivKHR(GLuint program, GLint location, GLsizei bufSize, GLint *params) {
+  SGL_DISPATCH->GetnUniformiv(program, location, bufSize, params);
 }
 void APIENTRY glHistogramEXT(GLenum target, GLsizei width, GLenum internalformat, GLboolean sink);
 /* glHistogramEXT: the name of glHistogram in an extension. */
@@ -14795,6 +14938,21 @@ void APIENTRY glPrioritizeTexturesEXT(GLsizei n, const GLuint *textures, const G
 void APIENTRY glPrioritizeTexturesEXT(GLsizei n, const GLuint *textures, const GLfloat *priorities) {
   SGL_DISPATCH->PrioritizeTextures(n, textures, priorities);
 }
+void APIENTRY glProgramBinaryOES(GLuint program, GLenum binaryFormat, const void *binary, GLsizei length);
+/* glProgramBinaryOES: the name of glProgramBinary in an extension. */
+void APIENTRY glProgramBinaryOES(GLuint program, GLenum binaryFormat, const void *binary, GLsizei length) {
+  SGL_DISPATCH->ProgramBinary(program, binaryFormat, binary, length);
+}
+void APIENTRY glReadnPixelsEXT(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLsizei bufSize, void *data);
+/* glReadnPixelsEXT: the name of glReadnPixels in an extension. */
+void APIENTRY glReadnPixelsEXT(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLsizei bufSize, void *data) {
+  SGL_DISPATCH->ReadnPixels(x, y, width, height, format, type, bufSize, data);
+}
+void APIENTRY glReadnPixelsKHR(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLsizei bufSize, void *data);
+/* glReadnPixelsKHR: the name of glReadnPixels in an extension. */
+void APIENTRY glReadnPixelsKHR(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLsizei bufSize, void *data) {
+  SGL_DISPATCH->ReadnPixels(x, y, width, height, format, type, bufSize, data);
+}
 void APIENTRY glRenderbufferStorage(GLenum target, GLenum internalformat, GLsizei width, GLsizei height);
 /* glRenderbufferStorage: the name of glRenderbufferStorageEXT in an extension. */
 void APIENTRY glRenderbufferStorage(GLenum target, GLenum internalformat, GLsizei width, GLsizei height) {
@@ -14959,6 +15117,11 @@ void APIENTRY glTexParameterxvOES(GLenum target, GLenum pname, const GLfixed *pa
 /* glTexParameterxvOES: the name of glTexParameterxv in an extension. */
 void APIENTRY glTexParameterxvOES(GLenum target, GLenum pname, const GLfixed *params) {
   SGL_DISPATCH->TexParameterxv(target, pname, params);
+}
+void APIENTRY glTexStorage2DEXT(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height);
+/* glTexStorage2DEXT: the name of glTexStorage2D in an extension. */
+void APIENTRY glTexStorage2DEXT(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height) {
+  SGL_DISPATCH->TexStorage2D(target, levels, internalformat, width, height);
 }
 void APIENTRY glTexSubImage1DEXT(GLenum target, GLint level, GLint xoffset, GLsizei width, GLenum format, GLenum type, const void *pixels);
 /* glTexSubImage1DEXT: the name of glTexSubImage1D in an extension. */
@@ -15968,6 +16131,13 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetShaderPrecisionFormat", (void (*)(void))glGetShaderPrecisionFormat},
   {"glReleaseShaderCompiler", (void (*)(void))glReleaseShaderCompiler},
   {"glShaderBinary", (void (*)(void))glShaderBinary},
+  {"glGetProgramBinary", (void (*)(void))glGetProgramBinary},
+  {"glProgramBinary", (void (*)(void))glProgramBinary},
+  {"glTexStorage2D", (void (*)(void))glTexStorage2D},
+  {"glGetGraphicsResetStatus", (void (*)(void))glGetGraphicsResetStatus},
+  {"glReadnPixels", (void (*)(void))glReadnPixels},
+  {"glGetnUniformfv", (void (*)(void))glGetnUniformfv},
+  {"glGetnUniformiv", (void (*)(void))glGetnUniformiv},
   {"glActiveTextureARB", (void (*)(void))glActiveTextureARB},
   {"glAlphaFuncxOES", (void (*)(void))glAlphaFuncxOES},
   {"glAreTexturesResidentEXT", (void (*)(void))glAreTexturesResidentEXT},
@@ -16101,6 +16271,8 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetFixedvOES", (void (*)(void))glGetFixedvOES},
   {"glGetFramebufferAttachmentParameteriv", (void (*)(void))glGetFramebufferAttachmentParameteriv},
   {"glGetFramebufferAttachmentParameterivOES", (void (*)(void))glGetFramebufferAttachmentParameterivOES},
+  {"glGetGraphicsResetStatusEXT", (void (*)(void))glGetGraphicsResetStatusEXT},
+  {"glGetGraphicsResetStatusKHR", (void (*)(void))glGetGraphicsResetStatusKHR},
   {"glGetHistogramEXT", (void (*)(void))glGetHistogramEXT},
   {"glGetHistogramParameterfvEXT", (void (*)(void))glGetHistogramParameterfvEXT},
   {"glGetHistogramParameterivEXT", (void (*)(void))glGetHistogramParameterivEXT},
@@ -16110,6 +16282,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetMinmaxEXT", (void (*)(void))glGetMinmaxEXT},
   {"glGetMinmaxParameterfvEXT", (void (*)(void))glGetMinmaxParameterfvEXT},
   {"glGetMinmaxParameterivEXT", (void (*)(void))glGetMinmaxParameterivEXT},
+  {"glGetProgramBinaryOES", (void (*)(void))glGetProgramBinaryOES},
   {"glGetQueryObjectivARB", (void (*)(void))glGetQueryObjectivARB},
   {"glGetQueryObjectuivARB", (void (*)(void))glGetQueryObjectuivARB},
   {"glGetQueryivARB", (void (*)(void))glGetQueryivARB},
@@ -16130,6 +16303,10 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetVertexAttribfvNV", (void (*)(void))glGetVertexAttribfvNV},
   {"glGetVertexAttribiv", (void (*)(void))glGetVertexAttribiv},
   {"glGetVertexAttribivNV", (void (*)(void))glGetVertexAttribivNV},
+  {"glGetnUniformfvEXT", (void (*)(void))glGetnUniformfvEXT},
+  {"glGetnUniformfvKHR", (void (*)(void))glGetnUniformfvKHR},
+  {"glGetnUniformivEXT", (void (*)(void))glGetnUniformivEXT},
+  {"glGetnUniformivKHR", (void (*)(void))glGetnUniformivKHR},
   {"glHistogramEXT", (void (*)(void))glHistogramEXT},
   {"glIsBufferARB", (void (*)(void))glIsBufferARB},
   {"glIsEnabledIndexedEXT", (void (*)(void))glIsEnabledIndexedEXT},
@@ -16209,6 +16386,9 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glPointSizexOES", (void (*)(void))glPointSizexOES},
   {"glPolygonOffsetxOES", (void (*)(void))glPolygonOffsetxOES},
   {"glPrioritizeTexturesEXT", (void (*)(void))glPrioritizeTexturesEXT},
+  {"glProgramBinaryOES", (void (*)(void))glProgramBinaryOES},
+  {"glReadnPixelsEXT", (void (*)(void))glReadnPixelsEXT},
+  {"glReadnPixelsKHR", (void (*)(void))glReadnPixelsKHR},
   {"glRenderbufferStorage", (void (*)(void))glRenderbufferStorage},
   {"glRenderbufferStorageOES", (void (*)(void))glRenderbufferStorageOES},
   {"glResetHistogramEXT", (void (*)(void))glResetHistogramEXT},
@@ -16242,6 +16422,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glTexImage3DEXT", (void (*)(void))glTexImage3DEXT},
   {"glTexParameterxOES", (void (*)(void))glTexParameterxOES},
   {"glTexParameterxvOES", (void (*)(void))glTexParameterxvOES},
+  {"glTexStorage2DEXT", (void (*)(void))glTexStorage2DEXT},
   {"glTexSubImage1DEXT", (void (*)(void))glTexSubImage1DEXT},
   {"glTexSubImage2DEXT", (void (*)(void))glTexSubImage2DEXT},
   {"glTexSubImage3DEXT", (void (*)(void))glTexSubImage3DEXT},

@@ -791,6 +791,13 @@ struct sgl_dispatch {
   void (APIENTRY *GetShaderPrecisionFormat)(GLenum shadertype, GLenum precisiontype, GLint *range, GLint *precision);
   void (APIENTRY *ReleaseShaderCompiler)(void);
   void (APIENTRY *ShaderBinary)(GLsizei count, const GLuint *shaders, GLenum binaryformat, const void *binary, GLsizei length);
+  void (APIENTRY *GetProgramBinary)(GLuint program, GLsizei bufSize, GLsizei *length, GLenum *binaryFormat, void *binary);
+  void (APIENTRY *ProgramBinary)(GLuint program, GLenum binaryFormat, const void *binary, GLsizei length);
+  void (APIENTRY *TexStorage2D)(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height);
+  GLenum (APIENTRY *GetGraphicsResetStatus)(void);
+  void (APIENTRY *ReadnPixels)(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLsizei bufSize, void *data);
+  void (APIENTRY *GetnUniformfv)(GLuint program, GLint location, GLsizei bufSize, GLfloat *params);
+  void (APIENTRY *GetnUniformiv)(GLuint program, GLint location, GLsizei bufSize, GLint *params);
 };
 
 /* The operation codes of the commands in a display list. */
@@ -1473,6 +1480,13 @@ void APIENTRY sgl_DrawTexfvOES(const GLfloat *coords);
 void APIENTRY sgl_GetShaderPrecisionFormat(GLenum shadertype, GLenum precisiontype, GLint *range, GLint *precision);
 void APIENTRY sgl_ReleaseShaderCompiler(void);
 void APIENTRY sgl_ShaderBinary(GLsizei count, const GLuint *shaders, GLenum binaryformat, const void *binary, GLsizei length);
+void APIENTRY sgl_GetProgramBinary(GLuint program, GLsizei bufSize, GLsizei *length, GLenum *binaryFormat, void *binary);
+void APIENTRY sgl_ProgramBinary(GLuint program, GLenum binaryFormat, const void *binary, GLsizei length);
+void APIENTRY sgl_TexStorage2D(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height);
+GLenum APIENTRY sgl_GetGraphicsResetStatus(void);
+void APIENTRY sgl_ReadnPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLsizei bufSize, void *data);
+void APIENTRY sgl_GetnUniformfv(GLuint program, GLint location, GLsizei bufSize, GLfloat *params);
+void APIENTRY sgl_GetnUniformiv(GLuint program, GLint location, GLsizei bufSize, GLint *params);
 
 /* The hand-written save functions (list.c). */
 void APIENTRY save_TexImage1D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLint border, GLenum format, GLenum type, const void *pixels);
