@@ -47,7 +47,8 @@ static const char kExtensions[] =
     "GL_ARB_map_buffer_range GL_ARB_vertex_array_object GL_NV_conditional_render GL_EXT_draw_buffers2 "
     "GL_ARB_ES2_compatibility GL_ARB_texture_rg GL_ARB_texture_compression_rgtc GL_EXT_texture_compression_rgtc "
     "GL_EXT_packed_depth_stencil GL_ARB_depth_buffer_float GL_ARB_texture_float GL_ARB_half_float_pixel "
-    "GL_EXT_packed_float GL_EXT_texture_shared_exponent GL_EXT_texture_array";
+    "GL_EXT_packed_float GL_EXT_texture_shared_exponent GL_EXT_texture_array "
+    "GL_EXT_transform_feedback";
 
 /* The extensions of an OpenGL ES 1.1 context. */
 static const char kExtensionsES1[] =
@@ -174,6 +175,7 @@ int sgl_cap_index(GLenum cap) {
     case GL_PER_STAGE_CONSTANTS_NV: return SGL_PER_STAGE_CONSTANTS;
     case GL_FRAGMENT_SHADER_ATI: return SGL_FRAGMENT_SHADER_ATI;
     case GL_FRAMEBUFFER_SRGB_EXT: return SGL_FRAMEBUFFER_SRGB;
+    case GL_RASTERIZER_DISCARD: return SGL_RASTERIZER_DISCARD;
     case GL_COLOR_TABLE: return SGL_COLOR_TABLE;
     case GL_POST_CONVOLUTION_COLOR_TABLE: return SGL_POST_CONVOLUTION_COLOR_TABLE;
     case GL_POST_COLOR_MATRIX_COLOR_TABLE: return SGL_POST_COLOR_MATRIX_COLOR_TABLE;
@@ -492,6 +494,7 @@ void sgl_destroy_context(sgl_context *c) {
     sgl_pixel_refs(&c->client_stack[i], -1);
   }
   sgl_query_free_all(c);
+  sgl_xfb_free(c);
   sgl_vao_free_all(c);
   free(c->ext_copy);
   free((void *)c->ext_names);
@@ -1515,7 +1518,7 @@ static GLbitfield cap_group(int cap) {
   if (cap >= SGL_MAP1_VERTEX_3 && cap <= SGL_MAP2_INDEX) return GL_EVAL_BIT;
   switch (cap) {
     case SGL_VERTEX_PROGRAM: case SGL_FRAGMENT_PROGRAM: case SGL_VERTEX_PROGRAM_POINT_SIZE:
-    case SGL_VERTEX_PROGRAM_TWO_SIDE: case SGL_FRAGMENT_SHADER_ATI:
+    case SGL_VERTEX_PROGRAM_TWO_SIDE: case SGL_FRAGMENT_SHADER_ATI: case SGL_RASTERIZER_DISCARD:
       return 0;
     case SGL_ALPHA_TEST: case SGL_BLEND: case SGL_DITHER: case SGL_COLOR_LOGIC_OP:
     case SGL_INDEX_LOGIC_OP:
@@ -2221,6 +2224,11 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_TEXTURE_BINDING_1D_ARRAY: v[0] = c->tex_1d_array[u]->name; return 1;
     case GL_TEXTURE_BINDING_2D_ARRAY: v[0] = c->tex_2d_array[u]->name; return 1;
     case GL_MAX_ARRAY_TEXTURE_LAYERS: v[0] = SGL_MAX_ARRAY_TEXTURE_LAYERS; return 1;
+    /* Transform feedback (OpenGL 3.0). */
+    case GL_TRANSFORM_FEEDBACK_BUFFER_BINDING: v[0] = c->xfb.generic ? c->xfb.generic->name : 0; return 1;
+    case GL_MAX_TRANSFORM_FEEDBACK_SEPARATE_ATTRIBS: v[0] = SGL_MAX_XFB_BUFFERS; return 1;
+    case GL_MAX_TRANSFORM_FEEDBACK_SEPARATE_COMPONENTS: v[0] = SGL_MAX_XFB_SEPARATE_COMPONENTS; return 1;
+    case GL_MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS: v[0] = SGL_MAX_XFB_INTERLEAVED_COMPONENTS; return 1;
     case GL_TEXTURE_BINDING_CUBE_MAP: v[0] = c->tex_cube[u]->name; return 1;
     case GL_TEXTURE_BINDING_RECTANGLE_ARB: v[0] = c->tex_rect[u]->name; return 1;
     case GL_PERSPECTIVE_CORRECTION_HINT: v[0] = a->hint_perspective; *kind = Q_ENUM; return 1;
@@ -2406,6 +2414,19 @@ static int query_indexed(GLenum target, GLuint index, GLint *v) {
   sgl_context *c = outside();
   int i;
   if (!c) return 0;
+  if (target == GL_TRANSFORM_FEEDBACK_BUFFER_BINDING || target == GL_TRANSFORM_FEEDBACK_BUFFER_START ||
+      target == GL_TRANSFORM_FEEDBACK_BUFFER_SIZE) {
+    const sgl_xfb_binding *b;
+    if (index >= SGL_MAX_XFB_BUFFERS) {
+      sgl_error(GL_INVALID_VALUE);
+      return 0;
+    }
+    b = &c->xfb.bind[index];
+    v[0] = target == GL_TRANSFORM_FEEDBACK_BUFFER_BINDING ? (b->buf ? (GLint)b->buf->name : 0)
+           : target == GL_TRANSFORM_FEEDBACK_BUFFER_START ? (GLint)b->offset
+                                                          : (GLint)b->size;
+    return 1;
+  }
   if (target != GL_COLOR_WRITEMASK && target != GL_BLEND) {
     sgl_error(GL_INVALID_ENUM);
     return 0;

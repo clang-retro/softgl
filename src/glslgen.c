@@ -672,6 +672,21 @@ static vstore *find_varying(linker *L, const char *name) {
   return NULL;
 }
 
+/* Gives a new varying with name and type t in the next slots, or NULL
+ * with no memory. */
+static vstore *new_varying(linker *L, const char *name, const glsl_type *t) {
+  vstore *v = (vstore *)lalloc(L, sizeof *v);
+  if (!v) return NULL;
+  v->name = name;
+  v->type = *t;
+  v->slot = L->nslots;
+  v->next = L->varyings;
+  L->varyings = v;
+  L->nslots += glsl_regs(t);
+  if (L->nslots > SGL_MAX_VARYINGS) link_error(L, "the varyings need more than %d floats", SGL_MAX_VARYINGS * 4);
+  return v;
+}
+
 /* Gives the registers of a user varying. The fragment stage gives the
  * slots (it is linked first); the vertex stage writes them. */
 static opnd varying_storage(gen *g, const glsl_symbol *s) {
@@ -679,18 +694,7 @@ static opnd varying_storage(gen *g, const glsl_symbol *s) {
   int n = glsl_regs(&s->type);
   vstore *v = find_varying(L, s->name);
   if (g->stage == 1) {
-    if (!v) {
-      v = (vstore *)lalloc(L, sizeof *v);
-      if (!v) return mk_opnd(RF_TEMP, 0, s->type);
-      v->name = s->name;
-      v->type = s->type;
-      v->slot = L->nslots;
-      v->next = L->varyings;
-      L->varyings = v;
-      L->nslots += n;
-      if (L->nslots > SGL_MAX_VARYINGS)
-        link_error(L, "the varyings need more than %d floats", SGL_MAX_VARYINGS * 4);
-    }
+    if (!v && !(v = new_varying(L, s->name, &s->type))) return mk_opnd(RF_TEMP, 0, s->type);
     if (v->slot + n > SGL_MAX_VARYINGS) return new_temp(g, s->type);
     return mk_opnd(RF_INPUT, SGL_FP_IN_VAR0 + v->slot, s->type);
   } else {
@@ -2082,9 +2086,130 @@ static void flatten(linker *L, ulist *l, const char *name, const glsl_type *t, c
   }
 }
 
+/* Gives the varying of the vertex shaders vs[0..nvs-1] with name, or
+ * NULL. */
+static const glsl_symbol *vertex_varying(glsl_unit **vs, int nvs, const char *name) {
+  int u;
+  for (u = 0; u < nvs; u++) {
+    const glsl_symbol *s;
+    for (s = vs[u]->globals; s && s != vs[u]->builtins; s = s->next)
+      if (s->kind == SYM_VAR && s->qual == Q_VARYING && strcmp(s->name, name) == 0) return s;
+  }
+  return NULL;
+}
+
+/* Finds the output registers of the transform feedback varying name
+ * ("v", "v[2]" or a built-in output such as "gl_Position") in x. A user
+ * varying that the fragment shader does not read gets slots here, so
+ * that the vertex stage writes it. Gives 0 with a link error. */
+static int xfb_varying(linker *L, glsl_unit **vs, int nvs, const char *name, sgl_xfb_varying *x) {
+  /* The built-in outputs of the vertex shader. */
+  static const struct {
+    const char *name;
+    int reg, size, comps;
+  } builtins[] = {
+      {"gl_Position", SGL_VP_OUT_HPOS, 1, 4},         {"gl_PointSize", SGL_VP_OUT_PSIZ, 1, 1},
+      {"gl_ClipVertex", SGL_VP_OUT_CLIPV, 1, 4},      {"gl_FrontColor", SGL_VP_OUT_COL0, 1, 4},
+      {"gl_BackColor", SGL_VP_OUT_BFC0, 1, 4},        {"gl_FrontSecondaryColor", SGL_VP_OUT_COL1, 1, 4},
+      {"gl_BackSecondaryColor", SGL_VP_OUT_BFC1, 1, 4}, {"gl_FogFragCoord", SGL_VP_OUT_FOGC, 1, 1},
+      {"gl_TexCoord", SGL_VP_OUT_TEX0, SGL_MAX_TEXTURE_UNITS, 4},
+  };
+  char base[256];
+  const char *br = strchr(name, '[');
+  size_t len = br ? (size_t)(br - name) : strlen(name);
+  int index = -1, i, size, per;
+  glsl_type t;
+  if (len >= sizeof base) len = sizeof base - 1;
+  memcpy(base, name, len);
+  base[len] = 0;
+  if (br) {
+    char *end;
+    long k = strtol(br + 1, &end, 10);
+    if (end == br + 1 || strcmp(end, "]") != 0 || k < 0) {
+      link_error(L, "the transform feedback varying '%s' is not correct", name);
+      return 0;
+    }
+    index = (int)k;
+  }
+  for (i = 0; i < (int)(sizeof builtins / sizeof builtins[0]); i++)
+    if (strcmp(base, builtins[i].name) == 0) break;
+  if (i < (int)(sizeof builtins / sizeof builtins[0])) {
+    t = ty(B_FLOAT, (unsigned char)builtins[i].comps, 1);
+    x->reg = builtins[i].reg;
+    size = builtins[i].size;
+    per = 1;
+    if (size > 1) t.array = size;
+  } else {
+    const glsl_symbol *s = vertex_varying(vs, nvs, base);
+    vstore *v;
+    if (!s) {
+      link_error(L, "the transform feedback varying '%s' is not in the vertex shader", name);
+      return 0;
+    }
+    v = find_varying(L, base);
+    if (!v && !(v = new_varying(L, s->name, &s->type))) return 0;
+    t = s->type;
+    x->reg = SGL_VP_OUT_VAR0 + v->slot;
+    size = t.array ? t.array : 1;
+    t.array = 0;
+    per = glsl_regs(&t);
+    if (size > 1) t.array = size;
+  }
+  if (index >= 0 && (!t.array || index >= t.array)) {
+    link_error(L, "the transform feedback varying '%s' is not an element of an array", name);
+    return 0;
+  }
+  if (index >= 0) {
+    x->reg += index * per;
+    size = 1;
+  }
+  t.array = 0;
+  x->type = glsl_type_enum(&t);
+  x->size = size;
+  x->nregs = size * per;
+  x->comps = t.rows;
+  x->name = (char *)malloc(strlen(name) + 1);
+  if (!x->name) {
+    link_error(L, "out of memory");
+    return 0;
+  }
+  strcpy(x->name, name);
+  return 1;
+}
+
+/* Finds the varyings of the transform feedback request r in out, and
+ * checks the limits of OpenGL 3.0. */
+static void link_xfb(linker *L, glsl_unit **vs, int nvs, const glsl_xfb_request *r, glsl_linked *out) {
+  int i, k, total = 0;
+  if (!r || !r->n) return;
+  if (!nvs) {
+    link_error(L, "transform feedback needs a vertex shader");
+    return;
+  }
+  out->xfb = (sgl_xfb_varying *)calloc((size_t)r->n, sizeof *out->xfb);
+  if (!out->xfb) {
+    link_error(L, "out of memory");
+    return;
+  }
+  out->xfb_separate = r->separate;
+  for (i = 0; i < r->n && !L->errors; i++) {
+    sgl_xfb_varying *x = &out->xfb[i];
+    for (k = 0; k < i; k++)
+      if (strcmp(r->names[k], r->names[i]) == 0) link_error(L, "the transform feedback varying '%s' is two times in the list", r->names[i]);
+    if (L->errors || !xfb_varying(L, vs, nvs, r->names[i], x)) break;
+    out->nxfb++;
+    total += x->nregs * x->comps;
+    if (r->separate && x->nregs * x->comps > SGL_MAX_XFB_SEPARATE_COMPONENTS)
+      link_error(L, "the transform feedback varying '%s' has more than %d components", x->name,
+                 SGL_MAX_XFB_SEPARATE_COMPONENTS);
+  }
+  if (!r->separate && total > SGL_MAX_XFB_INTERLEAVED_COMPONENTS)
+    link_error(L, "the transform feedback varyings have more than %d components", SGL_MAX_XFB_INTERLEAVED_COMPONENTS);
+}
+
 /* Links a program (see glsl.h). */
-int glsl_link(glsl_unit **vs, int nvs, glsl_unit **fs, int nfs, const glsl_binding *b, glsl_linked *out,
-              sgl_strbuf *log) {
+int glsl_link(glsl_unit **vs, int nvs, glsl_unit **fs, int nfs, const glsl_binding *b,
+              const glsl_xfb_request *xfb, glsl_linked *out, sgl_strbuf *log) {
   linker L;
   int ok = 0;
   memset(out, 0, sizeof *out);
@@ -2096,20 +2221,16 @@ int glsl_link(glsl_unit **vs, int nvs, glsl_unit **fs, int nfs, const glsl_bindi
   }
   /* The fragment stage first: it gives the slots of the varyings. */
   if (nfs) out->prog[1] = gen_stage(&L, 1, fs, nfs);
+  /* The varyings of transform feedback get their slots before the
+   * vertex stage writes the varyings. */
+  if (!L.errors) link_xfb(&L, vs, nvs, xfb, out);
   if (nvs && !L.errors) out->prog[0] = gen_stage(&L, 0, vs, nvs);
   if (!L.errors && nvs && nfs) {
     /* Each varying that the fragment shader reads must come from the
      * vertex shader. */
     vstore *v;
-    for (v = L.varyings; v; v = v->next) {
-      int found = 0, u;
-      for (u = 0; u < nvs && !found; u++) {
-        glsl_symbol *s;
-        for (s = vs[u]->globals; s && s != vs[u]->builtins; s = s->next)
-          if (s->kind == SYM_VAR && s->qual == Q_VARYING && strcmp(s->name, v->name) == 0) found = 1;
-      }
-      if (!found) link_error(&L, "varying '%s' is not in the vertex shader", v->name);
-    }
+    for (v = L.varyings; v; v = v->next)
+      if (!vertex_varying(vs, nvs, v->name)) link_error(&L, "varying '%s' is not in the vertex shader", v->name);
   }
   if (!L.errors && out->prog[0]) place_attribs(&L, out->prog[0], b);
   if (!L.errors) {
@@ -2154,5 +2275,7 @@ void glsl_linked_free(glsl_linked *l) {
   free(l->uniforms);
   for (i = 0; i < l->nattribs; i++) free(l->attribs[i].name);
   free(l->attribs);
+  for (i = 0; i < l->nxfb; i++) free(l->xfb[i].name);
+  free(l->xfb);
   memset(l, 0, sizeof *l);
 }

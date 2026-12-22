@@ -989,6 +989,36 @@ the drawing stops (as for a depth texture). Thus the values of a
 drawing have 8 bits of precision. `glGenerateMipmap` averages the
 floats, and takes the first texel of each box for an integer texture.
 
+### Transform feedback
+
+Transform feedback writes the varyings of the vertex shader into
+buffer objects. `glTransformFeedbackVaryings` sets the varyings before
+the link. Use the name of a varying, an element of an array varying
+(`v[2]`), or one of these outputs: `gl_Position`, `gl_PointSize`,
+`gl_ClipVertex`, `gl_FrontColor`, `gl_BackColor`,
+`gl_FrontSecondaryColor`, `gl_BackSecondaryColor`, `gl_FogFragCoord`
+and `gl_TexCoord`.
+
+- `GL_INTERLEAVED_ATTRIBS` writes all the varyings of a vertex one
+  after the other into buffer 0. The limit is 64 components.
+- `GL_SEPARATE_ATTRIBS` writes each varying into a different buffer.
+  The limits are 4 buffers and 4 components in each varying.
+- `glBindBufferBase` and `glBindBufferRange` bind the buffers. The
+  offset and the size of a range must be multiples of 4.
+- softgl writes the vertices before clipping, with the values that the
+  shader wrote. The colors are not clamped.
+- Strips, fans, loops, quads and polygons become independent points,
+  lines or triangles. A polygon becomes the triangles of a fan.
+- When a primitive does not fit in each buffer, softgl does not write
+  it. `GL_TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN` counts the primitives
+  that it wrote, and `GL_PRIMITIVES_GENERATED` counts all the
+  primitives.
+- `GL_RASTERIZER_DISCARD` stops the drawing of the primitives after
+  transform feedback. It does not change `glClear`, `glDrawPixels` or
+  `glBitmap`.
+- Transform feedback needs a GLSL program with a vertex shader. The
+  fixed function and the ARB vertex programs cannot use it.
+
 ### Buffer objects
 
 A buffer object (OpenGL 1.5) is a block of memory from `malloc`. While
@@ -1407,6 +1437,10 @@ values that OpenGL gives back:
   float and packed float formats with a GLSL sampler and the linear
   filter, drawing into a float texture, and the integer formats. The
   output is `PASS softgl texformats`.
+- `tests/xfb.c`: transform feedback: interleaved and separate
+  buffers, the order of the vertices of a strip and a loop, a buffer
+  range, a full buffer, the primitive queries, `GL_RASTERIZER_DISCARD`
+  and the errors. The output is `PASS softgl xfb`.
 - `tests/texarray.c`: the 1D and 2D array textures: the layer
   coordinate and its limits, `glTexSubImage3D` of a layer, the mipmaps
   and a layer as a color attachment. The output is

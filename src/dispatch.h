@@ -738,6 +738,12 @@ struct sgl_dispatch {
   void (APIENTRY *GetTexParameterIiv)(GLenum target, GLenum pname, GLint *params);
   void (APIENTRY *GetTexParameterIuiv)(GLenum target, GLenum pname, GLuint *params);
   void (APIENTRY *FramebufferTextureLayer)(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer);
+  void (APIENTRY *BindBufferRange)(GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size);
+  void (APIENTRY *BindBufferBase)(GLenum target, GLuint index, GLuint buffer);
+  void (APIENTRY *BeginTransformFeedback)(GLenum primitiveMode);
+  void (APIENTRY *EndTransformFeedback)(void);
+  void (APIENTRY *TransformFeedbackVaryings)(GLuint program, GLsizei count, const GLchar *const *varyings, GLenum bufferMode);
+  void (APIENTRY *GetTransformFeedbackVarying)(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLsizei *size, GLenum *type, GLchar *name);
   void (APIENTRY *AlphaFuncx)(GLenum func, GLfixed ref);
   void (APIENTRY *ClearColorx)(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha);
   void (APIENTRY *ClearDepthx)(GLfixed depth);
@@ -983,6 +989,8 @@ enum sgl_op {
   SGL_OP_ClearBufferfi,
   SGL_OP_TexParameterIiv,
   SGL_OP_TexParameterIuiv,
+  SGL_OP_BeginTransformFeedback,
+  SGL_OP_EndTransformFeedback,
   SGL_OP_COUNT
 };
 
@@ -1434,6 +1442,12 @@ void APIENTRY sgl_TexParameterIuiv(GLenum target, GLenum pname, const GLuint *pa
 void APIENTRY sgl_GetTexParameterIiv(GLenum target, GLenum pname, GLint *params);
 void APIENTRY sgl_GetTexParameterIuiv(GLenum target, GLenum pname, GLuint *params);
 void APIENTRY sgl_FramebufferTextureLayer(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer);
+void APIENTRY sgl_BindBufferRange(GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size);
+void APIENTRY sgl_BindBufferBase(GLenum target, GLuint index, GLuint buffer);
+void APIENTRY sgl_BeginTransformFeedback(GLenum primitiveMode);
+void APIENTRY sgl_EndTransformFeedback(void);
+void APIENTRY sgl_TransformFeedbackVaryings(GLuint program, GLsizei count, const GLchar *const *varyings, GLenum bufferMode);
+void APIENTRY sgl_GetTransformFeedbackVarying(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLsizei *size, GLenum *type, GLchar *name);
 void APIENTRY sgl_AlphaFuncx(GLenum func, GLfixed ref);
 void APIENTRY sgl_ClearColorx(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha);
 void APIENTRY sgl_ClearDepthx(GLfixed depth);

@@ -483,6 +483,13 @@ GL30 = [
     ("void", "GetTexParameterIuiv", "GLenum target, GLenum pname, GLuint *params"),
     # GL_EXT_texture_array (fbo.c).
     ("void", "FramebufferTextureLayer", "GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer"),
+    # Transform feedback (xfb.c and shader.c).
+    ("void", "BindBufferRange", "GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size"),
+    ("void", "BindBufferBase", "GLenum target, GLuint index, GLuint buffer"),
+    ("void", "BeginTransformFeedback", "GLenum primitiveMode"),
+    ("void", "EndTransformFeedback", ""),
+    ("void", "TransformFeedbackVaryings", "GLuint program, GLsizei count, const GLchar *const *varyings, GLenum bufferMode"),
+    ("void", "GetTransformFeedbackVarying", "GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLsizei *size, GLenum *type, GLchar *name"),
 ]
 EXTENSIONS += GL30
 
@@ -574,6 +581,10 @@ EXTENSIONS += SC2
 ALIASES = dict(
     [("DrawRangeElementsEXT", "DrawRangeElements"), ("TexImage3DEXT", "TexImage3D"),
      ("FramebufferTextureLayerEXT", "FramebufferTextureLayer"),
+     ("BindBufferRangeEXT", "BindBufferRange"), ("BindBufferBaseEXT", "BindBufferBase"),
+     ("BeginTransformFeedbackEXT", "BeginTransformFeedback"), ("EndTransformFeedbackEXT", "EndTransformFeedback"),
+     ("TransformFeedbackVaryingsEXT", "TransformFeedbackVaryings"),
+     ("GetTransformFeedbackVaryingEXT", "GetTransformFeedbackVarying"),
      ("TexSubImage3DEXT", "TexSubImage3D"), ("CopyTexSubImage3DEXT", "CopyTexSubImage3D"),("ActiveTextureARB", "ActiveTexture"), ("ClientActiveTextureARB", "ClientActiveTexture")]
     + [(name + "ARB", name) for _, name, _ in multitexcoord()]
     + [(n + "ARB", n) for n in ("LoadTransposeMatrixf", "LoadTransposeMatrixd",
@@ -725,7 +736,7 @@ GenFragmentShadersATI DeleteFragmentShaderATI BeginFragmentShaderATI EndFragment
 PassTexCoordATI SampleMapATI ColorFragmentOp1ATI ColorFragmentOp2ATI ColorFragmentOp3ATI
 AlphaFragmentOp1ATI AlphaFragmentOp2ATI AlphaFragmentOp3ATI
 MapBufferRange FlushMappedBufferRange BindVertexArray DeleteVertexArrays GenVertexArrays
-FramebufferTextureLayer
+FramebufferTextureLayer BindBufferRange BindBufferBase TransformFeedbackVaryings
 PointSizePointerOES DrawTexsOES DrawTexiOES DrawTexxOES DrawTexfOES DrawTexsvOES DrawTexivOES
 DrawTexxvOES DrawTexfvOES QueryMatrixxOES ReleaseShaderCompiler ShaderBinary ProgramBinary TexStorage2D ReadnPixels
 """.split()) | set(n for _, n, _ in FBO) | set(
