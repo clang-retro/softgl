@@ -21,6 +21,12 @@
 #                   and library (X11_CFLAGS and X11_LIBS)
 #   make x11-check  builds and runs the GLX test. It needs an X server
 #                   (DISPLAY), for example Xvfb
+#   make irisgl     builds build/libsoftgl-irisgl.a (the IRIS GL calls),
+#                   build/libsoftgl-irisgl-mem.a (windows in memory) and
+#                   the IRIS GL tests
+#   make irisgl-check builds and runs the IRIS GL tests
+#   make irisgl-x11 builds build/libsoftgl-irisgl-x11.a (IRIS GL windows
+#                   in X11, on the GLX calls) and the IRIS GL example
 #   make mac        builds build/libsoftgl-mac.a (the AGL calls for 68k
 #                   Macs), its example and its test, with the 68k Mac
 #                   compiler and the mac-sdk sysroot (MAC_SDK)
@@ -107,6 +113,63 @@ $(OUT)/tests/x11/%: tests/x11/%.c $(OUT)/libsoftgl-x11.a $(OUT)/libsoftgl.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -std=gnu99 -Wall -Iinclude $(X11_CFLAGS) -c $< -o $@.o
 	$(if $(NURBS_SRCS),$(CXX),$(CC)) $(CFLAGS) $@.o $(OUT)/libsoftgl-x11.a $(OUT)/libsoftgl.a $(X11_LIBS) -lm -o $@
+
+# The IRIS GL calls (irisgl/) on the OpenGL calls of softgl. The window
+# system is a separate library: irisgl/winsys_mem.c for windows in
+# memory, irisgl/winsys_x11.c for X11 windows.
+IRISGL_SRCS := $(filter-out irisgl/winsys_%.c,$(wildcard irisgl/*.c))
+IRISGL_OBJS := $(patsubst %.c,$(OUT)/%.o,$(IRISGL_SRCS))
+IRISGL_HDRS := $(wildcard irisgl/*.h include/irisgl/*.h include/irisgl/gl/*.h)
+IRISGL_TESTS := $(patsubst tests/irisgl/%.c,$(OUT)/tests/irisgl/%,$(wildcard tests/irisgl/*.c))
+# <gl/gl.h> of IRIS GL comes before <GL/gl.h>, for a file system that
+# ignores case.
+IRISGL_APP_CFLAGS := -std=gnu99 -Wall -Iinclude/irisgl -Iinclude
+
+irisgl: $(OUT)/libsoftgl-irisgl.a $(OUT)/libsoftgl-irisgl-mem.a $(IRISGL_TESTS)
+
+irisgl-check: irisgl
+	@set -e; for t in $(IRISGL_TESTS); do $$t; done
+
+irisgl-x11: $(OUT)/libsoftgl-irisgl.a $(OUT)/libsoftgl-irisgl-x11.a $(OUT)/libsoftgl-x11.a \
+  $(OUT)/examples/irisgl/spin $(OUT)/tests/irisgl/x11/irisx11
+
+$(OUT)/libsoftgl-irisgl.a: $(IRISGL_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+$(OUT)/libsoftgl-irisgl-%.a: $(OUT)/irisgl/winsys_%.o
+	rm -f $@
+	$(AR) rcs $@ $^
+
+$(OUT)/irisgl/winsys_x11.o: irisgl/winsys_x11.c $(IRISGL_HDRS) include/GL/glx.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGL_CFLAGS) $(X11_CFLAGS) -c $< -o $@
+
+$(OUT)/irisgl/%.o: irisgl/%.c $(IRISGL_HDRS) include/softgl.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGL_CFLAGS) -c $< -o $@
+
+$(OUT)/tests/irisgl/%: tests/irisgl/%.c tests/irisgl/iristest.h $(OUT)/libsoftgl-irisgl.a $(OUT)/libsoftgl-irisgl-mem.a \
+  $(OUT)/libsoftgl.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(IRISGL_APP_CFLAGS) -c $< -o $@.o
+	$(if $(NURBS_SRCS),$(CXX),$(CC)) $(CFLAGS) $@.o $(OUT)/libsoftgl-irisgl.a $(OUT)/libsoftgl-irisgl-mem.a \
+	  $(OUT)/libsoftgl.a -lm -o $@
+
+# The X11 programs link the X11 window system and the GLX calls.
+IRISGL_X11_LIBS := $(OUT)/libsoftgl-irisgl.a $(OUT)/libsoftgl-irisgl-x11.a $(OUT)/libsoftgl-x11.a $(OUT)/libsoftgl.a
+
+define IRISGL_X11_LINK
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(IRISGL_APP_CFLAGS) $(X11_CFLAGS) -c $< -o $@.o
+	$(if $(NURBS_SRCS),$(CXX),$(CC)) $(CFLAGS) $@.o $(IRISGL_X11_LIBS) $(X11_LIBS) -lm -o $@
+endef
+
+$(OUT)/examples/irisgl/%: examples/irisgl/%.c $(IRISGL_X11_LIBS)
+	$(IRISGL_X11_LINK)
+
+$(OUT)/tests/irisgl/x11/%: tests/irisgl/x11/%.c $(IRISGL_X11_LIBS)
+	$(IRISGL_X11_LINK)
 
 # The AGL calls for 68k Macs. Build them with
 # CC="clang --target=m68k-apple-macos -mcmodel=large" and the classic
@@ -236,4 +299,4 @@ dispatch:
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all amiga atari glide glide-dos os2 x11 x11-check mac tests check dispatch clean
+.PHONY: all amiga atari glide glide-dos os2 x11 x11-check irisgl irisgl-check irisgl-x11 mac tests check dispatch clean
