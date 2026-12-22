@@ -74,6 +74,9 @@ void sgl_free_window_depth(sgl_context *c) {
   c->stencil = NULL;
   c->ext_depth = c->ext_stencil = 0;
   c->depth_size = 0;
+  free(c->ms_color);
+  c->ms_color = NULL;
+  c->ms_planes = 0;
 }
 
 /* Gives a context a back end (see softgl.h). The depth and stencil
@@ -155,6 +158,8 @@ int sgl_be_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, co
                     int side, const GLfloat *flat, GLfloat zoffset) {
   sgl_hw_vertex v[3];
   const GLfloat *fs = flat ? c->flat_spec : NULL;
+  /* The back ends have no samples of multisample. */
+  if (c->ms_color) return 0;
   hw_vertex(c, a, side, flat, fs, &v[0]);
   hw_vertex(c, b, side, flat, fs, &v[1]);
   hw_vertex(c, d, side, flat, fs, &v[2]);
@@ -179,6 +184,7 @@ int sgl_be_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, int si
                 const GLfloat *flat) {
   sgl_hw_vertex v[2];
   const GLfloat *fs = flat ? c->flat_spec : NULL;
+  if (c->ms_color) return 0;
   hw_vertex(c, a, side, flat, fs, &v[0]);
   hw_vertex(c, b, side, flat, fs, &v[1]);
   if (!c->be->line(c->be_user, c, &v[0], &v[1])) return 0;
@@ -189,6 +195,7 @@ int sgl_be_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, int si
  * color. Gives 1 when the back end drew it. */
 int sgl_be_point(sgl_context *c, const sgl_vertex *a, int side) {
   sgl_hw_vertex v;
+  if (c->ms_color) return 0;
   hw_vertex(c, a, side, NULL, NULL, &v);
   if (!c->be->point(c->be_user, c, &v)) return 0;
   return drawn(c);

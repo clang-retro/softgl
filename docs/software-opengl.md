@@ -187,9 +187,11 @@ OpenGL 1.2 and GLSL 1.10. It exports the OpenGL 1.1 functions, as
   and `CC_ALPHA` (3 colors with alpha). Refer to `fxt1_texel` in
   `src/texture.c`. With `glCompressedTexSubImage2D`, x and the width
   must be on the edges of the blocks: multiples of 8 for FXT1.
-- Multisample: the state of OpenGL 1.3 (`GL_MULTISAMPLE`,
-  `glSampleCoverage`). There is no multisample buffer:
-  `GL_SAMPLE_BUFFERS` is 0, and the state has no effect.
+- Multisample (OpenGL 1.3): `GL_MULTISAMPLE`, `glSampleCoverage`,
+  alpha to coverage and alpha to one. A context gets 4 samples for
+  each pixel with `sgl_set_samples`. Refer to "Multisample" below.
+  Without samples, `GL_SAMPLE_BUFFERS` is 0 and the state has no
+  effect.
 - Separate specular color (`GL_LIGHT_MODEL_COLOR_CONTROL`): the
   renderer adds the specular color after the texture.
 - Secondary color (OpenGL 1.4): without lighting, `GL_COLOR_SUM` adds
@@ -604,6 +606,60 @@ In color index mode, the coverage replaces the 4 low bits of the index
 Fragment programs get the same coverage. A back end does not draw
 smooth primitives: softgl draws them.
 
+### Multisample
+
+`sgl_set_samples(ctx, 4)` gives the window of a context 4 samples for
+each pixel. Then `GL_SAMPLE_BUFFERS` is 1 and `GL_SAMPLES` is 4.
+`sgl_set_samples(ctx, 0)` removes the samples. Each sample has its own
+color, depth and stencil value. After each fragment, the pixel of the
+color buffer gets the average of its 4 samples. The application reads
+and shows the color buffer as usual.
+
+The samples are on a rotated grid. The offsets from the center of the
+pixel, in 1/8 pixel, are (-1, -3), (3, -1), (-3, 1) and (1, 3). Thus a
+horizontal or a vertical edge crosses 4 different positions.
+
+With `GL_MULTISAMPLE` on (the initial value):
+
+- A triangle covers a sample when the sample is in it. A sample on an
+  edge is in the triangle only for a top or a left edge. Thus two
+  triangles with an edge in common do not both cover a sample.
+- A line is a rectangle of the line width on the segment, and a point
+  is a disc of the point size, as for smooth lines and points.
+- `GL_POINT_SMOOTH`, `GL_LINE_SMOOTH` and `GL_POLYGON_SMOOTH` have no
+  effect.
+- The depth and stencil tests occur for each covered sample, with the
+  z of the triangle at that sample. The texture and the fragment
+  program run once for each pixel.
+- `glSampleCoverage(value, invert)` with `GL_SAMPLE_COVERAGE` on keeps
+  value x 4 samples (rounded), or the other samples with invert.
+- `GL_SAMPLE_ALPHA_TO_COVERAGE` keeps alpha x 4 samples (rounded).
+  `GL_SAMPLE_ALPHA_TO_ONE` then sets alpha to 1. The alpha test uses
+  the alpha before this change.
+
+With `GL_MULTISAMPLE` off, the primitives are as without samples, and
+each fragment goes to all the samples of its pixel.
+
+Obey these rules:
+
+- Only RGBA contexts have samples. `sgl_set_samples` gives 0 for a
+  context in color index mode.
+- A framebuffer object has no samples. While one is bound,
+  `GL_SAMPLE_BUFFERS` is 0.
+- A context with samples cannot use `sgl_set_depth_buffer`.
+- `glClear`, pixel rectangles and `glAccum(GL_RETURN)` change all the
+  samples. If the application writes into the color buffer itself,
+  the samples do not change. Call `sgl_set_samples(ctx, 0)` and then
+  `sgl_set_samples(ctx, 4)` to load the samples from the color buffer.
+- The back ends do not draw with samples: softgl draws all the
+  primitives.
+- The samples use 4 times the memory of the depth and stencil buffers,
+  and 4 times that of the color buffer.
+
+Speed: a scene of small textured and lit triangles in a 256 x 256
+window takes about 2.3 times the instructions of the same scene
+without samples. A context without samples has no measurable change.
+
 ### Dithering
 
 The color buffer has 8 bits for each component. Thus dithering has no
@@ -990,6 +1046,7 @@ removes these two functions from `dispatch.c`.
 | `sgl_set_buffer` | Gives the color buffer to the context. The context makes its depth, stencil and accumulation buffers in the same size. |
 | `sgl_set_depth_buffer` | Gives depth and stencil memory of the caller to the context (see below). |
 | `sgl_depth_bits` | Gives the bits of each depth buffer element: 16 or 32. |
+| `sgl_set_samples` | Gives the window 4 samples for each pixel, or removes them (see "Multisample"). |
 | `sgl_copy_context` | Copies attribute groups (`wglCopyContext`). |
 | `sgl_share_lists` | Shares display lists (`wglShareLists`). |
 | `sgl_get_proc` | Gives an extension function by its name (`wglGetProcAddress`). |
@@ -1072,6 +1129,11 @@ values that OpenGL gives back:
   `GL_ATI_texture_env_combine3`, the mirror clamp modes, the sRGB
   framebuffer and the limits of cube maps and 3D textures. The output is
   `PASS softgl d3d`.
+- `tests/msaa.c`: multisample: the queries, the samples at the edges
+  of triangles, lines and points, the depth test of each sample,
+  `GL_SAMPLE_COVERAGE`, alpha to coverage, a fragment program, a
+  pixel rectangle, `glClear` and `glAccum`. The output is
+  `PASS softgl msaa`.
 - `tests/gl11.c`: points, selection, feedback, the logical operation,
   the polygon stipple, color index images through the pixel maps,
   stencil and depth images, GLU NURBS (drawn and tessellated), and
@@ -1195,8 +1257,8 @@ In clang-retro MFC:
 - Antialiasing uses 16 samples in a regular grid for each pixel. Thus
   the coverage of an edge has steps of 1/16, and an edge at 45 degrees
   has a small error.
-- There is no multisample buffer. Thus multisample antialiasing has
-  no effect.
+- Multisample has 4 samples only, and only on the window: a
+  framebuffer object has no samples.
 - There is no compressed format for 1D and 3D textures.
 - A framebuffer object has no packed depth-stencil format.
 - A depth texture is 1D or 2D: a 3D texture or a cube map with a depth

@@ -152,6 +152,8 @@ typedef uint32_t sgl_depth_t;
 #if SGL_MAX_VARYINGS < 1 || SGL_MAX_TEXTURE_UNITS + SGL_MAX_VARYINGS > 24
 #error "SGL_MAX_VARYINGS must be 1 or more, and SGL_MAX_TEXTURE_UNITS + SGL_MAX_VARYINGS 24 or less"
 #endif
+/* The samples of each pixel with multisample (GL_SAMPLES). */
+#define SGL_MS_SAMPLES 4
 /* The color outputs of a fragment (OpenGL 2.0 glDrawBuffers), and the
  * color attachments of a framebuffer object. */
 #ifndef SGL_MAX_DRAW_BUFFERS
@@ -770,6 +772,13 @@ struct sgl_context {
   /* The window depth and stencil buffers are memory of the caller
    * (sgl_set_depth_buffer): softgl does not free them. */
   int ext_depth, ext_stencil;
+  /* Multisample (sgl_set_samples): the samples of each pixel of the
+   * window, 0 for none. The window depth and stencil buffers have
+   * ms_planes planes of depth_size values (plane s is sample s), and
+   * ms_color has the colors of the samples in the same layout. The
+   * color buffer has the average of the samples. */
+  int ms_samples, ms_planes;
+  uint32_t *ms_color;
 
   /* GL_EXT_framebuffer_object (fbo.c): the bound framebuffer (NULL for
    * the window) and renderbuffer, the framebuffers by name, the buffers
@@ -892,6 +901,12 @@ static inline void sgl_be_wait(sgl_context *c) {
 void *sgl_be_alloc(sgl_context *c, size_t bytes, int zero);
 void sgl_be_free(sgl_context *c, void *p);
 void sgl_free_window_depth(sgl_context *c);
+/* Multisample (sgl_set_samples): sgl_ms_resolve sets the pixels of the
+ * color buffer in [x0, x1) x [y0, y1) to the average of their samples,
+ * and sgl_ms_load sets the samples to the pixels. They do nothing
+ * without samples or with a framebuffer object. */
+void sgl_ms_resolve(sgl_context *c, int x0, int y0, int x1, int y1);
+void sgl_ms_load(sgl_context *c, int x0, int y0, int x1, int y1);
 uint32_t *sgl_read_color(sgl_context *c, long *rowpixels);
 int sgl_be_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, const sgl_vertex *d,
                     int side, const GLfloat *flat, GLfloat zoffset);

@@ -81,6 +81,15 @@ int sgl_depth_bits(void);
  * has no buffer or when there is not sufficient memory. */
 int sgl_set_depth_buffer(sgl_context *ctx, void *depth, void *stencil);
 
+/* Gives ctx sample buffers for multisample antialiasing: samples is 4
+ * (GL_SAMPLE_BUFFERS 1, GL_SAMPLES 4) or 0 (none). Each pixel of the
+ * window then has 4 samples of color, depth and stencil, and the color
+ * buffer gets their average. A context in color index mode has no
+ * samples, and a context with samples cannot use sgl_set_depth_buffer.
+ * Call it before or after sgl_set_buffer. Gives 1 on success, and 0
+ * for another number or when there is not sufficient memory. */
+int sgl_set_samples(sgl_context *ctx, int samples);
+
 /* Copies the state groups in mask (the GL_..._BIT values of
  * glPushAttrib) from one context to another. Gives 1 on success. */
 int sgl_copy_context(sgl_context *from, sgl_context *to, unsigned long mask);
