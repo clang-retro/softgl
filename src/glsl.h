@@ -151,6 +151,7 @@ struct glsl_symbol {
   /* A constant variable with a known value. */
   int has_value;
   GLfloat *value;
+  GLfloat *init;              /* GLSL 1.20: the constant initializer of a uniform, or NULL */
   /* A function. */
   int nparams;
   glsl_param *params;
@@ -242,6 +243,7 @@ enum {
   BF_SHADOW2D, BF_SHADOW2DPROJ, BF_SHADOW2DLOD, BF_SHADOW2DPROJLOD,
   BF_DFDX, BF_DFDY, BF_FWIDTH,
   BF_NOISE1, BF_NOISE2, BF_NOISE3, BF_NOISE4,
+  BF_TRANSPOSE, BF_OUTERPRODUCT, /* GLSL 1.20 */
   BF_COUNT
 };
 

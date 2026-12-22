@@ -73,8 +73,10 @@ void glsl_type_name(const glsl_type *t, char *buf, size_t n) {
       snprintf(base, sizeof base, "%s%s", samplers[t->sampler < 5 ? t->sampler : 0], t->shadow ? "Shadow" : "");
       break;
     default:
-      if (t->cols > 1)
+      if (t->cols > 1 && t->cols == t->rows)
         snprintf(base, sizeof base, "mat%d", t->cols);
+      else if (t->cols > 1) /* GLSL 1.20: matCxR, C columns of R rows */
+        snprintf(base, sizeof base, "mat%dx%d", t->cols, t->rows);
       else if (t->rows > 1)
         snprintf(base, sizeof base, "%svec%d", t->base == B_BOOL ? "b" : t->base == B_INT ? "i" : "", t->rows);
       else
@@ -222,7 +224,7 @@ static const char *const reserved[] = {
     "short", "double", "half", "fixed", "unsigned", "input", "output", "hvec2", "hvec3", "hvec4",
     "dvec2", "dvec3", "dvec4", "fvec2", "fvec3", "fvec4", "sampler2DRect", "sampler3DRect",
     "sampler2DRectShadow", "sizeof", "cast", "namespace", "using", "lowp", "mediump", "highp",
-    "precision", "invariant", "case", "flat", "smooth", "centroid", NULL};
+    "precision", "case", "flat", "smooth", NULL};
 
 /* The words of the language. */
 static const char *const keywords[] = {
@@ -230,7 +232,8 @@ static const char *const keywords[] = {
     "in", "out", "inout", "float", "int", "void", "bool", "true", "false", "discard", "return", "mat2",
     "mat3", "mat4", "vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4", "bvec2", "bvec3", "bvec4",
     "sampler1D", "sampler2D", "sampler3D", "samplerCube", "sampler1DShadow", "sampler2DShadow", "struct",
-    NULL};
+    "mat2x2", "mat2x3", "mat2x4", "mat3x2", "mat3x3", "mat3x4", "mat4x2", "mat4x3", "mat4x4", "invariant",
+    "centroid", NULL};
 
 /* Tells if name is a word of list. */
 static int in_list(const char *const *list, const char *name) {
@@ -322,6 +325,10 @@ static glsl_type basic_type(const char *w) {
       {"sampler2D", B_SAMPLER, 1, 1, SGL_TT_2D, 0}, {"sampler3D", B_SAMPLER, 1, 1, SGL_TT_3D, 0},
       {"samplerCube", B_SAMPLER, 1, 1, SGL_TT_CUBE, 0}, {"sampler1DShadow", B_SAMPLER, 1, 1, SGL_TT_1D, 1},
       {"sampler2DShadow", B_SAMPLER, 1, 1, SGL_TT_2D, 1},
+      /* GLSL 1.20: matCxR has C columns of R rows. */
+      {"mat2x2", B_FLOAT, 2, 2, 0, 0}, {"mat2x3", B_FLOAT, 3, 2, 0, 0}, {"mat2x4", B_FLOAT, 4, 2, 0, 0},
+      {"mat3x2", B_FLOAT, 2, 3, 0, 0}, {"mat3x3", B_FLOAT, 3, 3, 0, 0}, {"mat3x4", B_FLOAT, 4, 3, 0, 0},
+      {"mat4x2", B_FLOAT, 2, 4, 0, 0}, {"mat4x3", B_FLOAT, 3, 4, 0, 0}, {"mat4x4", B_FLOAT, 4, 4, 0, 0},
   };
   size_t i;
   glsl_type t = mk_type(B_VOID, 0, 0);
@@ -476,10 +483,7 @@ static int lvalue(parser *p, glsl_node *n, int whole) {
         error(p, n->line, "'%s' cannot change", s->name);
         return 0;
       }
-      if (whole && n->type.array) {
-        error(p, n->line, "an array cannot be assigned");
-        return 0;
-      }
+      (void)whole; /* GLSL 1.20: arrays can be assigned */
       return 1;
     }
     case N_FIELD: case N_INDEX: return lvalue(p, n->a, 0);
@@ -674,10 +678,42 @@ static void fold_arith(parser *p, glsl_node *n) {
   set_const(p, n, v);
 }
 
+static glsl_node *ctor_node(parser *p, glsl_type t, glsl_node *args, int nargs, int line);
+
+/* GLSL 1.20: gives the int value n (a scalar, a vector) as a float value
+ * of the same size: an implicit conversion. Gives n for other types. n
+ * must not be in a list. */
+static glsl_node *to_float(parser *p, glsl_node *n) {
+  glsl_type t = n->type;
+  if (t.base != B_INT || t.array) return n;
+  t.base = B_FLOAT;
+  return ctor_node(p, t, n, 1, n->line);
+}
+
+/* GLSL 1.20: gives n as a value of type want when an implicit conversion
+ * (int to float) makes the types the same, else n. */
+static glsl_node *to_type(parser *p, glsl_node *n, const glsl_type *want) {
+  if (!n || n->type.base != B_INT || want->base != B_FLOAT || n->type.array || want->array ||
+      n->type.rows != want->rows || n->type.cols != want->cols)
+    return n;
+  return to_float(p, n);
+}
+
+/* GLSL 1.20: changes the int one of *a and *b to float when the other is
+ * float, so that an operation has the same base on both sides. */
+static void balance(parser *p, glsl_node **a, glsl_node **b) {
+  if ((*a)->type.base == B_INT && (*b)->type.base == B_FLOAT)
+    *a = to_float(p, *a);
+  else if ((*a)->type.base == B_FLOAT && (*b)->type.base == B_INT)
+    *b = to_float(p, *b);
+}
+
 /* Makes the node of a op b for the arithmetic, the comparisons and the
  * logical operations. */
 static glsl_node *binary_node(parser *p, int op, glsl_node *a, glsl_node *b, int line) {
   glsl_node *n = mk_node(p, N_BINARY, line);
+  if (op != TK_AND && op != TK_OR && op != TK_XOR && a->type.base != B_ERROR && b->type.base != B_ERROR)
+    balance(p, &a, &b);
   n->op = op;
   n->a = a;
   n->b = b;
@@ -705,14 +741,14 @@ static glsl_node *binary_node(parser *p, int op, glsl_node *a, glsl_node *b, int
       }
       break;
     case TK_EQ: case TK_NE:
-      if (!glsl_same_type(&a->type, &b->type) || a->type.array || a->type.base == B_SAMPLER ||
-          a->type.base == B_VOID) {
+      /* GLSL 1.20: arrays can be compared. */
+      if (!glsl_same_type(&a->type, &b->type) || a->type.base == B_SAMPLER || a->type.base == B_VOID) {
         error(p, line, "'%s' needs two values of the same type", op == TK_EQ ? "==" : "!=");
         n->type = err_type();
         break;
       }
       n->type = mk_type(B_BOOL, 1, 1);
-      if (a->is_const && b->is_const) {
+      if (a->is_const && b->is_const && !a->type.array) {
         int i, k = glsl_components(&a->type), eq = 1;
         GLfloat v;
         for (i = 0; i < k; i++)
@@ -852,14 +888,24 @@ static glsl_node *ctor_node(parser *p, glsl_type t, glsl_node *args, int nargs, 
     if (known) {
       GLfloat v[16];
       GLfloat s = convert(t.base, args->value[0]);
-      for (i = 0; i < need; i++) v[i] = t.cols > 1 ? (i % (t.rows + 1) == 0 ? s : 0.0f) : s;
+      /* Component i of a matrix is row i % rows of column i / rows. */
+      for (i = 0; i < need; i++) v[i] = t.cols > 1 ? (i % t.rows == i / t.rows ? s : 0.0f) : s;
       set_const(p, n, v);
     }
     return n;
   }
   if (nargs == 1 && args->type.cols > 1 && t.cols > 1) {
-    error(p, line, "a matrix from a matrix is not in GLSL 1.10");
-    n->type = err_type();
+    /* GLSL 1.20: a matrix from a matrix. Each component comes from the
+     * same row and column of the argument, else from the identity. */
+    if (known) {
+      GLfloat v[16];
+      const glsl_type *at = &args->type;
+      int c, r;
+      for (c = 0; c < t.cols; c++)
+        for (r = 0; r < t.rows; r++)
+          v[c * t.rows + r] = c < at->cols && r < at->rows ? args->value[c * at->rows + r] : (c == r ? 1.0f : 0.0f);
+      set_const(p, n, v);
+    }
     return n;
   }
   /* The components of the arguments, in order. All of an argument must
@@ -886,6 +932,56 @@ static glsl_node *ctor_node(parser *p, glsl_type t, glsl_node *args, int nargs, 
     }
     set_const(p, n, v);
   }
+  return n;
+}
+
+/* GLSL 1.20: gives the list args with element i changed to want[i] by
+ * an implicit conversion (to_type) where it is needed. */
+static glsl_node *convert_args(parser *p, glsl_node *args, const glsl_type *want) {
+  glsl_node *first = NULL, *tail = NULL, *x, *nx;
+  int i = 0;
+  for (x = args; x; x = nx, i++) {
+    nx = x->next;
+    x->next = NULL;
+    x = to_type(p, x, &want[i]);
+    if (tail)
+      tail->next = x;
+    else
+      first = x;
+    tail = x;
+  }
+  return first;
+}
+
+/* GLSL 1.20: makes the node of the array constructor type[size](args).
+ * A size of 0 takes the number of arguments. Each argument has the type
+ * of an element, after an implicit conversion. */
+static glsl_node *array_ctor_node(parser *p, glsl_type t, int size, glsl_node *args, int nargs, int line) {
+  glsl_node *n = mk_node(p, N_CTOR, line), *x;
+  glsl_type want[64];
+  int i;
+  n->type = err_type();
+  if (t.array || t.base == B_VOID || t.base == B_SAMPLER) {
+    error(p, line, "no array constructor for this type");
+    return n;
+  }
+  if (size == 0) size = nargs;
+  if (nargs != size || nargs > 64) {
+    error(p, line, "the array constructor needs %d arguments", size);
+    return n;
+  }
+  for (i = 0; i < nargs; i++) want[i] = t;
+  args = convert_args(p, args, want);
+  for (i = 0, x = args; x; x = x->next, i++)
+    if (x->type.base == B_ERROR) {
+      return n;
+    } else if (!glsl_same_type(&x->type, &t)) {
+      error(p, line, "argument %d of the array constructor has the wrong type", i + 1);
+      return n;
+    }
+  n->list = args;
+  n->type = t;
+  n->type.array = size;
   return n;
 }
 
@@ -937,6 +1033,24 @@ static glsl_node *call_node(parser *p, const char *name, glsl_node *args, int na
     if (strcmp(s->mangled, m) == 0) {
       found = s;
       break;
+    }
+  }
+  if (!found && any) {
+    /* GLSL 1.20: a function whose parameters take the arguments after
+     * implicit conversions (int to float, for in parameters). */
+    for (s = p->scope; s && !found; s = s->next) {
+      int ok = s->kind == SYM_FUNC && strcmp(s->name, name) == 0 && s->nparams == nargs;
+      for (i = 0, x = args; ok && x; x = x->next, i++) {
+        const glsl_type *pt = &s->params[i].type;
+        if (glsl_same_type(&x->type, pt)) continue;
+        ok = s->params[i].qual == Q_IN && x->type.base == B_INT && pt->base == B_FLOAT && !x->type.array &&
+             !pt->array && x->type.rows == pt->rows && x->type.cols == pt->cols;
+      }
+      if (ok) found = s;
+    }
+    if (found) {
+      for (i = 0; i < nargs; i++) types[i] = found->params[i].type;
+      args = convert_args(p, args, types);
     }
   }
   if (!found) {
@@ -997,8 +1111,12 @@ static glsl_node *parse_primary(parser *p) {
     glsl_node *args;
     int nargs;
     if (accept(p, TK_LBRACKET)) {
-      error(p, line, "arrays have no constructors in GLSL 1.10");
-      return mk_const(p, line, err_type(), NULL);
+      /* GLSL 1.20: an array constructor, type[size](...) or type[](...). */
+      int size = peek(p)->kind == TK_RBRACKET ? 0 : parse_array_size(p);
+      expect(p, TK_RBRACKET, "]");
+      if (!expect(p, TK_LPAREN, "(")) return mk_const(p, line, err_type(), NULL);
+      nargs = parse_args(p, &args);
+      return array_ctor_node(p, ty, size, args, nargs, line);
     }
     if (!expect(p, TK_LPAREN, "(")) return mk_const(p, line, err_type(), NULL);
     nargs = parse_args(p, &args);
@@ -1054,7 +1172,15 @@ static glsl_node *parse_postfix(parser *p) {
       glsl_token *f = peek(p);
       if (!expect(p, TK_IDENT, "name")) return mk_const(p, line, err_type(), NULL);
       if (peek(p)->kind == TK_LPAREN) {
-        error(p, line, "methods are not in GLSL 1.10");
+        /* GLSL 1.20: the length of an array, a constant. */
+        if (strcmp(f->text, "length") == 0 && e->type.array && peek_at(p, 1)->kind == TK_RPAREN) {
+          GLfloat v = (GLfloat)e->type.array;
+          next(p);
+          next(p);
+          e = mk_const(p, line, mk_type(B_INT, 1, 1), &v);
+          continue;
+        }
+        error(p, line, "the only method is length() of an array");
         return mk_const(p, line, err_type(), NULL);
       }
       e = field_node(p, e, f->text, line);
@@ -1161,6 +1287,7 @@ static glsl_node *parse_cond(parser *p) {
   a = parse_expr(p);
   expect(p, TK_COLON, ":");
   b = parse_assign(p);
+  if (a->type.base != B_ERROR && b->type.base != B_ERROR) balance(p, &a, &b);
   n = mk_node(p, N_COND, line);
   n->a = c;
   n->b = a;
@@ -1203,6 +1330,8 @@ static glsl_node *parse_assign(parser *p) {
   }
   next(p);
   b = parse_assign(p);
+  /* GLSL 1.20: an int value goes into a float place. */
+  if (a->type.base == B_FLOAT && b->type.base == B_INT) b = op == TK_ASSIGN ? to_type(p, b, &a->type) : to_float(p, b);
   n = mk_node(p, N_ASSIGN, line);
   n->op = op;
   n->a = a;
@@ -1252,6 +1381,15 @@ static glsl_node *parse_expr(parser *p) {
 
 /* Parses the qualifier of a declaration (or Q_NONE). */
 static int parse_qualifier(parser *p) {
+  /* GLSL 1.20: "invariant" and "centroid" go before "varying". softgl
+   * gives the same result for the same computation, and samples the
+   * varyings at the center of the pixel, so they change nothing. */
+  if (is_word(p, "invariant") || is_word(p, "centroid")) {
+    int line = peek(p)->line;
+    if (is_word(p, "invariant")) next(p);
+    if (is_word(p, "centroid")) next(p);
+    if (!is_word(p, "varying")) error(p, line, "'invariant' and 'centroid' must come before 'varying'");
+  }
   if (is_word(p, "const")) {
     next(p);
     return Q_CONST;
@@ -1298,12 +1436,13 @@ static glsl_node *parse_declarators(parser *p, int q, glsl_type t, int line0) {
     glsl_type vt = t;
     glsl_node *d, *init = NULL;
     glsl_symbol *s;
-    int line = name->line;
+    int line = name->line, unsized = 0;
     if (!expect(p, TK_IDENT, "variable name")) return first;
     if (accept(p, TK_LBRACKET)) {
       if (t.array) error(p, line, "arrays of arrays are not in GLSL");
       if (peek(p)->kind == TK_RBRACKET) {
-        error(p, line, "an array needs a size");
+        /* GLSL 1.20: the initializer can give the size. */
+        unsized = 1;
         vt.array = 1;
       } else {
         vt.array = parse_array_size(p);
@@ -1313,16 +1452,18 @@ static glsl_node *parse_declarators(parser *p, int q, glsl_type t, int line0) {
     }
     if (accept(p, TK_ASSIGN)) {
       init = parse_assign(p);
-      if (q == Q_UNIFORM || q == Q_ATTRIBUTE || q == Q_VARYING)
-        error(p, line, "a %s cannot have an initializer",
-              q == Q_UNIFORM ? "uniform" : q == Q_ATTRIBUTE ? "attribute" : "varying");
-      else if (vt.array)
-        error(p, line, "an array cannot have an initializer");
+      if (unsized && init->type.array) vt.array = init->type.array;
+      init = to_type(p, init, &vt);
+      if (q == Q_ATTRIBUTE || q == Q_VARYING)
+        error(p, line, "a %s cannot have an initializer", q == Q_ATTRIBUTE ? "attribute" : "varying");
+      else if (q == Q_UNIFORM && (!init->is_const || vt.array || vt.base == B_SAMPLER || vt.base == B_STRUCT))
+        error(p, line, "the initializer of uniform '%s' must be a constant value that is not an array", name->text);
       else if (init->type.base != B_ERROR && !glsl_same_type(&init->type, &vt))
         error(p, line, "the initializer of '%s' has the wrong type", name->text);
     } else if (q == Q_CONST) {
       error(p, line, "a constant needs an initializer");
     }
+    if (unsized && !init) error(p, line, "an array needs a size");
     if (!check_name(p, name->text, line)) continue;
     {
       /* A name can be declared one time in a scope. */
@@ -1338,6 +1479,11 @@ static glsl_node *parse_declarators(parser *p, int q, glsl_type t, int line0) {
     if (q == Q_CONST && init && init->is_const && glsl_same_type(&init->type, &vt)) {
       s->has_value = 1;
       s->value = init->value;
+    }
+    /* GLSL 1.20: the value of a uniform until the application sets it. */
+    if (q == Q_UNIFORM && init && init->is_const && glsl_same_type(&init->type, &vt)) {
+      s->init = init->value;
+      init = NULL;
     }
     d = mk_node(p, N_DECL, line);
     d->sym = s;
@@ -1436,6 +1582,7 @@ static const struct {
     {"shadow2DProj", BF_SHADOW2DPROJ}, {"shadow2DLod", BF_SHADOW2DLOD},
     {"shadow2DProjLod", BF_SHADOW2DPROJLOD}, {"dFdx", BF_DFDX}, {"dFdy", BF_DFDY}, {"fwidth", BF_FWIDTH},
     {"noise1", BF_NOISE1}, {"noise2", BF_NOISE2}, {"noise3", BF_NOISE3}, {"noise4", BF_NOISE4},
+    {"transpose", BF_TRANSPOSE}, {"outerProduct", BF_OUTERPRODUCT},
 };
 
 /* Gives the BF_ number of a built-in function name, or 0. */
@@ -1529,8 +1676,27 @@ static void parse_function(parser *p, glsl_type ret, const char *name, int line)
  * declaration statement in a function. Gives the N_DECL list (or
  * NULL). */
 static glsl_node *parse_declaration(parser *p) {
-  int line = peek(p)->line, q = parse_qualifier(p);
-  glsl_type t = parse_type(p);
+  int line = peek(p)->line, q;
+  glsl_type t;
+  if (is_word(p, "invariant") && peek_at(p, 1)->kind == TK_IDENT &&
+      !basic_type(peek_at(p, 1)->text).rows && strcmp(peek_at(p, 1)->text, "varying") != 0 &&
+      strcmp(peek_at(p, 1)->text, "centroid") != 0) {
+    /* GLSL 1.20: "invariant name, ...;" for varyings that are declared.
+     * It changes nothing (see parse_qualifier). */
+    next(p);
+    do {
+      glsl_token *name = peek(p);
+      glsl_symbol *s;
+      if (!expect(p, TK_IDENT, "name")) break;
+      s = lookup(p, name->text);
+      if (p->depth > 0 || !s || s->kind != SYM_VAR || (s->qual != Q_VARYING && !s->builtin))
+        error(p, name->line, "'invariant' needs a varying at the outer level, not '%s'", name->text);
+    } while (accept(p, TK_COMMA));
+    expect(p, TK_SEMI, ";");
+    return NULL;
+  }
+  q = parse_qualifier(p);
+  t = parse_type(p);
   if (t.base == B_ERROR) {
     /* Go to the next ';' to find more errors. */
     while (peek(p)->kind != TK_SEMI && peek(p)->kind != TK_EOF) next(p);
@@ -1728,6 +1894,7 @@ static glsl_node *parse_statement(parser *p) {
       expect(p, TK_SEMI, ";");
       if (p->func) {
         glsl_type r = p->func->type;
+        n->a = to_type(p, n->a, &r);
         if (n->a && n->a->type.base != B_ERROR) {
           if (r.base == B_VOID)
             error(p, line, "a void function cannot give a value");
@@ -1806,8 +1973,15 @@ static void builtin_protos(sgl_strbuf *b, int stage) {
   }
   sgl_strbuf_printf(b, "vec3 cross(vec3,vec3);");
   if (stage == 0) sgl_strbuf_printf(b, "vec4 ftransform();");
+  /* The matrix functions of all the shapes (GLSL 1.20 for the matrices
+   * that are not square). matCxR has C columns of R rows. */
+  for (i = 2; i <= 4; i++)
+    for (k = 2; k <= 4; k++) {
+      sgl_strbuf_printf(b, "mat%dx%d matrixCompMult(mat%dx%d,mat%dx%d);", i, k, i, k, i, k);
+      sgl_strbuf_printf(b, "mat%dx%d transpose(mat%dx%d);", k, i, i, k);
+      sgl_strbuf_printf(b, "mat%dx%d outerProduct(vec%d,vec%d);", i, k, k, i);
+    }
   for (i = 2; i <= 4; i++) {
-    sgl_strbuf_printf(b, "mat%d matrixCompMult(mat%d,mat%d);", i, i, i);
     sgl_strbuf_printf(b, "bvec%d lessThan(vec%d,vec%d);bvec%d lessThan(ivec%d,ivec%d);", i, i, i, i, i, i);
     sgl_strbuf_printf(b, "bvec%d lessThanEqual(vec%d,vec%d);bvec%d lessThanEqual(ivec%d,ivec%d);", i, i, i, i, i, i);
     sgl_strbuf_printf(b, "bvec%d greaterThan(vec%d,vec%d);bvec%d greaterThan(ivec%d,ivec%d);", i, i, i, i, i, i);

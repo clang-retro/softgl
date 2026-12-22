@@ -1118,10 +1118,20 @@ void APIENTRY sgl_RasterPos4f(GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
   c->a.raster_valid = GL_TRUE;
   for (i = 0; i < 3; i++) c->a.raster_pos[i] = v.win[i];
   c->a.raster_pos[3] = v.clip[3];
-  if (c->index_mode)
+  if (c->index_mode) {
     c->a.raster_index = v.color[0][0];
-  else
+  } else {
     memcpy(c->a.raster_color, v.color[0], sizeof c->a.raster_color);
+    /* OpenGL 2.1: the secondary color of the vertex. Lighting without
+     * the separate specular color gives 0. */
+    if (vp_on || (c->lit && c->sec_on && c->a.color_control == GL_SEPARATE_SPECULAR_COLOR))
+      memcpy(c->a.raster_sec, v.spec[0], sizeof v.spec[0]);
+    else if (c->lit)
+      memset(c->a.raster_sec, 0, sizeof v.spec[0]);
+    else
+      memcpy(c->a.raster_sec, c->a.color2, sizeof v.spec[0]);
+    c->a.raster_sec[3] = 1.0f;
+  }
   /* A vertex program gives the texture coordinates. */
   if (vp_on)
     memcpy(c->a.raster_tex, v.tex, sizeof c->a.raster_tex);
@@ -1145,10 +1155,13 @@ void APIENTRY sgl_WindowPos3f(GLfloat x, GLfloat y, GLfloat z) {
   c->a.raster_pos[1] = y;
   c->a.raster_pos[2] = n + sgl_clamp01(z) * (f - n);
   c->a.raster_pos[3] = 1.0f;
-  if (c->index_mode)
+  if (c->index_mode) {
     c->a.raster_index = c->a.index;
-  else
+  } else {
     memcpy(c->a.raster_color, c->a.color, sizeof c->a.raster_color);
+    memcpy(c->a.raster_sec, c->a.color2, 3 * sizeof(GLfloat));
+    c->a.raster_sec[3] = 1.0f;
+  }
   memcpy(c->a.raster_tex, c->a.tex, sizeof c->a.raster_tex);
   c->a.raster_distance = c->a.fog_source == GL_FOG_COORDINATE ? c->a.fog_coord : 0.0f;
 }
