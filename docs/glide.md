@@ -9,7 +9,7 @@ other built-in drivers give them on a PowerVR PCX2 card,
 on an S3 ViRGE card, on a Matrox card, on an ATI Rage card, on an ATI
 Rage 128 card, on the graphics of a SiS 530 or SiS 620 chipset and on
 a 3Dlabs Permedia 2 card, on an S3 Savage3D, Savage/MX, Savage/IX,
-Savage4 or SuperSavage card, on the graphics of an Intel i810 or i815 chipset, on an
+Savage4 or SuperSavage card, on the graphics of an Intel i810, i815, 830M, 845G, 852GM, 855GM or 865G chipset, on an
 NVIDIA RIVA 128, TNT or TNT2 card and on an NVIDIA GeForce 256,
 GeForce2, GeForce3, GeForce4 Ti, GeForce4 MX or GeForce FX card. The drivers for the Permedia 2,
 the Savage, the i810 and the NVIDIA cards are not tested. The
@@ -840,12 +840,14 @@ These limits apply only to the Savage3D series:
   alpha use the texture blends of the Mesa driver. These blends can
   multiply the alpha by the texture alpha.
 
-## The i810 driver for DOS
+## The i810 and i830 driver for DOS
 
 `backends/glide/glide_i810.c` has the same Glide 2 functions for the
 3D engine of the graphics of the Intel i810 and i815 chipsets: the i810
 (PCI ID 8086h:7121h), the i810-DC100 (7123h), the i810E (7125h) and the
-i815 (1132h).
+i815 (1132h). It also drives the graphics of the i830 family: the 830M
+(3577h), the 845G (2562h), the 852GM and 855GM (3582h) and the 865G
+(2572h). See "The i830 family" below for the differences.
 
 The register and command facts come from the open source i810
 drivers: the Mesa `i810` DRI driver, the legacy i810 code of the X.Org
@@ -935,6 +937,40 @@ examined on a computer:
 - The last row and the last column of the scissor box (inclusive or
   not).
 - The encoding of the fog factor.
+
+### The i830 family
+
+The graphics of the 830M, 845G, 852GM, 855GM and 865G chipsets have the
+same GTT, LP ring and primitive command as the i810. The facts for the
+other parts come from the i830 code of the Mesa `i915` classic driver
+and from the Linux `intel-gtt` driver. The differences are:
+
+1. The BIOS keeps its GTT in stolen memory. The driver does not make a
+   copy. It keeps the GTT entries after the memory of the BIOS, writes
+   the pages of its XMS block there, and puts back the old entries in
+   `grSstWinClose`. Thus the driver needs only one XMS block.
+2. The 3D state commands are different. The driver writes the state
+   that the Mesa driver writes at the start (the color and Z buffers,
+   the vertex fog, the texture streams, no transforms), then for each
+   triangle the changed enables, blend, alpha test, Z compare, vertex
+   format, texture blend stages and map state.
+3. The driver gives two TMUs, as a Voodoo2. Texture map 0 is TMU 0 and
+   map 1 is TMU 1. Each TMU has one half of the texture memory. Blend
+   stage 0 gives the texture of one map, or the product of the two
+   maps. Blend stage 1 combines it with the vertex color
+   (`GL_REPLACE`, `GL_MODULATE` or `GL_DECAL`).
+4. The pitch of a texture is a power of 2, 64 bytes or more. Each
+   mipmap level has an even number of rows, as in the Mesa driver.
+5. The 855GM and the 865G have a max LOD with 2 fraction bits, and the
+   LOD preclamp. The 830M and the 845G have an integer max LOD.
+6. The destination state has a pixel bias of 0.5, as in the Mesa
+   driver. Thus the driver does not move the vertices by -0.5.
+7. The clear and the swap use `XY_COLOR_BLT` and `XY_SRC_COPY_BLT`.
+
+These items are not known: the GTT of the BIOS in DOS (the driver
+thinks that the entries after the VBE memory are free), the texture
+blend stages without a test on a computer, and the 3D state that the
+Mesa driver does not write.
 
 ## The TNT driver for DOS
 
@@ -1221,11 +1257,14 @@ glidecube 0 matrox
   the detection, the COB, the tiled surfaces, the 3D state of a
   triangle, the texture registers and the texture blends.
 - `tests/i810.c` runs in `make check`. It compiles the i810 driver
-  with a fake i810 (`tests/fake/nv.h`). The fake gives XMS blocks in
+  with a fake i810, and with a fake card of the i830 family
+  (`tests/fake/nv.h`). The fake gives XMS blocks in
   system memory, and the head of its ring follows the tail. The test
   examines the detection, the GTT, the ring, the 3D state, the
   vertices of a triangle, the texture state, the blits of the clear and
-  of the swap, and the failure without XMS memory. The output is
+  of the swap, and the failure without XMS memory. For the i830
+  family, it also examines the GTT entries that come back, the two
+  maps, the blend stages and the LOD fields. The output is
   `i810: ok`.
 - `tests/vsa100.c` runs in `make check`. It compiles the Voodoo driver
   on the host with the same fake card and a VSA-100 ID. It examines the

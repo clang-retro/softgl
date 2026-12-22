@@ -250,8 +250,9 @@ int sgl_glide_pm2(sgl_glide_api *api);
  * Gives 1 on success. The code is in backends/glide/glide_savage.c. */
 int sgl_glide_savage(sgl_glide_api *api);
 
-/* Fills api with the built-in driver for the graphics of an Intel i810
- * or i815 chipset, for 32-bit DOS (not tested). The driver gets its
+/* Fills api with the built-in driver for the graphics of an Intel i810,
+ * i815, 830M, 845G, 852GM, 855GM or 865G chipset, for 32-bit DOS (not
+ * tested). The driver gets its
  * buffers from the XMS driver (sgl_phys_alloc), adds them to the
  * graphics translation table, and writes to the LP ring. It uses the
  * VBE BIOS. Gives 1 on success. The code is in
