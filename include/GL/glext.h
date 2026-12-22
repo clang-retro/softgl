@@ -1184,6 +1184,83 @@ GLAPI void APIENTRY glUniformMatrix3x4fv(GLint location, GLsizei count, GLboolea
 GLAPI void APIENTRY glUniformMatrix4x3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
 #endif /* GL_VERSION_2_1 */
 
+#ifndef GL_VERSION_3_0
+#define GL_VERSION_3_0 1
+#define GL_HALF_FLOAT 0x140B
+#define GL_MAJOR_VERSION 0x821B
+#define GL_MINOR_VERSION 0x821C
+#define GL_NUM_EXTENSIONS 0x821D
+#define GL_CONTEXT_FLAGS 0x821E
+#define GL_CONTEXT_FLAG_FORWARD_COMPATIBLE_BIT 0x00000001
+#define GL_DEPTH_STENCIL 0x84F9
+#define GL_VERTEX_ARRAY_BINDING 0x85B5
+#define GL_QUERY_WAIT 0x8E13
+#define GL_QUERY_NO_WAIT 0x8E14
+#define GL_QUERY_BY_REGION_WAIT 0x8E15
+#define GL_QUERY_BY_REGION_NO_WAIT 0x8E16
+#define GL_MAP_READ_BIT 0x0001
+#define GL_MAP_WRITE_BIT 0x0002
+#define GL_MAP_INVALIDATE_RANGE_BIT 0x0004
+#define GL_MAP_INVALIDATE_BUFFER_BIT 0x0008
+#define GL_MAP_FLUSH_EXPLICIT_BIT 0x0010
+#define GL_MAP_UNSYNCHRONIZED_BIT 0x0020
+#define GL_BUFFER_ACCESS_FLAGS 0x911F
+#define GL_BUFFER_MAP_LENGTH 0x9120
+#define GL_BUFFER_MAP_OFFSET 0x9121
+typedef unsigned short GLhalf;
+GLAPI const GLubyte *APIENTRY glGetStringi(GLenum name, GLuint index);
+GLAPI void APIENTRY glColorMaski(GLuint index, GLboolean r, GLboolean g, GLboolean b, GLboolean a);
+GLAPI void APIENTRY glGetBooleani_v(GLenum target, GLuint index, GLboolean *data);
+GLAPI void APIENTRY glGetIntegeri_v(GLenum target, GLuint index, GLint *data);
+GLAPI void APIENTRY glEnablei(GLenum target, GLuint index);
+GLAPI void APIENTRY glDisablei(GLenum target, GLuint index);
+GLAPI GLboolean APIENTRY glIsEnabledi(GLenum target, GLuint index);
+GLAPI void APIENTRY glBeginConditionalRender(GLuint id, GLenum mode);
+GLAPI void APIENTRY glEndConditionalRender(void);
+GLAPI void APIENTRY glClearBufferiv(GLenum buffer, GLint drawbuffer, const GLint *value);
+GLAPI void APIENTRY glClearBufferuiv(GLenum buffer, GLint drawbuffer, const GLuint *value);
+GLAPI void APIENTRY glClearBufferfv(GLenum buffer, GLint drawbuffer, const GLfloat *value);
+GLAPI void APIENTRY glClearBufferfi(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil);
+GLAPI void *APIENTRY glMapBufferRange(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access);
+GLAPI void APIENTRY glFlushMappedBufferRange(GLenum target, GLintptr offset, GLsizeiptr length);
+GLAPI void APIENTRY glBindVertexArray(GLuint array);
+GLAPI void APIENTRY glDeleteVertexArrays(GLsizei n, const GLuint *arrays);
+GLAPI void APIENTRY glGenVertexArrays(GLsizei n, GLuint *arrays);
+GLAPI GLboolean APIENTRY glIsVertexArray(GLuint array);
+#endif /* GL_VERSION_3_0 */
+
+#ifndef GL_ARB_half_float_vertex
+#define GL_ARB_half_float_vertex 1
+#endif
+
+#ifndef GL_ARB_map_buffer_range
+#define GL_ARB_map_buffer_range 1
+#endif
+
+#ifndef GL_ARB_vertex_array_object
+#define GL_ARB_vertex_array_object 1
+#endif
+
+#ifndef GL_NV_conditional_render
+#define GL_NV_conditional_render 1
+#define GL_QUERY_WAIT_NV 0x8E13
+#define GL_QUERY_NO_WAIT_NV 0x8E14
+#define GL_QUERY_BY_REGION_WAIT_NV 0x8E15
+#define GL_QUERY_BY_REGION_NO_WAIT_NV 0x8E16
+GLAPI void APIENTRY glBeginConditionalRenderNV(GLuint id, GLenum mode);
+GLAPI void APIENTRY glEndConditionalRenderNV(void);
+#endif /* GL_NV_conditional_render */
+
+#ifndef GL_EXT_draw_buffers2
+#define GL_EXT_draw_buffers2 1
+GLAPI void APIENTRY glColorMaskIndexedEXT(GLuint index, GLboolean r, GLboolean g, GLboolean b, GLboolean a);
+GLAPI void APIENTRY glGetBooleanIndexedvEXT(GLenum target, GLuint index, GLboolean *data);
+GLAPI void APIENTRY glGetIntegerIndexedvEXT(GLenum target, GLuint index, GLint *data);
+GLAPI void APIENTRY glEnableIndexedEXT(GLenum target, GLuint index);
+GLAPI void APIENTRY glDisableIndexedEXT(GLenum target, GLuint index);
+GLAPI GLboolean APIENTRY glIsEnabledIndexedEXT(GLenum target, GLuint index);
+#endif /* GL_EXT_draw_buffers2 */
+
 #ifndef GL_ARB_shader_objects
 #define GL_ARB_shader_objects 1
 typedef char GLcharARB;

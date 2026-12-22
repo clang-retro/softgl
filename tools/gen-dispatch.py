@@ -453,6 +453,32 @@ GLSL = [
 ]
 EXTENSIONS += GLSL
 
+# OpenGL 3.0: the indexed state, conditional rendering, glClearBuffer,
+# buffer map ranges and vertex array objects (context.c, gl30.c,
+# pixels.c and buffer.c).
+GL30 = [
+    ("const GLubyte *", "GetStringi", "GLenum name, GLuint index"),
+    ("void", "ColorMaski", "GLuint index, GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha"),
+    ("void", "GetBooleani_v", "GLenum target, GLuint index, GLboolean *data"),
+    ("void", "GetIntegeri_v", "GLenum target, GLuint index, GLint *data"),
+    ("void", "Enablei", "GLenum target, GLuint index"),
+    ("void", "Disablei", "GLenum target, GLuint index"),
+    ("GLboolean", "IsEnabledi", "GLenum target, GLuint index"),
+    ("void", "BeginConditionalRender", "GLuint id, GLenum mode"),
+    ("void", "EndConditionalRender", ""),
+    ("void", "ClearBufferiv", "GLenum buffer, GLint drawbuffer, const GLint *value"),
+    ("void", "ClearBufferuiv", "GLenum buffer, GLint drawbuffer, const GLuint *value"),
+    ("void", "ClearBufferfv", "GLenum buffer, GLint drawbuffer, const GLfloat *value"),
+    ("void", "ClearBufferfi", "GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil"),
+    ("void *", "MapBufferRange", "GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access"),
+    ("void", "FlushMappedBufferRange", "GLenum target, GLintptr offset, GLsizeiptr length"),
+    ("void", "BindVertexArray", "GLuint array"),
+    ("void", "DeleteVertexArrays", "GLsizei n, const GLuint *arrays"),
+    ("void", "GenVertexArrays", "GLsizei n, GLuint *arrays"),
+    ("GLboolean", "IsVertexArray", "GLuint array"),
+]
+EXTENSIONS += GL30
+
 # Other names of the functions: the names of the ARB and EXT extensions
 # that became part of OpenGL. Each is exported and given by
 # wglGetProcAddress, and calls the entry of the core name.
@@ -559,6 +585,12 @@ ALIASES = dict(
                                 "GetUniformfv", "GetUniformiv", "BindAttribLocation", "GetActiveAttrib",
                                 "GetAttribLocation")]
     + [(n + "ARB", n) for _, n, _ in GLSL if n.startswith("Uniform")]
+    # OpenGL 3.0: GL_NV_conditional_render and GL_EXT_draw_buffers2.
+    + [("BeginConditionalRenderNV", "BeginConditionalRender"),
+       ("EndConditionalRenderNV", "EndConditionalRender"),
+       ("ColorMaskIndexedEXT", "ColorMaski"), ("GetBooleanIndexedvEXT", "GetBooleani_v"),
+       ("GetIntegerIndexedvEXT", "GetIntegeri_v"), ("EnableIndexedEXT", "Enablei"),
+       ("DisableIndexedEXT", "Disablei"), ("IsEnabledIndexedEXT", "IsEnabledi")]
     # The names of the 3Dfx MiniGL for GL_SGIS_multitexture.
     + [("MTexCoord2fSGIS", "MultiTexCoord2fSGIS"), ("MTexCoord2fvSGIS", "MultiTexCoord2fvSGIS")])
 
@@ -582,6 +614,7 @@ DisableVertexAttribArrayARB AreProgramsResidentNV VertexAttribPointerNV
 GenFragmentShadersATI DeleteFragmentShaderATI BeginFragmentShaderATI EndFragmentShaderATI
 PassTexCoordATI SampleMapATI ColorFragmentOp1ATI ColorFragmentOp2ATI ColorFragmentOp3ATI
 AlphaFragmentOp1ATI AlphaFragmentOp2ATI AlphaFragmentOp3ATI
+MapBufferRange FlushMappedBufferRange BindVertexArray DeleteVertexArrays GenVertexArrays
 """.split()) | set(n for _, n, _ in FBO) | set(
     n for _, n, _ in GLSL if not n.startswith("Uniform") and n != "UseProgram")
 
@@ -638,6 +671,9 @@ POINTER_COUNTS = {
     ("LoadProgramNV", "program"): "len > 0 ? len : 0",
     ("ProgramParameters4fvNV", "v"): "count > 0 ? 4 * count : 0",
     ("SetFragmentShaderConstantATI", "value"): "4",
+    ("ClearBufferiv", "value"): "buffer == GL_COLOR ? 4 : 1",
+    ("ClearBufferuiv", "value"): "4",
+    ("ClearBufferfv", "value"): "buffer == GL_COLOR ? 4 : 1",
 }
 # glUniform*v and glUniformMatrix*fv: count elements of n values.
 for _n in "1234":

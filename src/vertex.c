@@ -989,7 +989,8 @@ void APIENTRY sgl_End(void) {
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
-  if (c->render_mode != GL_RENDER || c->color) assemble(c);
+  /* OpenGL 3.0: conditional rendering can discard the primitive. */
+  if (c->render_mode != GL_RENDER || (c->color && !sgl_cond_discard(c))) assemble(c);
   c->prim = SGL_NO_PRIM;
   c->nverts = 0;
 }

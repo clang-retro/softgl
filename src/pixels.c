@@ -1048,23 +1048,24 @@ void APIENTRY sgl_GetPixelMapusv(GLenum map, GLushort *values) {
   for (k = 0; k < c->pixel_map_size[i]; k++) values[k] = (GLushort)(c->pixel_map[i][k] * 65535.0f);
 }
 
-/* Gives the value of the color buffer for glClear, and in *keep the bits
- * of each pixel that the color mask or the index mask keeps. */
-static uint32_t clear_value(sgl_context *c, uint32_t *keep) {
-  const GLfloat *cc = c->a.clear_color;
+/* Gives the value of the color buffer for the clear color cc, and in
+ * *keep the bits of each pixel that the color mask cm or the index mask
+ * keeps. */
+static uint32_t clear_value(sgl_context *c, const GLfloat *cc, const GLboolean *cm, uint32_t *keep) {
   if (c->index_mode) {
     *keep = c->index_max & ~c->a.index_mask;
     return (uint32_t)(int32_t)(c->a.clear_index + 0.5f) & c->index_max;
   }
-  *keep = (c->a.color_mask[3] ? 0 : 0xFF000000u) | (c->a.color_mask[0] ? 0 : 0xFF0000u) |
-          (c->a.color_mask[1] ? 0 : 0xFF00u) | (c->a.color_mask[2] ? 0 : 0xFFu);
+  *keep = (cm[3] ? 0 : 0xFF000000u) | (cm[0] ? 0 : 0xFF0000u) | (cm[1] ? 0 : 0xFF00u) | (cm[2] ? 0 : 0xFFu);
   return ((uint32_t)to_byte(cc[3]) << 24) | ((uint32_t)to_byte(cc[0]) << 16) |
          ((uint32_t)to_byte(cc[1]) << 8) | to_byte(cc[2]);
 }
 
-/* Gives the value of the depth buffer for glClear. */
-static uint32_t clear_depth(sgl_context *c) {
-  return (uint32_t)(c->a.clear_depth * (GLdouble)SGL_Z_MAX) >> SGL_DEPTH_SHIFT;
+/* Gives the value of the depth buffer for the clear depth d. */
+static uint32_t clear_depth(GLdouble d) {
+  if (d < 0.0) d = 0.0;
+  if (d > 1.0) d = 1.0;
+  return (uint32_t)(d * (GLdouble)SGL_Z_MAX) >> SGL_DEPTH_SHIFT;
 }
 
 /* Gives the buffers of mask that the clear entry of the back end can do
@@ -1078,7 +1079,7 @@ static unsigned backend_clear(sgl_context *c, GLbitfield mask, int x0, int y0, i
   r.width = x1 - x0;
   r.height = y1 - y0;
   if (mask & GL_COLOR_BUFFER_BIT) {
-    r.color_value = clear_value(c, &keep);
+    r.color_value = clear_value(c, c->a.clear_color, c->a.color_mask, &keep);
     if (keep == 0) {
       r.mask |= GL_COLOR_BUFFER_BIT;
       r.color = c->color + top * c->rowpixels + x0;
@@ -1090,7 +1091,7 @@ static unsigned backend_clear(sgl_context *c, GLbitfield mask, int x0, int y0, i
     r.depth = c->depth + top * c->width + x0;
     r.depth_bytes = (int)sizeof(sgl_depth_t);
     r.depth_pitch = c->width;
-    r.depth_value = clear_depth(c);
+    r.depth_value = clear_depth(c->a.clear_depth);
   }
   if ((mask & GL_STENCIL_BUFFER_BIT) && (c->a.stencil_writemask & 0xFFu) == 0xFFu) {
     r.mask |= GL_STENCIL_BUFFER_BIT;
@@ -1105,9 +1106,9 @@ static unsigned backend_clear(sgl_context *c, GLbitfield mask, int x0, int y0, i
 }
 
 /* Clears [x0, x1) x [y0, y1) of the color buffer color (with c->height
- * rows of rowpixels) to the clear color, with the color mask. */
-static void clear_color(sgl_context *c, uint32_t *color, long rowpixels, int x0, int y0, int x1, int y1) {
-  uint32_t keep, v = clear_value(c, &keep);
+ * rows of rowpixels) to the value v, and keeps the bits keep. */
+static void clear_color(sgl_context *c, uint32_t *color, long rowpixels, int x0, int y0, int x1, int y1,
+                        uint32_t v, uint32_t keep) {
   int x, y;
   for (y = y0; y < y1; y++) {
     uint32_t *row = color + (long)(c->height - 1 - y) * rowpixels;
@@ -1120,19 +1121,17 @@ static void clear_color(sgl_context *c, uint32_t *color, long rowpixels, int x0,
   }
 }
 
-/* glClear: sets the buffers in mask to their clear values, in the
- * scissor box. */
-void APIENTRY sgl_Clear(GLbitfield mask) {
-  sgl_context *c = sgl_ctx;
+/* Sets the buffers in mask to clear values, in the scissor box: the
+ * color buffers to color cc, the depth buffer to depth and the stencil
+ * buffer to stencil. buf is the draw buffer of the color, or -1 for all
+ * the draw buffers (glClear). This is glClear and glClearBuffer. */
+static void clear_buffers(sgl_context *c, GLbitfield mask, int buf, const GLfloat *cc, GLdouble depth,
+                          GLint stencil) {
   int x0 = 0, y0 = 0, x1, y1, x, y, s, planes;
   /* No wait for the back end yet: a buffer that the back end clears
    * itself need not come back from the hardware first. */
-  if (c->prim != SGL_NO_PRIM) {
-    sgl_error(GL_INVALID_OPERATION);
-    return;
-  }
   if (!sgl_fb_ready(c) || !c->color) return;
-  if (c->render_mode != GL_RENDER) return;
+  if (c->render_mode != GL_RENDER || sgl_cond_discard(c)) return;
   if (c->a.draw_buffers[0] == GL_NONE && !c->mrt) mask &= ~(GLbitfield)GL_COLOR_BUFFER_BIT;
   x1 = c->width;
   y1 = c->height;
@@ -1141,23 +1140,31 @@ void APIENTRY sgl_Clear(GLbitfield mask) {
   if ((mask & GL_STENCIL_BUFFER_BIT) && !sgl_need_stencil(c)) mask &= ~(GLbitfield)GL_STENCIL_BUFFER_BIT;
   /* Multisample: the window buffers have a plane for each sample. */
   planes = c->ms_color && !c->fbo ? SGL_MS_SAMPLES : 1;
-  if (c->be && c->be->clear && planes == 1) mask &= ~(GLbitfield)backend_clear(c, mask, x0, y0, x1, y1);
+  if (c->be && c->be->clear && planes == 1 && buf < 0)
+    mask &= ~(GLbitfield)backend_clear(c, mask, x0, y0, x1, y1);
   if (!mask) return;
   sgl_be_wait(c);
   if (mask & GL_COLOR_BUFFER_BIT) {
+    uint32_t keep, v = clear_value(c, cc, c->a.color_mask, &keep);
     int k;
-    if (planes > 1) {
+    if (buf > 0) {
+      /* glClearBuffer of one draw buffer after 0. */
+    } else if (planes > 1) {
       /* The samples, then the pixels get their average. */
-      for (s = 0; s < planes; s++) clear_color(c, c->ms_color + (size_t)s * c->depth_size, c->width, x0, y0, x1, y1);
+      for (s = 0; s < planes; s++)
+        clear_color(c, c->ms_color + (size_t)s * c->depth_size, c->width, x0, y0, x1, y1, v, keep);
       sgl_ms_resolve(c, x0, y0, x1, y1);
     } else if (c->a.draw_buffers[0] != GL_NONE) {
-      clear_color(c, c->color, c->rowpixels, x0, y0, x1, y1);
+      clear_color(c, c->color, c->rowpixels, x0, y0, x1, y1, v, keep);
     }
-    for (k = 1; k < c->mrt && k < SGL_MAX_DRAW_BUFFERS; k++)
-      if (c->mrt_color[k]) clear_color(c, c->mrt_color[k], c->mrt_rowpixels[k], x0, y0, x1, y1);
+    for (k = 1; k < c->mrt && k < SGL_MAX_DRAW_BUFFERS; k++) {
+      if (!c->mrt_color[k] || (buf >= 0 && buf != k)) continue;
+      v = clear_value(c, cc, c->a.color_mask_i[k], &keep);
+      clear_color(c, c->mrt_color[k], c->mrt_rowpixels[k], x0, y0, x1, y1, v, keep);
+    }
   }
   if ((mask & GL_DEPTH_BUFFER_BIT) && c->a.depth_mask && c->depth) {
-    uint32_t z = clear_depth(c);
+    uint32_t z = clear_depth(depth);
     for (s = 0; s < planes; s++)
       for (y = y0; y < y1; y++) {
         sgl_depth_t *row = c->depth + (size_t)s * c->depth_size + (size_t)(c->height - 1 - y) * c->width;
@@ -1169,8 +1176,7 @@ void APIENTRY sgl_Clear(GLbitfield mask) {
       for (y = y0; y < y1; y++) {
         uint8_t *row = c->stencil + (size_t)s * c->depth_size + (size_t)(c->height - 1 - y) * c->width;
         for (x = x0; x < x1; x++)
-          row[x] = (uint8_t)((row[x] & ~c->a.stencil_writemask) |
-                             ((uint32_t)c->a.stencil_clear & c->a.stencil_writemask));
+          row[x] = (uint8_t)((row[x] & ~c->a.stencil_writemask) | ((uint32_t)stencil & c->a.stencil_writemask));
       }
   }
   if ((mask & GL_ACCUM_BUFFER_BIT) && c->accum) {
@@ -1179,6 +1185,100 @@ void APIENTRY sgl_Clear(GLbitfield mask) {
       for (x = x0; x < x1; x++) memcpy(row + x * 4, c->a.clear_accum, 4 * sizeof(GLfloat));
     }
   }
+}
+
+/* glClear: sets the buffers in mask to their clear values, in the
+ * scissor box. */
+void APIENTRY sgl_Clear(GLbitfield mask) {
+  sgl_context *c = sgl_ctx;
+  if (c->prim != SGL_NO_PRIM) {
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
+  clear_buffers(c, mask, -1, c->a.clear_color, c->a.clear_depth, c->a.stencil_clear);
+}
+
+/* Does glClearBuffer with the color value rgba (NULL for a buffer that
+ * is not GL_COLOR), the depth and the stencil value. */
+static void clear_buffer(GLenum buffer, GLint drawbuffer, const GLfloat *rgba, GLdouble depth, GLint stencil) {
+  sgl_context *c = sgl_ctx;
+  GLbitfield mask;
+  if (c->prim != SGL_NO_PRIM) {
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
+  switch (buffer) {
+    case GL_COLOR: mask = GL_COLOR_BUFFER_BIT; break;
+    case GL_DEPTH: mask = GL_DEPTH_BUFFER_BIT; break;
+    case GL_STENCIL: mask = GL_STENCIL_BUFFER_BIT; break;
+    case GL_DEPTH_STENCIL: mask = GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT; break;
+    default: sgl_error(GL_INVALID_ENUM); return;
+  }
+  if (drawbuffer < 0 || (buffer == GL_COLOR ? drawbuffer >= SGL_MAX_DRAW_BUFFERS : drawbuffer != 0)) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  clear_buffers(c, mask, drawbuffer, rgba, depth, stencil);
+}
+
+/* glClearBufferfv (OpenGL 3.0): clears one color buffer, or the depth
+ * buffer. */
+void APIENTRY sgl_ClearBufferfv(GLenum buffer, GLint drawbuffer, const GLfloat *value) {
+  if (buffer == GL_COLOR)
+    clear_buffer(buffer, drawbuffer, value, 0.0, 0);
+  else if (buffer == GL_DEPTH)
+    clear_buffer(buffer, drawbuffer, NULL, value[0], 0);
+  else
+    sgl_error(GL_INVALID_ENUM);
+}
+
+/* Clears with the integer values v of glClearBufferiv or
+ * glClearBufferuiv. The color buffers have no integer formats, thus an
+ * integer color becomes a float. */
+static void clear_buffer_ints(GLenum buffer, GLint drawbuffer, const GLdouble *v) {
+  GLfloat rgba[4];
+  int i;
+  if (buffer == GL_COLOR) {
+    for (i = 0; i < 4; i++) rgba[i] = (GLfloat)v[i];
+    clear_buffer(buffer, drawbuffer, rgba, 0.0, 0);
+  } else {
+    clear_buffer(buffer, drawbuffer, NULL, 0.0, (GLint)v[0]);
+  }
+}
+
+/* glClearBufferiv (OpenGL 3.0): clears one color buffer, or the
+ * stencil buffer. */
+void APIENTRY sgl_ClearBufferiv(GLenum buffer, GLint drawbuffer, const GLint *value) {
+  GLdouble v[4];
+  int i;
+  if (buffer != GL_COLOR && buffer != GL_STENCIL) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  for (i = 0; i < (buffer == GL_COLOR ? 4 : 1); i++) v[i] = value[i];
+  clear_buffer_ints(buffer, drawbuffer, v);
+}
+
+/* glClearBufferuiv (OpenGL 3.0): clears one color buffer. */
+void APIENTRY sgl_ClearBufferuiv(GLenum buffer, GLint drawbuffer, const GLuint *value) {
+  GLdouble v[4];
+  int i;
+  if (buffer != GL_COLOR) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  for (i = 0; i < 4; i++) v[i] = value[i];
+  clear_buffer_ints(buffer, drawbuffer, v);
+}
+
+/* glClearBufferfi (OpenGL 3.0): clears the depth and the stencil
+ * buffers. */
+void APIENTRY sgl_ClearBufferfi(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil) {
+  if (buffer != GL_DEPTH_STENCIL) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  clear_buffer(buffer, drawbuffer, NULL, depth, stencil);
 }
 
 /* Gives the raster position z as the z of the rasterizer. */
@@ -1398,6 +1498,8 @@ static void drawpixels_rect(GLsizei w, GLsizei h, GLenum format, GLenum type, co
 void APIENTRY sgl_DrawPixels(GLsizei w, GLsizei h, GLenum format, GLenum type, const void *pixels) {
   sgl_context *c = sgl_ctx;
   if (c->prim == SGL_NO_PRIM && !sgl_fb_ready(c)) return;
+  /* OpenGL 3.0: conditional rendering can discard the command. */
+  if (c->render_mode == GL_RENDER && sgl_cond_discard(c)) return;
   if (c->prim == SGL_NO_PRIM && c->render_mode == GL_RENDER && !sgl_program_pixels(c)) {
     sgl_error(GL_INVALID_OPERATION);
     return;
@@ -1653,6 +1755,8 @@ static void copypixels_rect(GLint x, GLint y, GLsizei w, GLsizei h, GLenum type)
 void APIENTRY sgl_CopyPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum type) {
   sgl_context *c = sgl_ctx;
   if (c->prim == SGL_NO_PRIM && !sgl_fb_ready(c)) return;
+  /* OpenGL 3.0: conditional rendering can discard the command. */
+  if (c->render_mode == GL_RENDER && sgl_cond_discard(c)) return;
   if (c->prim == SGL_NO_PRIM && c->render_mode == GL_RENDER && !sgl_program_pixels(c)) {
     sgl_error(GL_INVALID_OPERATION);
     return;
@@ -1706,6 +1810,8 @@ void APIENTRY sgl_Bitmap(GLsizei w, GLsizei h, GLfloat xorig, GLfloat yorig, GLf
                          GLfloat ymove, const GLubyte *bitmap) {
   sgl_context *c = sgl_ctx;
   if (c->prim == SGL_NO_PRIM && !sgl_fb_ready(c)) return;
+  /* OpenGL 3.0: conditional rendering can discard the command. */
+  if (c->render_mode == GL_RENDER && sgl_cond_discard(c)) return;
   if (c->prim == SGL_NO_PRIM && c->render_mode == GL_RENDER && !sgl_program_pixels(c)) {
     sgl_error(GL_INVALID_OPERATION);
     return;

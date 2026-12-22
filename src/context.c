@@ -43,7 +43,8 @@ static const char kExtensions[] =
     "GL_NV_register_combiners GL_NV_register_combiners2 GL_NV_vertex_program GL_NV_vertex_program1_1 "
     "GL_ATI_fragment_shader GL_ARB_shader_objects GL_ARB_vertex_shader GL_ARB_fragment_shader "
     "GL_ARB_shading_language_100 GL_ATI_texture_env_combine3 GL_EXT_texture_mirror_clamp "
-    "GL_ATI_texture_mirror_once GL_EXT_framebuffer_sRGB GL_EXT_texture_sRGB";
+    "GL_ATI_texture_mirror_once GL_EXT_framebuffer_sRGB GL_EXT_texture_sRGB GL_ARB_half_float_vertex "
+    "GL_ARB_map_buffer_range GL_ARB_vertex_array_object GL_NV_conditional_render GL_EXT_draw_buffers2";
 
 /* Records error e, if no error is recorded yet. */
 void sgl_error(GLenum e) {
@@ -285,6 +286,7 @@ static void init_attrib(sgl_attrib *a) {
   a->logic_op = GL_COPY;
   a->draw_buffers[0] = GL_BACK;
   a->color_mask[0] = a->color_mask[1] = a->color_mask[2] = a->color_mask[3] = GL_TRUE;
+  memset(a->color_mask_i, GL_TRUE, sizeof a->color_mask_i);
   a->index_mask = 0xFFFFFFFFu;
   a->stencil_func = GL_ALWAYS;
   a->stencil_fail = a->stencil_zfail = a->stencil_zpass = GL_KEEP;
@@ -312,7 +314,7 @@ static void init_attrib(sgl_attrib *a) {
 
 /* Sets the client state of a new context to the values of the
  * specification. */
-static void init_client(sgl_client *c) {
+void sgl_init_client(sgl_client *c) {
   int u;
   memset(c, 0, sizeof *c);
   c->vertex.size = c->color.size = 4;
@@ -374,7 +376,7 @@ sgl_context *sgl_create_context(sgl_context *share) {
   init_attrib(&c->a);
   c->shared_palette_format = GL_RGBA;
   c->shared_palette_serial = sgl_new_serial();
-  init_client(&c->c);
+  sgl_init_client(&c->c);
   sgl_stack_init(&c->modelview, SGL_MODELVIEW_DEPTH);
   sgl_stack_init(&c->projection, SGL_PROJECTION_DEPTH);
   sgl_stack_init(&c->color_matrix, SGL_COLOR_MATRIX_DEPTH);
@@ -430,6 +432,9 @@ void sgl_destroy_context(sgl_context *c) {
     sgl_pixel_refs(&c->client_stack[i], -1);
   }
   sgl_query_free_all(c);
+  sgl_vao_free_all(c);
+  free(c->ext_copy);
+  free((void *)c->ext_names);
   sgl_rc_free(c);
   sgl_atifs_free(c);
   sgl_program_free(c);
@@ -694,6 +699,8 @@ static void set_cap(GLenum cap, int on) {
     return;
   }
   c->a.enabled[i] = (uint8_t)(on ? 1 : 0);
+  /* OpenGL 3.0: glEnable(GL_BLEND) is for all the draw buffers. */
+  if (i == SGL_BLEND) memset(c->a.blend_i, on ? 1 : 0, sizeof c->a.blend_i);
 }
 
 /* glEnable: turns a capability on. */
@@ -958,6 +965,11 @@ void APIENTRY sgl_ColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a) 
   c->a.color_mask[1] = g;
   c->a.color_mask[2] = b;
   c->a.color_mask[3] = a;
+  /* OpenGL 3.0: glColorMask is for all the draw buffers. */
+  {
+    int k;
+    for (k = 0; k < SGL_MAX_DRAW_BUFFERS; k++) memcpy(c->a.color_mask_i[k], c->a.color_mask, 4);
+  }
 }
 
 /* glDepthMask: sets if the depth buffer is written. */
@@ -1597,6 +1609,8 @@ void APIENTRY sgl_PopAttrib(void) {
   RESTORE_ARRAY(GL_COLOR_BUFFER_BIT, draw_buffers);
   RESTORE_ARRAY(GL_COLOR_BUFFER_BIT, clear_color);
   RESTORE_ARRAY(GL_COLOR_BUFFER_BIT, color_mask);
+  RESTORE_ARRAY(GL_COLOR_BUFFER_BIT, color_mask_i);
+  if (m & (GL_COLOR_BUFFER_BIT | GL_ENABLE_BIT)) memcpy(a->blend_i, s->blend_i, sizeof a->blend_i);
   RESTORE(GL_COLOR_BUFFER_BIT, clear_index);
   RESTORE(GL_COLOR_BUFFER_BIT, index_mask);
   RESTORE(GL_STENCIL_BUFFER_BIT, stencil_func);
@@ -1730,6 +1744,55 @@ void APIENTRY sgl_GetPointerv(GLenum pname, void **params) {
     case GL_FEEDBACK_BUFFER_POINTER: *params = (void *)c->feedback_buffer; break;
     default: sgl_error(GL_INVALID_ENUM); break;
   }
+}
+
+/* Makes the table of the extension names of glGetStringi for context
+ * c. Gives 0 when there is no memory. */
+static int ext_table(sgl_context *c) {
+  char *p;
+  int n = 0;
+  if (c->ext_names) return 1;
+  c->ext_copy = (char *)malloc(sizeof kExtensions);
+  if (!c->ext_copy) return 0;
+  memcpy(c->ext_copy, kExtensions, sizeof kExtensions);
+  for (p = c->ext_copy; *p; p++)
+    if (*p != ' ' && (p == c->ext_copy || p[-1] == ' ')) n++;
+  c->ext_names = (const char **)malloc((size_t)(n ? n : 1) * sizeof(char *));
+  if (!c->ext_names) {
+    free(c->ext_copy);
+    c->ext_copy = NULL;
+    return 0;
+  }
+  /* Each space becomes the end of a name. */
+  n = 0;
+  for (p = c->ext_copy; *p; p++) {
+    if (*p == ' ') {
+      *p = '\0';
+    } else if (p == c->ext_copy || p[-1] == '\0') {
+      c->ext_names[n++] = p;
+    }
+  }
+  c->ext_count = n;
+  return 1;
+}
+
+/* glGetStringi (OpenGL 3.0): gives extension name index. */
+const GLubyte *APIENTRY sgl_GetStringi(GLenum name, GLuint index) {
+  sgl_context *c = outside();
+  if (!c) return NULL;
+  if (name != GL_EXTENSIONS) {
+    sgl_error(GL_INVALID_ENUM);
+    return NULL;
+  }
+  if (!ext_table(c)) {
+    sgl_error(GL_OUT_OF_MEMORY);
+    return NULL;
+  }
+  if (index >= (GLuint)c->ext_count) {
+    sgl_error(GL_INVALID_VALUE);
+    return NULL;
+  }
+  return (const GLubyte *)c->ext_names[index];
 }
 
 /* glGetPointervEXT: as glGetPointerv. */
@@ -1994,6 +2057,11 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
       for (i = 0; i < 4; i++) v[i] = a->color_mask[i];
       *kind = Q_BOOL;
       return 4;
+    case GL_NUM_EXTENSIONS: v[0] = ext_table(c) ? c->ext_count : 0; return 1;
+    case GL_MAJOR_VERSION: v[0] = kVersion[0] - '0'; return 1;
+    case GL_MINOR_VERSION: v[0] = kVersion[2] - '0'; return 1;
+    case GL_CONTEXT_FLAGS: v[0] = 0; return 1;
+    case GL_VERTEX_ARRAY_BINDING: v[0] = c->vao ? c->vao->name : 0; return 1;
     case GL_STENCIL_FUNC: case GL_STENCIL_REF: case GL_STENCIL_VALUE_MASK:
     case GL_STENCIL_WRITEMASK: case GL_STENCIL_FAIL: case GL_STENCIL_PASS_DEPTH_FAIL:
     case GL_STENCIL_PASS_DEPTH_PASS:
@@ -2218,4 +2286,93 @@ void APIENTRY sgl_GetBooleanv(GLenum pname, GLboolean *params) {
     return;
   }
   for (i = 0; i < n; i++) params[i] = v[i] != 0.0 ? GL_TRUE : GL_FALSE;
+}
+
+/* Gives the color mask of draw buffer i. */
+static GLboolean *mask_of(sgl_attrib *a, GLuint i) { return i ? a->color_mask_i[i] : a->color_mask; }
+
+/* Gives the blend switch of draw buffer i. */
+static uint8_t *blend_of(sgl_attrib *a, GLuint i) { return i ? &a->blend_i[i] : &a->enabled[SGL_BLEND]; }
+
+/* Fills v with the values of the indexed state target at index and gives
+ * their number (OpenGL 3.0 and GL_EXT_draw_buffers2), or gives 0 with
+ * the error. */
+static int query_indexed(GLenum target, GLuint index, GLint *v) {
+  sgl_context *c = outside();
+  int i;
+  if (!c) return 0;
+  if (target != GL_COLOR_WRITEMASK && target != GL_BLEND) {
+    sgl_error(GL_INVALID_ENUM);
+    return 0;
+  }
+  if (index >= SGL_MAX_DRAW_BUFFERS) {
+    sgl_error(GL_INVALID_VALUE);
+    return 0;
+  }
+  if (target == GL_BLEND) {
+    v[0] = *blend_of(&c->a, index) != 0;
+    return 1;
+  }
+  for (i = 0; i < 4; i++) v[i] = mask_of(&c->a, index)[i] != 0;
+  return 4;
+}
+
+/* glGetIntegeri_v (OpenGL 3.0): gives indexed state as integers. */
+void APIENTRY sgl_GetIntegeri_v(GLenum target, GLuint index, GLint *data) {
+  GLint v[4];
+  int i, n = query_indexed(target, index, v);
+  for (i = 0; i < n; i++) data[i] = v[i];
+}
+
+/* glGetBooleani_v (OpenGL 3.0): gives indexed state as booleans. */
+void APIENTRY sgl_GetBooleani_v(GLenum target, GLuint index, GLboolean *data) {
+  GLint v[4];
+  int i, n = query_indexed(target, index, v);
+  for (i = 0; i < n; i++) data[i] = v[i] ? GL_TRUE : GL_FALSE;
+}
+
+/* glColorMaski (OpenGL 3.0): sets which color components are written
+ * to draw buffer index. */
+void APIENTRY sgl_ColorMaski(GLuint index, GLboolean r, GLboolean g, GLboolean b, GLboolean a) {
+  sgl_context *c = outside();
+  GLboolean *m;
+  if (!c) return;
+  if (index >= SGL_MAX_DRAW_BUFFERS) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  m = mask_of(&c->a, index);
+  m[0] = r;
+  m[1] = g;
+  m[2] = b;
+  m[3] = a;
+}
+
+/* Turns the indexed capability cap of draw buffer index on or off. Only
+ * GL_BLEND has an index. */
+static void set_cap_i(GLenum cap, GLuint index, int on) {
+  sgl_context *c = outside();
+  if (!c) return;
+  if (cap != GL_BLEND) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  if (index >= SGL_MAX_DRAW_BUFFERS) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  *blend_of(&c->a, index) = (uint8_t)(on ? 1 : 0);
+}
+
+/* glEnablei (OpenGL 3.0): turns blending of draw buffer index on. */
+void APIENTRY sgl_Enablei(GLenum cap, GLuint index) { set_cap_i(cap, index, 1); }
+
+/* glDisablei (OpenGL 3.0): turns blending of draw buffer index off. */
+void APIENTRY sgl_Disablei(GLenum cap, GLuint index) { set_cap_i(cap, index, 0); }
+
+/* glIsEnabledi (OpenGL 3.0): tells if blending of draw buffer index is
+ * on. */
+GLboolean APIENTRY sgl_IsEnabledi(GLenum cap, GLuint index) {
+  GLint v[4];
+  return query_indexed(cap == GL_BLEND ? GL_BLEND : 0, index, v) && v[0] ? GL_TRUE : GL_FALSE;
 }

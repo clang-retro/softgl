@@ -881,6 +881,51 @@ is changed.
 A display list keeps the vertices that an array command gives, not
 the buffer.
 
+`glMapBufferRange` (OpenGL 3.0) gives the address of a part of the
+buffer. The map is the memory of the buffer, thus the
+`GL_MAP_INVALIDATE_*`, `GL_MAP_FLUSH_EXPLICIT_BIT` and
+`GL_MAP_UNSYNCHRONIZED_BIT` bits change nothing, and
+`glFlushMappedBufferRange` only does its checks. `glMapBuffer` maps all
+of the buffer.
+
+### Vertex array objects
+
+A vertex array object (OpenGL 3.0) keeps the arrays, their enables and
+the `GL_ELEMENT_ARRAY_BUFFER` binding. The `GL_ARRAY_BUFFER` binding,
+the client active texture and the pixel store are not in the object.
+The bound object is the client state of the context, thus the
+renderer reads the arrays at the same speed. `glBindVertexArray` moves
+the arrays of the old object out of the client state and the arrays of
+the new object in. The references to the buffers move with the
+arrays, thus an object keeps its buffers after `glDeleteBuffers`.
+
+Each context has its own objects; `wglShareLists` does not share
+them. Only a name of `glGenVertexArrays` has an object, and object 0
+is the object of the context. `glPopClientAttrib` puts the saved
+arrays into the object that is bound at that time.
+
+Arrays of 16-bit floats (`GL_HALF_FLOAT`) are permitted for all the
+arrays other than the index and edge flag arrays.
+
+### Draw buffer masks and glClearBuffer
+
+Each draw buffer after 0 has its own color mask (`glColorMaski`) and
+its own blend switch (`glEnablei(GL_BLEND, i)`). The blend function
+and the blend equation are the same for all the draw buffers.
+`glColorMask`, `glEnable(GL_BLEND)` and `glDisable(GL_BLEND)` change
+all the draw buffers. `glPushAttrib(GL_COLOR_BUFFER_BIT)` saves the
+masks and the switches of all the draw buffers.
+
+`glClearBuffer` clears one draw buffer, the depth buffer, the stencil
+buffer, or the depth and stencil buffers. It obeys the scissor box and
+the masks, as `glClear` does. The color buffers have 8 bits for each
+component and no integer formats, thus `glClearBufferiv` and
+`glClearBufferuiv` convert the integer color to a float: 1 is the
+largest value.
+
+`glGetStringi(GL_EXTENSIONS, i)` gives the names of the extension
+string, one at a time. `GL_NUM_EXTENSIONS` is their number.
+
 ### Framebuffer objects
 
 `GL_EXT_framebuffer_object` lets a program draw into a texture or into
@@ -1001,6 +1046,13 @@ contexts. The count costs one test for each pixel that passes.
 The stencil and depth tests come after the alpha test, as the
 specification tells. Without the alpha test, they come before the
 texture: a pixel that fails them gets no texture, which is faster.
+
+Conditional rendering (OpenGL 3.0, `glBeginConditionalRender`) uses
+the result of a query. When the query counted no samples, the
+primitives, `glClear`, `glClearBuffer`, `glDrawPixels`,
+`glCopyPixels` and `glBitmap` do nothing. The result is ready at
+once, thus the four modes are the same. A primitive that is discarded
+is still transformed, because the result is examined at `glEnd`.
 
 ### Generated mipmaps
 
@@ -1205,6 +1257,10 @@ values that OpenGL gives back:
 - `tests/gl21.c`: the OpenGL 2.1 features that are not GLSL: the sRGB
   texture formats, the linear filter of sRGB texels and the sRGB S3TC
   formats. The output is `PASS softgl gl21`.
+- `tests/gl30.c`: the OpenGL 3.0 features: vertex array objects, buffer
+  map ranges, half-float arrays, conditional rendering, the mask and
+  blending of each draw buffer, `glClearBuffer` and `glGetStringi`.
+  The output is `PASS softgl gl30`.
 - `tests/msaa.c`: multisample: the queries, the samples at the edges
   of triangles, lines and points, the depth test of each sample,
   `GL_SAMPLE_COVERAGE`, alpha to coverage, a fragment program, a
