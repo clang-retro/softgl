@@ -42,7 +42,8 @@ static const char kExtensions[] =
     "GL_ATI_separate_stencil GL_ARB_vertex_program GL_ARB_fragment_program GL_EXT_framebuffer_object GL_ARB_pixel_buffer_object "
     "GL_NV_register_combiners GL_NV_register_combiners2 GL_NV_vertex_program GL_NV_vertex_program1_1 "
     "GL_ATI_fragment_shader GL_ARB_shader_objects GL_ARB_vertex_shader GL_ARB_fragment_shader "
-    "GL_ARB_shading_language_100";
+    "GL_ARB_shading_language_100 GL_ATI_texture_env_combine3 GL_EXT_texture_mirror_clamp "
+    "GL_ATI_texture_mirror_once GL_EXT_framebuffer_sRGB";
 
 /* Records error e, if no error is recorded yet. */
 void sgl_error(GLenum e) {
@@ -132,6 +133,7 @@ int sgl_cap_index(GLenum cap) {
     case GL_REGISTER_COMBINERS_NV: return SGL_REGISTER_COMBINERS;
     case GL_PER_STAGE_CONSTANTS_NV: return SGL_PER_STAGE_CONSTANTS;
     case GL_FRAGMENT_SHADER_ATI: return SGL_FRAGMENT_SHADER_ATI;
+    case GL_FRAMEBUFFER_SRGB_EXT: return SGL_FRAMEBUFFER_SRGB;
     case GL_COLOR_TABLE: return SGL_COLOR_TABLE;
     case GL_POST_CONVOLUTION_COLOR_TABLE: return SGL_POST_CONVOLUTION_COLOR_TABLE;
     case GL_POST_COLOR_MATRIX_COLOR_TABLE: return SGL_POST_COLOR_MATRIX_COLOR_TABLE;
@@ -1737,6 +1739,7 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_MAX_TEXTURE_SIZE: v[0] = SGL_MAX_TEXTURE_SIZE; return 1;
     case GL_MAX_3D_TEXTURE_SIZE: v[0] = SGL_MAX_3D_TEXTURE_SIZE; return 1;
     case GL_MAX_CUBE_MAP_TEXTURE_SIZE: v[0] = SGL_MAX_CUBE_MAP_SIZE; return 1;
+    case GL_FRAMEBUFFER_SRGB_CAPABLE_EXT: v[0] = 1; return 1;
     case GL_MAX_RECTANGLE_TEXTURE_SIZE_ARB: v[0] = SGL_MAX_TEXTURE_SIZE; return 1;
     case GL_MAX_EVAL_ORDER: v[0] = SGL_MAX_EVAL_ORDER; return 1;
     case GL_MAX_PIXEL_MAP_TABLE: v[0] = 256; return 1;

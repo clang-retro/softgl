@@ -92,6 +92,9 @@ These extensions are in the extension string.
 | `GL_ARB_texture_env_add`, `_combine`, `_dot3`, `_crossbar` (and the EXT names) | Done | |
 | `GL_SGIS_texture_edge_clamp`, `GL_SGIS_texture_border_clamp`, `GL_ARB_texture_border_clamp` | Done | |
 | `GL_ARB_texture_mirrored_repeat`, `GL_IBM_texture_mirrored_repeat` | Done | |
+| `GL_EXT_texture_mirror_clamp`, `GL_ATI_texture_mirror_once` | Done | `tests/d3d.c`. |
+| `GL_ATI_texture_env_combine3` | Done | `tests/d3d.c`. |
+| `GL_EXT_framebuffer_sRGB` | Done | `tests/d3d.c`. Blending is linear. 8-bit tables. |
 | `GL_SGIS_texture_lod`, `GL_EXT_texture_lod_bias`, `GL_SGIS_generate_mipmap` | Done | |
 | `GL_EXT_packed_pixels`, `GL_EXT_texture3D`, `GL_EXT_draw_range_elements` | Done | |
 | `GL_EXT_separate_specular_color`, `GL_EXT_rescale_normal` | Done | |

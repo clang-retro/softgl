@@ -635,9 +635,11 @@ are off.
 ### 3D textures
 
 A 3D texture is a stack of 2D images. The size of each side must not
-be more than `SGL_MAX_3D_TEXTURE_SIZE` (default 64).
-A 64 x 64 x 64 texture uses 1 MB. Set a smaller value for a small
-machine:
+be more than `SGL_MAX_3D_TEXTURE_SIZE`: 256 by default, and 64 on the
+68k, MS-DOS and 16-bit x86 builds. The limit uses no memory: only a
+texture that a program makes uses memory. A 256 x 256 x 256 texture
+uses 64 MB, and a 64 x 64 x 64 texture uses 1 MB. Set a different
+value for a machine:
 
 ```sh
 make CFLAGS="-O2 -DSGL_MAX_3D_TEXTURE_SIZE=16"
@@ -652,7 +654,8 @@ that have a 3D texture on.
 ### Cube maps
 
 A face of a cube map is square, and not larger than
-`SGL_MAX_CUBE_MAP_SIZE` (default 256). For each pixel, the renderer
+`SGL_MAX_CUBE_MAP_SIZE`: 1024 by default (6 faces use 24 MB), and 256
+on the small builds that are named above. For each pixel, the renderer
 finds the face from the largest component of (s, t, r) and divides the
 other two by it. This is one integer division for each pixel: on the
 68000, a cube map is slower than a 2D texture.
@@ -666,6 +669,47 @@ their fast path.
 
 `GL_CLAMP` operates as `GL_CLAMP_TO_EDGE`: the renderer does not keep
 the border texels. Use `GL_CLAMP_TO_BORDER` to get the border color.
+
+`GL_ATI_texture_env_combine3` adds three functions. Direct3D uses the
+first one for `D3DTOP_MULTIPLYADD`:
+
+| Function | Value |
+| --- | --- |
+| `GL_MODULATE_ADD_ATI` | Arg0 x Arg2 + Arg1 |
+| `GL_MODULATE_SIGNED_ADD_ATI` | Arg0 x Arg2 + Arg1 - 0.5 |
+| `GL_MODULATE_SUBTRACT_ATI` | Arg0 x Arg2 - Arg1 |
+
+### Mirror clamp
+
+`GL_EXT_texture_mirror_clamp` and `GL_ATI_texture_mirror_once` add
+three wrap modes. Each mode mirrors the coordinate one time (it uses
+the absolute value of s) and then clamps it:
+
+- `GL_MIRROR_CLAMP_EXT` clamps as `GL_CLAMP`.
+- `GL_MIRROR_CLAMP_TO_EDGE_EXT` clamps as `GL_CLAMP_TO_EDGE`.
+  Direct3D `D3DTADDRESS_MIRRORONCE` is this mode.
+- `GL_MIRROR_CLAMP_TO_BORDER_EXT` clamps as `GL_CLAMP_TO_BORDER`.
+
+A rectangle texture cannot use these modes. A cube map uses
+`GL_MIRROR_CLAMP_TO_EDGE_EXT` for `GL_MIRROR_CLAMP_EXT`.
+
+### sRGB framebuffer
+
+`glEnable(GL_FRAMEBUFFER_SRGB_EXT)` (`GL_EXT_framebuffer_sRGB`) tells
+the renderer that the pixels are sRGB, as Direct3D 9
+`D3DRS_SRGBWRITEENABLE` does. Then:
+
+- The renderer changes the color of each fragment from linear to sRGB
+  before it writes it.
+- Blending changes the pixel from sRGB to linear, blends, and changes
+  the result back to sRGB.
+- Alpha does not change.
+
+The renderer uses two tables of 256 values. Thus dark colors have less
+precision than the 8-bit sRGB pixel. `glClear` does not change the
+clear color. `GL_FRAMEBUFFER_SRGB_CAPABLE_EXT` is always 1, also for a
+framebuffer object. The Glide and Warp3D back ends use the software
+renderer while sRGB is on.
 
 ### Depth textures and shadows
 
@@ -987,8 +1031,10 @@ values that OpenGL gives back:
   evaluator mesh, blending and the scissor. The output is
   `PASS softgl render`.
 - `tests/d3d.c`: the features that a Direct3D layer uses: 8 texture
-  units (the fixed function and a fragment program), and depth and
-  stencil memory of the caller (`sgl_set_depth_buffer`). The output is
+  units (the fixed function and a fragment program), depth and
+  stencil memory of the caller (`sgl_set_depth_buffer`),
+  `GL_ATI_texture_env_combine3`, the mirror clamp modes, the sRGB
+  framebuffer and the limits of cube maps and 3D textures. The output is
   `PASS softgl d3d`.
 - `tests/gl11.c`: points, selection, feedback, the logical operation,
   the polygon stipple, color index images through the pixel maps,
