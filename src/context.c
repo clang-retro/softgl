@@ -26,6 +26,7 @@ static const char kExtensions[] =
     "GL_ARB_texture_env_combine GL_EXT_texture_env_combine GL_ARB_texture_env_dot3 GL_EXT_texture_env_dot3 "
     "GL_ARB_texture_env_crossbar GL_ARB_texture_compression GL_EXT_texture_compression_s3tc GL_ARB_multisample "
     "GL_EXT_blend_color GL_EXT_blend_minmax GL_EXT_blend_subtract GL_EXT_blend_func_separate "
+    "GL_EXT_blend_equation_separate GL_ARB_draw_buffers GL_ATI_draw_buffers "
     "GL_NV_blend_square GL_EXT_stencil_wrap GL_EXT_texture_lod_bias GL_SGIS_generate_mipmap "
     "GL_EXT_texture_filter_anisotropic GL_ARB_texture_non_power_of_two GL_ARB_texture_rectangle "
     "GL_EXT_texture_rectangle GL_NV_texture_rectangle GL_ARB_point_sprite GL_NV_point_sprite GL_3DFX_texture_compression_FXT1 "
@@ -275,6 +276,7 @@ static void init_attrib(sgl_attrib *a) {
   a->blend_src_alpha = GL_ONE;
   a->blend_dst_alpha = GL_ZERO;
   a->blend_eq = GL_FUNC_ADD;
+  a->blend_eq_alpha = GL_FUNC_ADD;
   a->logic_op = GL_COPY;
   a->draw_buffer = GL_BACK;
   a->color_mask[0] = a->color_mask[1] = a->color_mask[2] = a->color_mask[3] = GL_TRUE;
@@ -904,15 +906,25 @@ void APIENTRY sgl_BlendColor(GLclampf r, GLclampf g, GLclampf b, GLclampf a) {
 
 /* glBlendEquation (OpenGL 1.4): sets how blending combines the source
  * and the destination. */
-void APIENTRY sgl_BlendEquation(GLenum mode) {
+void APIENTRY sgl_BlendEquation(GLenum mode) { sgl_BlendEquationSeparate(mode, mode); }
+
+/* Tells if mode is a blend equation. */
+static int blend_eq_ok(GLenum mode) {
+  return mode == GL_FUNC_ADD || mode == GL_FUNC_SUBTRACT || mode == GL_FUNC_REVERSE_SUBTRACT ||
+         mode == GL_MIN || mode == GL_MAX;
+}
+
+/* glBlendEquationSeparate (OpenGL 2.0): sets the blend equations of the
+ * color and of alpha. */
+void APIENTRY sgl_BlendEquationSeparate(GLenum rgb, GLenum alpha) {
   sgl_context *c = outside();
   if (!c) return;
-  if (mode != GL_FUNC_ADD && mode != GL_FUNC_SUBTRACT && mode != GL_FUNC_REVERSE_SUBTRACT &&
-      mode != GL_MIN && mode != GL_MAX) {
+  if (!blend_eq_ok(rgb) || !blend_eq_ok(alpha)) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
-  c->a.blend_eq = mode;
+  c->a.blend_eq = rgb;
+  c->a.blend_eq_alpha = alpha;
 }
 
 /* glPointParameterfv (OpenGL 1.4): sets a parameter of the points: the
@@ -1158,6 +1170,30 @@ static int buffer_ok(sgl_context *c, GLenum mode) {
 void APIENTRY sgl_DrawBuffer(GLenum mode) {
   sgl_context *c = outside();
   if (c && buffer_ok(c, mode)) c->a.draw_buffer = mode;
+}
+
+/* glDrawBuffers (OpenGL 2.0): sets the buffers that the fragment
+ * colors go to. softgl has one color output (GL_MAX_DRAW_BUFFERS is 1):
+ * n must be 1, and the buffer is as for glDrawBuffer. */
+void APIENTRY sgl_DrawBuffers(GLsizei n, const GLenum *bufs) {
+  sgl_context *c = outside();
+  if (!c) return;
+  if (n < 0 || n > SGL_MAX_DRAW_BUFFERS) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  if (n == 0) {
+    c->a.draw_buffer = GL_NONE;
+    return;
+  }
+  /* The buffers of the window that name two buffers are not
+   * permitted. */
+  if (bufs[0] == GL_FRONT || bufs[0] == GL_BACK || bufs[0] == GL_LEFT || bufs[0] == GL_RIGHT ||
+      bufs[0] == GL_FRONT_AND_BACK) {
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
+  if (buffer_ok(c, bufs[0])) c->a.draw_buffer = bufs[0];
 }
 
 /* glReadBuffer: sets the buffer to read from. */
@@ -1407,6 +1443,7 @@ void APIENTRY sgl_PopAttrib(void) {
   RESTORE(GL_COLOR_BUFFER_BIT, blend_src_alpha);
   RESTORE(GL_COLOR_BUFFER_BIT, blend_dst_alpha);
   RESTORE(GL_COLOR_BUFFER_BIT, blend_eq);
+  RESTORE(GL_COLOR_BUFFER_BIT, blend_eq_alpha);
   RESTORE_ARRAY(GL_COLOR_BUFFER_BIT, blend_color);
   RESTORE(GL_COLOR_BUFFER_BIT, logic_op);
   RESTORE(GL_COLOR_BUFFER_BIT, draw_buffer);
@@ -1694,6 +1731,16 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_BLEND_SRC_ALPHA: v[0] = a->blend_src_alpha; *kind = Q_ENUM; return 1;
     case GL_BLEND_DST_ALPHA: v[0] = a->blend_dst_alpha; *kind = Q_ENUM; return 1;
     case GL_BLEND_EQUATION: v[0] = a->blend_eq; *kind = Q_ENUM; return 1;
+    case GL_BLEND_EQUATION_ALPHA: v[0] = a->blend_eq_alpha; *kind = Q_ENUM; return 1;
+    case GL_MAX_DRAW_BUFFERS: v[0] = SGL_MAX_DRAW_BUFFERS; *kind = Q_INT; return 1;
+    case GL_DRAW_BUFFER0: v[0] = a->draw_buffer; *kind = Q_ENUM; return 1;
+    case GL_DRAW_BUFFER1: case GL_DRAW_BUFFER2: case GL_DRAW_BUFFER3: case GL_DRAW_BUFFER4:
+    case GL_DRAW_BUFFER5: case GL_DRAW_BUFFER6: case GL_DRAW_BUFFER7: case GL_DRAW_BUFFER8:
+    case GL_DRAW_BUFFER9: case GL_DRAW_BUFFER10: case GL_DRAW_BUFFER11: case GL_DRAW_BUFFER12:
+    case GL_DRAW_BUFFER13: case GL_DRAW_BUFFER14: case GL_DRAW_BUFFER15:
+      v[0] = GL_NONE;
+      *kind = Q_ENUM;
+      return 1;
     case GL_BLEND_COLOR:
       for (i = 0; i < 4; i++) v[i] = a->blend_color[i];
       *kind = Q_COLOR;

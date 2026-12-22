@@ -938,6 +938,110 @@ GLAPI void APIENTRY glGetQueryObjectiv(GLuint id, GLenum pname, GLint *params);
 GLAPI void APIENTRY glGetQueryObjectuiv(GLuint id, GLenum pname, GLuint *params);
 #endif /* GL_VERSION_1_5 */
 
+#ifndef GL_VERSION_2_0
+#define GL_VERSION_2_0 1
+#define GL_BLEND_EQUATION_RGB 0x8009
+#define GL_VERTEX_ATTRIB_ARRAY_ENABLED 0x8622
+#define GL_VERTEX_ATTRIB_ARRAY_SIZE 0x8623
+#define GL_VERTEX_ATTRIB_ARRAY_STRIDE 0x8624
+#define GL_VERTEX_ATTRIB_ARRAY_TYPE 0x8625
+#define GL_CURRENT_VERTEX_ATTRIB 0x8626
+#define GL_VERTEX_PROGRAM_POINT_SIZE 0x8642
+#define GL_VERTEX_PROGRAM_TWO_SIDE 0x8643
+#define GL_VERTEX_ATTRIB_ARRAY_POINTER 0x8645
+#define GL_MAX_DRAW_BUFFERS 0x8824
+#define GL_DRAW_BUFFER0 0x8825
+#define GL_DRAW_BUFFER1 0x8826
+#define GL_DRAW_BUFFER2 0x8827
+#define GL_DRAW_BUFFER3 0x8828
+#define GL_DRAW_BUFFER4 0x8829
+#define GL_DRAW_BUFFER5 0x882A
+#define GL_DRAW_BUFFER6 0x882B
+#define GL_DRAW_BUFFER7 0x882C
+#define GL_DRAW_BUFFER8 0x882D
+#define GL_DRAW_BUFFER9 0x882E
+#define GL_DRAW_BUFFER10 0x882F
+#define GL_DRAW_BUFFER11 0x8830
+#define GL_DRAW_BUFFER12 0x8831
+#define GL_DRAW_BUFFER13 0x8832
+#define GL_DRAW_BUFFER14 0x8833
+#define GL_DRAW_BUFFER15 0x8834
+#define GL_BLEND_EQUATION_ALPHA 0x883D
+#define GL_MAX_VERTEX_ATTRIBS 0x8869
+#define GL_VERTEX_ATTRIB_ARRAY_NORMALIZED 0x886A
+#define GL_MAX_TEXTURE_IMAGE_UNITS 0x8872
+#define GL_MAX_TEXTURE_COORDS 0x8871
+GLAPI void APIENTRY glBlendEquationSeparate(GLenum modeRGB, GLenum modeAlpha);
+GLAPI void APIENTRY glDrawBuffers(GLsizei n, const GLenum *bufs);
+GLAPI void APIENTRY glDisableVertexAttribArray(GLuint index);
+GLAPI void APIENTRY glEnableVertexAttribArray(GLuint index);
+GLAPI void APIENTRY glGetVertexAttribdv(GLuint index, GLenum pname, GLdouble *params);
+GLAPI void APIENTRY glGetVertexAttribfv(GLuint index, GLenum pname, GLfloat *params);
+GLAPI void APIENTRY glGetVertexAttribiv(GLuint index, GLenum pname, GLint *params);
+GLAPI void APIENTRY glGetVertexAttribPointerv(GLuint index, GLenum pname, void **pointer);
+GLAPI void APIENTRY glVertexAttribPointer(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer);
+GLAPI void APIENTRY glVertexAttrib1d(GLuint index, GLdouble x);
+GLAPI void APIENTRY glVertexAttrib1dv(GLuint index, const GLdouble *v);
+GLAPI void APIENTRY glVertexAttrib1f(GLuint index, GLfloat x);
+GLAPI void APIENTRY glVertexAttrib1fv(GLuint index, const GLfloat *v);
+GLAPI void APIENTRY glVertexAttrib1s(GLuint index, GLshort x);
+GLAPI void APIENTRY glVertexAttrib1sv(GLuint index, const GLshort *v);
+GLAPI void APIENTRY glVertexAttrib2d(GLuint index, GLdouble x, GLdouble y);
+GLAPI void APIENTRY glVertexAttrib2dv(GLuint index, const GLdouble *v);
+GLAPI void APIENTRY glVertexAttrib2f(GLuint index, GLfloat x, GLfloat y);
+GLAPI void APIENTRY glVertexAttrib2fv(GLuint index, const GLfloat *v);
+GLAPI void APIENTRY glVertexAttrib2s(GLuint index, GLshort x, GLshort y);
+GLAPI void APIENTRY glVertexAttrib2sv(GLuint index, const GLshort *v);
+GLAPI void APIENTRY glVertexAttrib3d(GLuint index, GLdouble x, GLdouble y, GLdouble z);
+GLAPI void APIENTRY glVertexAttrib3dv(GLuint index, const GLdouble *v);
+GLAPI void APIENTRY glVertexAttrib3f(GLuint index, GLfloat x, GLfloat y, GLfloat z);
+GLAPI void APIENTRY glVertexAttrib3fv(GLuint index, const GLfloat *v);
+GLAPI void APIENTRY glVertexAttrib3s(GLuint index, GLshort x, GLshort y, GLshort z);
+GLAPI void APIENTRY glVertexAttrib3sv(GLuint index, const GLshort *v);
+GLAPI void APIENTRY glVertexAttrib4Nbv(GLuint index, const GLbyte *v);
+GLAPI void APIENTRY glVertexAttrib4Niv(GLuint index, const GLint *v);
+GLAPI void APIENTRY glVertexAttrib4Nsv(GLuint index, const GLshort *v);
+GLAPI void APIENTRY glVertexAttrib4Nub(GLuint index, GLubyte x, GLubyte y, GLubyte z, GLubyte w);
+GLAPI void APIENTRY glVertexAttrib4Nubv(GLuint index, const GLubyte *v);
+GLAPI void APIENTRY glVertexAttrib4Nuiv(GLuint index, const GLuint *v);
+GLAPI void APIENTRY glVertexAttrib4Nusv(GLuint index, const GLushort *v);
+GLAPI void APIENTRY glVertexAttrib4bv(GLuint index, const GLbyte *v);
+GLAPI void APIENTRY glVertexAttrib4d(GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w);
+GLAPI void APIENTRY glVertexAttrib4dv(GLuint index, const GLdouble *v);
+GLAPI void APIENTRY glVertexAttrib4f(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+GLAPI void APIENTRY glVertexAttrib4fv(GLuint index, const GLfloat *v);
+GLAPI void APIENTRY glVertexAttrib4iv(GLuint index, const GLint *v);
+GLAPI void APIENTRY glVertexAttrib4s(GLuint index, GLshort x, GLshort y, GLshort z, GLshort w);
+GLAPI void APIENTRY glVertexAttrib4sv(GLuint index, const GLshort *v);
+GLAPI void APIENTRY glVertexAttrib4ubv(GLuint index, const GLubyte *v);
+GLAPI void APIENTRY glVertexAttrib4uiv(GLuint index, const GLuint *v);
+GLAPI void APIENTRY glVertexAttrib4usv(GLuint index, const GLushort *v);
+#endif /* GL_VERSION_2_0 */
+
+#ifndef GL_EXT_blend_equation_separate
+#define GL_EXT_blend_equation_separate 1
+#define GL_BLEND_EQUATION_RGB_EXT 0x8009
+#define GL_BLEND_EQUATION_ALPHA_EXT 0x883D
+GLAPI void APIENTRY glBlendEquationSeparateEXT(GLenum modeRGB, GLenum modeAlpha);
+#endif
+
+#ifndef GL_ARB_draw_buffers
+#define GL_ARB_draw_buffers 1
+#define GL_MAX_DRAW_BUFFERS_ARB 0x8824
+#define GL_DRAW_BUFFER0_ARB 0x8825
+#define GL_DRAW_BUFFER1_ARB 0x8826
+#define GL_DRAW_BUFFER2_ARB 0x8827
+#define GL_DRAW_BUFFER3_ARB 0x8828
+GLAPI void APIENTRY glDrawBuffersARB(GLsizei n, const GLenum *bufs);
+#endif
+
+#ifndef GL_ATI_draw_buffers
+#define GL_ATI_draw_buffers 1
+#define GL_MAX_DRAW_BUFFERS_ATI 0x8824
+#define GL_DRAW_BUFFER0_ATI 0x8825
+GLAPI void APIENTRY glDrawBuffersATI(GLsizei n, const GLenum *bufs);
+#endif
+
 #ifndef GL_ARB_vertex_buffer_object
 #define GL_ARB_vertex_buffer_object 1
 typedef ptrdiff_t GLsizeiptrARB;

@@ -119,6 +119,8 @@ typedef uint32_t sgl_depth_t;
 #define SGL_MAX_PROGRAM_PARAMS 256
 #define SGL_MAX_PROGRAM_INSTRUCTIONS 1024
 #define SGL_MAX_PROGRAM_MATRICES 8
+/* The color outputs of a fragment (OpenGL 2.0 glDrawBuffers). */
+#define SGL_MAX_DRAW_BUFFERS 1
 #define SGL_PROGRAM_MATRIX_DEPTH 4
 #define SGL_SHINE_TABLE 256
 #define SGL_SHINE_CACHE 4
@@ -484,7 +486,7 @@ typedef struct sgl_attrib {
   GLclampf alpha_ref;
   /* OpenGL 1.4: the alpha factors (blend_src and blend_dst are those of
    * RGB), the constant color and the equation. */
-  GLenum blend_src_alpha, blend_dst_alpha, blend_eq;
+  GLenum blend_src_alpha, blend_dst_alpha, blend_eq, blend_eq_alpha;
   GLfloat blend_color[4];
   GLfloat clear_color[4], clear_index;
   GLboolean color_mask[4];

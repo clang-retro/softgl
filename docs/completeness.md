@@ -48,6 +48,8 @@ The status words are:
 | 1.4 | Depth textures, shadows, generated mipmaps, LOD bias | Done | |
 | 1.4 | Stencil wrap, mirrored repeat | Done | |
 | 1.5 | Buffer objects, occlusion queries, shadow functions | Done | `tests/gl15.c` |
+| 2.0 | Separate blend equations, `glDrawBuffers`, separate stencil, point sprites, any texture size | Done | `tests/gl20.c`. `GL_MAX_DRAW_BUFFERS` is 1. |
+| 2.0 | GLSL 1.10, shader and program objects | Missing | `GL_VERSION` is 1.5. |
 
 ## GLU
 

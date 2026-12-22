@@ -382,6 +382,13 @@ ATIFS = [
 ]
 EXTENSIONS += ATIFS
 
+# The OpenGL 2.0 functions that are not of GLSL (context.c).
+GL20 = [
+    ("void", "BlendEquationSeparate", "GLenum modeRGB, GLenum modeAlpha"),
+    ("void", "DrawBuffers", "GLsizei n, const GLenum *bufs"),
+]
+EXTENSIONS += GL20
+
 # Other names of the functions: the names of the ARB and EXT extensions
 # that became part of OpenGL. Each is exported and given by
 # wglGetProcAddress, and calls the entry of the core name.
@@ -469,6 +476,15 @@ ALIASES = dict(
        ("VertexAttrib4svNV", "VertexAttrib4svARB"),
        ("VertexAttrib4ubNV", "VertexAttrib4NubARB"),
        ("VertexAttrib4ubvNV", "VertexAttrib4NubvARB")]
+    # OpenGL 2.0: GL_EXT_blend_equation_separate, GL_ARB_draw_buffers,
+    # GL_ATI_draw_buffers, and the core names of the generic vertex
+    # attributes of GL_ARB_vertex_program.
+    + [("BlendEquationSeparateEXT", "BlendEquationSeparate"), ("DrawBuffersARB", "DrawBuffers"),
+       ("DrawBuffersATI", "DrawBuffers")]
+    + [(name[:-3], name) for _, name, _ in vertexattrib()]
+    + [(n, n + "ARB") for n in ("VertexAttribPointer", "EnableVertexAttribArray",
+                                "DisableVertexAttribArray", "GetVertexAttribdv", "GetVertexAttribfv",
+                                "GetVertexAttribiv", "GetVertexAttribPointerv")]
     # The names of the 3Dfx MiniGL for GL_SGIS_multitexture.
     + [("MTexCoord2fSGIS", "MultiTexCoord2fSGIS"), ("MTexCoord2fvSGIS", "MultiTexCoord2fvSGIS")])
 
@@ -531,6 +547,7 @@ POINTER_COUNTS = {
     ("Fogfv", "params"): "sgl_pname_count(pname)",
     ("PointParameterfv", "params"): "sgl_pname_count(pname)",
     ("LoadMatrixf", "m"): "16",
+    ("DrawBuffers", "bufs"): "n > 0 ? n : 0",
     ("MultMatrixf", "m"): "16",
     ("LoadTransposeMatrixf", "m"): "16",
     ("MultTransposeMatrixf", "m"): "16",

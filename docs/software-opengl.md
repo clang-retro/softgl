@@ -69,6 +69,10 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
     `GL_EXT_blend_subtract`, `GL_EXT_blend_func_separate` and
     `GL_NV_blend_square` (`glBlendColorEXT`, `glBlendEquationEXT` and
     `glBlendFuncSeparateEXT`)
+  - `GL_EXT_blend_equation_separate` (`glBlendEquationSeparateEXT`)
+  - `GL_ARB_draw_buffers` and `GL_ATI_draw_buffers`
+    (`glDrawBuffersARB`). There is one color output:
+    `GL_MAX_DRAW_BUFFERS_ARB` is 1.
   - `GL_EXT_stencil_wrap` and `GL_EXT_texture_lod_bias`
   - `GL_SGIS_generate_mipmap`
   - `GL_ARB_depth_texture` and `GL_ARB_shadow`
@@ -138,7 +142,12 @@ as `opengl32.dll` of Windows NT 4.0 exports them:
   their OpenGL 1.2 to 1.5 names, without the `ARB` or `EXT`
   suffix (for example `glActiveTexture`, `glDrawRangeElements`,
   `glTexImage3D`, `glCompressedTexImage2D`, `glBlendFuncSeparate` and
-  `glWindowPos2i`, `glBindBuffer` and `glBeginQuery`).
+  `glWindowPos2i`, `glBindBuffer` and `glBeginQuery`). The OpenGL 2.0
+  names are also there: `glBlendEquationSeparate`, `glDrawBuffers`, the
+  separate stencil functions, `glPointParameteri` and the generic
+  vertex attribute functions (`glVertexAttrib4f`,
+  `glVertexAttribPointer`, `glEnableVertexAttribArray` and the related
+  functions).
 - Vertices: immediate mode, vertex arrays, buffer objects (OpenGL
   1.5), display lists, evaluators (`glMap1`, `glMap2`, `glEvalMesh`)
   and rectangles.
@@ -890,6 +899,10 @@ values that OpenGL gives back:
   a shared context), the occlusion queries (also with the depth test,
   the alpha test and in a display list) and the eight shadow
   functions. The output is `PASS softgl gl15`.
+- `tests/gl20.c`: the OpenGL 2.0 functions that are not of GLSL: the
+  separate blend equations (also with `glPushAttrib`), `glDrawBuffers`
+  (also its errors and a display list) and the core names of the
+  generic vertex attributes. The output is `PASS softgl gl20`.
 - `tests/vprog.c`: the vertex programs: the parser and its errors,
   each instruction, the parameters and the state bindings, the
   program matrices, the generic attributes and their arrays, two-sided

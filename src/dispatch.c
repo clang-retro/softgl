@@ -4991,6 +4991,16 @@ static void APIENTRY nop_SetFragmentShaderConstantATI(GLuint dst, const GLfloat 
   (void)dst;
   (void)value;
 }
+/* Does nothing: no context is current (glBlendEquationSeparate). */
+static void APIENTRY nop_BlendEquationSeparate(GLenum modeRGB, GLenum modeAlpha) {
+  (void)modeRGB;
+  (void)modeAlpha;
+}
+/* Does nothing: no context is current (glDrawBuffers). */
+static void APIENTRY nop_DrawBuffers(GLsizei n, const GLenum *bufs) {
+  (void)n;
+  (void)bufs;
+}
 
 /* Records glCullFace in the display list that is compiled. */
 static void APIENTRY save_CullFace(GLenum mode) {
@@ -6030,6 +6040,20 @@ static void APIENTRY save_SetFragmentShaderConstantATI(GLuint dst, const GLfloat
   if (a) a[1].p = sgl_list_copy(value, (size_t)(4) * sizeof(GLfloat));
   if (sgl_list_executes()) sgl_SetFragmentShaderConstantATI(dst, value);
 }
+/* Records glBlendEquationSeparate in the display list that is compiled. */
+static void APIENTRY save_BlendEquationSeparate(GLenum modeRGB, GLenum modeAlpha) {
+  sgl_cell *a = sgl_list_add(SGL_OP_BlendEquationSeparate, 2);
+  if (a) a[0].u = modeRGB;
+  if (a) a[1].u = modeAlpha;
+  if (sgl_list_executes()) sgl_BlendEquationSeparate(modeRGB, modeAlpha);
+}
+/* Records glDrawBuffers in the display list that is compiled. */
+static void APIENTRY save_DrawBuffers(GLsizei n, const GLenum *bufs) {
+  sgl_cell *a = sgl_list_add(SGL_OP_DrawBuffers, 2);
+  if (a) a[0].i = n;
+  if (a) a[1].p = sgl_list_copy(bufs, (size_t)(n > 0 ? n : 0) * sizeof(GLenum));
+  if (sgl_list_executes()) sgl_DrawBuffers(n, bufs);
+}
 
 /* The table when no context is current. */
 const struct sgl_dispatch sgl_nop_table = {
@@ -6678,6 +6702,8 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_AlphaFragmentOp2ATI,
   nop_AlphaFragmentOp3ATI,
   nop_SetFragmentShaderConstantATI,
+  nop_BlendEquationSeparate,
+  nop_DrawBuffers,
 };
 
 /* The table for execution. */
@@ -7327,6 +7353,8 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_AlphaFragmentOp2ATI,
   sgl_AlphaFragmentOp3ATI,
   sgl_SetFragmentShaderConstantATI,
+  sgl_BlendEquationSeparate,
+  sgl_DrawBuffers,
 };
 
 /* The table for the compilation of a display list. */
@@ -7976,6 +8004,8 @@ const struct sgl_dispatch sgl_save_table = {
   sgl_AlphaFragmentOp2ATI,
   sgl_AlphaFragmentOp3ATI,
   save_SetFragmentShaderConstantATI,
+  save_BlendEquationSeparate,
+  save_DrawBuffers,
 };
 
 /* Plays the generated command with code op and arguments a back. */
@@ -8385,6 +8415,12 @@ void sgl_play_generated(int op, const sgl_cell *a) {
       break;
     case SGL_OP_SetFragmentShaderConstantATI:
       sgl_SetFragmentShaderConstantATI((GLuint)a[0].u, (const GLfloat *)a[1].p);
+      break;
+    case SGL_OP_BlendEquationSeparate:
+      sgl_BlendEquationSeparate((GLenum)a[0].u, (GLenum)a[1].u);
+      break;
+    case SGL_OP_DrawBuffers:
+      sgl_DrawBuffers((GLsizei)a[0].i, (const GLenum *)a[1].p);
       break;
     default:
       (void)a;
@@ -11286,6 +11322,16 @@ void APIENTRY glSetFragmentShaderConstantATI(GLuint dst, const GLfloat *value);
 void APIENTRY glSetFragmentShaderConstantATI(GLuint dst, const GLfloat *value) {
   SGL_DISPATCH->SetFragmentShaderConstantATI(dst, value);
 }
+void APIENTRY glBlendEquationSeparate(GLenum modeRGB, GLenum modeAlpha);
+/* glBlendEquationSeparate: an extension, which wglGetProcAddress gives. */
+void APIENTRY glBlendEquationSeparate(GLenum modeRGB, GLenum modeAlpha) {
+  SGL_DISPATCH->BlendEquationSeparate(modeRGB, modeAlpha);
+}
+void APIENTRY glDrawBuffers(GLsizei n, const GLenum *bufs);
+/* glDrawBuffers: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDrawBuffers(GLsizei n, const GLenum *bufs) {
+  SGL_DISPATCH->DrawBuffers(n, bufs);
+}
 void APIENTRY glActiveTextureARB(GLenum texture);
 /* glActiveTextureARB: the name of glActiveTexture in an extension. */
 void APIENTRY glActiveTextureARB(GLenum texture) {
@@ -11325,6 +11371,11 @@ void APIENTRY glBlendEquationEXT(GLenum mode);
 /* glBlendEquationEXT: the name of glBlendEquation in an extension. */
 void APIENTRY glBlendEquationEXT(GLenum mode) {
   SGL_DISPATCH->BlendEquation(mode);
+}
+void APIENTRY glBlendEquationSeparateEXT(GLenum modeRGB, GLenum modeAlpha);
+/* glBlendEquationSeparateEXT: the name of glBlendEquationSeparate in an extension. */
+void APIENTRY glBlendEquationSeparateEXT(GLenum modeRGB, GLenum modeAlpha) {
+  SGL_DISPATCH->BlendEquationSeparate(modeRGB, modeAlpha);
 }
 void APIENTRY glBlendFuncSeparateEXT(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlpha, GLenum dfactorAlpha);
 /* glBlendFuncSeparateEXT: the name of glBlendFuncSeparate in an extension. */
@@ -11496,10 +11547,30 @@ void APIENTRY glDeleteTexturesEXT(GLsizei n, const GLuint *textures);
 void APIENTRY glDeleteTexturesEXT(GLsizei n, const GLuint *textures) {
   SGL_DISPATCH->DeleteTextures(n, textures);
 }
+void APIENTRY glDisableVertexAttribArray(GLuint index);
+/* glDisableVertexAttribArray: the name of glDisableVertexAttribArrayARB in an extension. */
+void APIENTRY glDisableVertexAttribArray(GLuint index) {
+  SGL_DISPATCH->DisableVertexAttribArrayARB(index);
+}
+void APIENTRY glDrawBuffersARB(GLsizei n, const GLenum *bufs);
+/* glDrawBuffersARB: the name of glDrawBuffers in an extension. */
+void APIENTRY glDrawBuffersARB(GLsizei n, const GLenum *bufs) {
+  SGL_DISPATCH->DrawBuffers(n, bufs);
+}
+void APIENTRY glDrawBuffersATI(GLsizei n, const GLenum *bufs);
+/* glDrawBuffersATI: the name of glDrawBuffers in an extension. */
+void APIENTRY glDrawBuffersATI(GLsizei n, const GLenum *bufs) {
+  SGL_DISPATCH->DrawBuffers(n, bufs);
+}
 void APIENTRY glDrawRangeElementsEXT(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices);
 /* glDrawRangeElementsEXT: the name of glDrawRangeElements in an extension. */
 void APIENTRY glDrawRangeElementsEXT(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices) {
   SGL_DISPATCH->DrawRangeElements(mode, start, end, count, type, indices);
+}
+void APIENTRY glEnableVertexAttribArray(GLuint index);
+/* glEnableVertexAttribArray: the name of glEnableVertexAttribArrayARB in an extension. */
+void APIENTRY glEnableVertexAttribArray(GLuint index) {
+  SGL_DISPATCH->EnableVertexAttribArrayARB(index);
 }
 void APIENTRY glEndQueryARB(GLenum target);
 /* glEndQueryARB: the name of glEndQuery in an extension. */
@@ -11666,20 +11737,40 @@ void APIENTRY glGetSeparableFilterEXT(GLenum target, GLenum format, GLenum type,
 void APIENTRY glGetSeparableFilterEXT(GLenum target, GLenum format, GLenum type, void *row, void *column, void *span) {
   SGL_DISPATCH->GetSeparableFilter(target, format, type, row, column, span);
 }
+void APIENTRY glGetVertexAttribPointerv(GLuint index, GLenum pname, void **pointer);
+/* glGetVertexAttribPointerv: the name of glGetVertexAttribPointervARB in an extension. */
+void APIENTRY glGetVertexAttribPointerv(GLuint index, GLenum pname, void **pointer) {
+  SGL_DISPATCH->GetVertexAttribPointervARB(index, pname, pointer);
+}
 void APIENTRY glGetVertexAttribPointervNV(GLuint index, GLenum pname, void **pointer);
 /* glGetVertexAttribPointervNV: the name of glGetVertexAttribPointervARB in an extension. */
 void APIENTRY glGetVertexAttribPointervNV(GLuint index, GLenum pname, void **pointer) {
   SGL_DISPATCH->GetVertexAttribPointervARB(index, pname, pointer);
+}
+void APIENTRY glGetVertexAttribdv(GLuint index, GLenum pname, GLdouble *params);
+/* glGetVertexAttribdv: the name of glGetVertexAttribdvARB in an extension. */
+void APIENTRY glGetVertexAttribdv(GLuint index, GLenum pname, GLdouble *params) {
+  SGL_DISPATCH->GetVertexAttribdvARB(index, pname, params);
 }
 void APIENTRY glGetVertexAttribdvNV(GLuint index, GLenum pname, GLdouble *params);
 /* glGetVertexAttribdvNV: the name of glGetVertexAttribdvARB in an extension. */
 void APIENTRY glGetVertexAttribdvNV(GLuint index, GLenum pname, GLdouble *params) {
   SGL_DISPATCH->GetVertexAttribdvARB(index, pname, params);
 }
+void APIENTRY glGetVertexAttribfv(GLuint index, GLenum pname, GLfloat *params);
+/* glGetVertexAttribfv: the name of glGetVertexAttribfvARB in an extension. */
+void APIENTRY glGetVertexAttribfv(GLuint index, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetVertexAttribfvARB(index, pname, params);
+}
 void APIENTRY glGetVertexAttribfvNV(GLuint index, GLenum pname, GLfloat *params);
 /* glGetVertexAttribfvNV: the name of glGetVertexAttribfvARB in an extension. */
 void APIENTRY glGetVertexAttribfvNV(GLuint index, GLenum pname, GLfloat *params) {
   SGL_DISPATCH->GetVertexAttribfvARB(index, pname, params);
+}
+void APIENTRY glGetVertexAttribiv(GLuint index, GLenum pname, GLint *params);
+/* glGetVertexAttribiv: the name of glGetVertexAttribivARB in an extension. */
+void APIENTRY glGetVertexAttribiv(GLuint index, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetVertexAttribivARB(index, pname, params);
 }
 void APIENTRY glGetVertexAttribivNV(GLuint index, GLenum pname, GLint *params);
 /* glGetVertexAttribivNV: the name of glGetVertexAttribivARB in an extension. */
@@ -12091,120 +12182,285 @@ GLboolean APIENTRY glUnmapBufferARB(GLenum target);
 GLboolean APIENTRY glUnmapBufferARB(GLenum target) {
   return SGL_DISPATCH->UnmapBuffer(target);
 }
+void APIENTRY glVertexAttrib1d(GLuint index, GLdouble x);
+/* glVertexAttrib1d: the name of glVertexAttrib1dARB in an extension. */
+void APIENTRY glVertexAttrib1d(GLuint index, GLdouble x) {
+  SGL_DISPATCH->VertexAttrib1dARB(index, x);
+}
 void APIENTRY glVertexAttrib1dNV(GLuint index, GLdouble x);
 /* glVertexAttrib1dNV: the name of glVertexAttrib1dARB in an extension. */
 void APIENTRY glVertexAttrib1dNV(GLuint index, GLdouble x) {
   SGL_DISPATCH->VertexAttrib1dARB(index, x);
+}
+void APIENTRY glVertexAttrib1dv(GLuint index, const GLdouble *v);
+/* glVertexAttrib1dv: the name of glVertexAttrib1dvARB in an extension. */
+void APIENTRY glVertexAttrib1dv(GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttrib1dvARB(index, v);
 }
 void APIENTRY glVertexAttrib1dvNV(GLuint index, const GLdouble *v);
 /* glVertexAttrib1dvNV: the name of glVertexAttrib1dvARB in an extension. */
 void APIENTRY glVertexAttrib1dvNV(GLuint index, const GLdouble *v) {
   SGL_DISPATCH->VertexAttrib1dvARB(index, v);
 }
+void APIENTRY glVertexAttrib1f(GLuint index, GLfloat x);
+/* glVertexAttrib1f: the name of glVertexAttrib1fARB in an extension. */
+void APIENTRY glVertexAttrib1f(GLuint index, GLfloat x) {
+  SGL_DISPATCH->VertexAttrib1fARB(index, x);
+}
 void APIENTRY glVertexAttrib1fNV(GLuint index, GLfloat x);
 /* glVertexAttrib1fNV: the name of glVertexAttrib1fARB in an extension. */
 void APIENTRY glVertexAttrib1fNV(GLuint index, GLfloat x) {
   SGL_DISPATCH->VertexAttrib1fARB(index, x);
+}
+void APIENTRY glVertexAttrib1fv(GLuint index, const GLfloat *v);
+/* glVertexAttrib1fv: the name of glVertexAttrib1fvARB in an extension. */
+void APIENTRY glVertexAttrib1fv(GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttrib1fvARB(index, v);
 }
 void APIENTRY glVertexAttrib1fvNV(GLuint index, const GLfloat *v);
 /* glVertexAttrib1fvNV: the name of glVertexAttrib1fvARB in an extension. */
 void APIENTRY glVertexAttrib1fvNV(GLuint index, const GLfloat *v) {
   SGL_DISPATCH->VertexAttrib1fvARB(index, v);
 }
+void APIENTRY glVertexAttrib1s(GLuint index, GLshort x);
+/* glVertexAttrib1s: the name of glVertexAttrib1sARB in an extension. */
+void APIENTRY glVertexAttrib1s(GLuint index, GLshort x) {
+  SGL_DISPATCH->VertexAttrib1sARB(index, x);
+}
 void APIENTRY glVertexAttrib1sNV(GLuint index, GLshort x);
 /* glVertexAttrib1sNV: the name of glVertexAttrib1sARB in an extension. */
 void APIENTRY glVertexAttrib1sNV(GLuint index, GLshort x) {
   SGL_DISPATCH->VertexAttrib1sARB(index, x);
+}
+void APIENTRY glVertexAttrib1sv(GLuint index, const GLshort *v);
+/* glVertexAttrib1sv: the name of glVertexAttrib1svARB in an extension. */
+void APIENTRY glVertexAttrib1sv(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib1svARB(index, v);
 }
 void APIENTRY glVertexAttrib1svNV(GLuint index, const GLshort *v);
 /* glVertexAttrib1svNV: the name of glVertexAttrib1svARB in an extension. */
 void APIENTRY glVertexAttrib1svNV(GLuint index, const GLshort *v) {
   SGL_DISPATCH->VertexAttrib1svARB(index, v);
 }
+void APIENTRY glVertexAttrib2d(GLuint index, GLdouble x, GLdouble y);
+/* glVertexAttrib2d: the name of glVertexAttrib2dARB in an extension. */
+void APIENTRY glVertexAttrib2d(GLuint index, GLdouble x, GLdouble y) {
+  SGL_DISPATCH->VertexAttrib2dARB(index, x, y);
+}
 void APIENTRY glVertexAttrib2dNV(GLuint index, GLdouble x, GLdouble y);
 /* glVertexAttrib2dNV: the name of glVertexAttrib2dARB in an extension. */
 void APIENTRY glVertexAttrib2dNV(GLuint index, GLdouble x, GLdouble y) {
   SGL_DISPATCH->VertexAttrib2dARB(index, x, y);
+}
+void APIENTRY glVertexAttrib2dv(GLuint index, const GLdouble *v);
+/* glVertexAttrib2dv: the name of glVertexAttrib2dvARB in an extension. */
+void APIENTRY glVertexAttrib2dv(GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttrib2dvARB(index, v);
 }
 void APIENTRY glVertexAttrib2dvNV(GLuint index, const GLdouble *v);
 /* glVertexAttrib2dvNV: the name of glVertexAttrib2dvARB in an extension. */
 void APIENTRY glVertexAttrib2dvNV(GLuint index, const GLdouble *v) {
   SGL_DISPATCH->VertexAttrib2dvARB(index, v);
 }
+void APIENTRY glVertexAttrib2f(GLuint index, GLfloat x, GLfloat y);
+/* glVertexAttrib2f: the name of glVertexAttrib2fARB in an extension. */
+void APIENTRY glVertexAttrib2f(GLuint index, GLfloat x, GLfloat y) {
+  SGL_DISPATCH->VertexAttrib2fARB(index, x, y);
+}
 void APIENTRY glVertexAttrib2fNV(GLuint index, GLfloat x, GLfloat y);
 /* glVertexAttrib2fNV: the name of glVertexAttrib2fARB in an extension. */
 void APIENTRY glVertexAttrib2fNV(GLuint index, GLfloat x, GLfloat y) {
   SGL_DISPATCH->VertexAttrib2fARB(index, x, y);
+}
+void APIENTRY glVertexAttrib2fv(GLuint index, const GLfloat *v);
+/* glVertexAttrib2fv: the name of glVertexAttrib2fvARB in an extension. */
+void APIENTRY glVertexAttrib2fv(GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttrib2fvARB(index, v);
 }
 void APIENTRY glVertexAttrib2fvNV(GLuint index, const GLfloat *v);
 /* glVertexAttrib2fvNV: the name of glVertexAttrib2fvARB in an extension. */
 void APIENTRY glVertexAttrib2fvNV(GLuint index, const GLfloat *v) {
   SGL_DISPATCH->VertexAttrib2fvARB(index, v);
 }
+void APIENTRY glVertexAttrib2s(GLuint index, GLshort x, GLshort y);
+/* glVertexAttrib2s: the name of glVertexAttrib2sARB in an extension. */
+void APIENTRY glVertexAttrib2s(GLuint index, GLshort x, GLshort y) {
+  SGL_DISPATCH->VertexAttrib2sARB(index, x, y);
+}
 void APIENTRY glVertexAttrib2sNV(GLuint index, GLshort x, GLshort y);
 /* glVertexAttrib2sNV: the name of glVertexAttrib2sARB in an extension. */
 void APIENTRY glVertexAttrib2sNV(GLuint index, GLshort x, GLshort y) {
   SGL_DISPATCH->VertexAttrib2sARB(index, x, y);
+}
+void APIENTRY glVertexAttrib2sv(GLuint index, const GLshort *v);
+/* glVertexAttrib2sv: the name of glVertexAttrib2svARB in an extension. */
+void APIENTRY glVertexAttrib2sv(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib2svARB(index, v);
 }
 void APIENTRY glVertexAttrib2svNV(GLuint index, const GLshort *v);
 /* glVertexAttrib2svNV: the name of glVertexAttrib2svARB in an extension. */
 void APIENTRY glVertexAttrib2svNV(GLuint index, const GLshort *v) {
   SGL_DISPATCH->VertexAttrib2svARB(index, v);
 }
+void APIENTRY glVertexAttrib3d(GLuint index, GLdouble x, GLdouble y, GLdouble z);
+/* glVertexAttrib3d: the name of glVertexAttrib3dARB in an extension. */
+void APIENTRY glVertexAttrib3d(GLuint index, GLdouble x, GLdouble y, GLdouble z) {
+  SGL_DISPATCH->VertexAttrib3dARB(index, x, y, z);
+}
 void APIENTRY glVertexAttrib3dNV(GLuint index, GLdouble x, GLdouble y, GLdouble z);
 /* glVertexAttrib3dNV: the name of glVertexAttrib3dARB in an extension. */
 void APIENTRY glVertexAttrib3dNV(GLuint index, GLdouble x, GLdouble y, GLdouble z) {
   SGL_DISPATCH->VertexAttrib3dARB(index, x, y, z);
+}
+void APIENTRY glVertexAttrib3dv(GLuint index, const GLdouble *v);
+/* glVertexAttrib3dv: the name of glVertexAttrib3dvARB in an extension. */
+void APIENTRY glVertexAttrib3dv(GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttrib3dvARB(index, v);
 }
 void APIENTRY glVertexAttrib3dvNV(GLuint index, const GLdouble *v);
 /* glVertexAttrib3dvNV: the name of glVertexAttrib3dvARB in an extension. */
 void APIENTRY glVertexAttrib3dvNV(GLuint index, const GLdouble *v) {
   SGL_DISPATCH->VertexAttrib3dvARB(index, v);
 }
+void APIENTRY glVertexAttrib3f(GLuint index, GLfloat x, GLfloat y, GLfloat z);
+/* glVertexAttrib3f: the name of glVertexAttrib3fARB in an extension. */
+void APIENTRY glVertexAttrib3f(GLuint index, GLfloat x, GLfloat y, GLfloat z) {
+  SGL_DISPATCH->VertexAttrib3fARB(index, x, y, z);
+}
 void APIENTRY glVertexAttrib3fNV(GLuint index, GLfloat x, GLfloat y, GLfloat z);
 /* glVertexAttrib3fNV: the name of glVertexAttrib3fARB in an extension. */
 void APIENTRY glVertexAttrib3fNV(GLuint index, GLfloat x, GLfloat y, GLfloat z) {
   SGL_DISPATCH->VertexAttrib3fARB(index, x, y, z);
+}
+void APIENTRY glVertexAttrib3fv(GLuint index, const GLfloat *v);
+/* glVertexAttrib3fv: the name of glVertexAttrib3fvARB in an extension. */
+void APIENTRY glVertexAttrib3fv(GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttrib3fvARB(index, v);
 }
 void APIENTRY glVertexAttrib3fvNV(GLuint index, const GLfloat *v);
 /* glVertexAttrib3fvNV: the name of glVertexAttrib3fvARB in an extension. */
 void APIENTRY glVertexAttrib3fvNV(GLuint index, const GLfloat *v) {
   SGL_DISPATCH->VertexAttrib3fvARB(index, v);
 }
+void APIENTRY glVertexAttrib3s(GLuint index, GLshort x, GLshort y, GLshort z);
+/* glVertexAttrib3s: the name of glVertexAttrib3sARB in an extension. */
+void APIENTRY glVertexAttrib3s(GLuint index, GLshort x, GLshort y, GLshort z) {
+  SGL_DISPATCH->VertexAttrib3sARB(index, x, y, z);
+}
 void APIENTRY glVertexAttrib3sNV(GLuint index, GLshort x, GLshort y, GLshort z);
 /* glVertexAttrib3sNV: the name of glVertexAttrib3sARB in an extension. */
 void APIENTRY glVertexAttrib3sNV(GLuint index, GLshort x, GLshort y, GLshort z) {
   SGL_DISPATCH->VertexAttrib3sARB(index, x, y, z);
+}
+void APIENTRY glVertexAttrib3sv(GLuint index, const GLshort *v);
+/* glVertexAttrib3sv: the name of glVertexAttrib3svARB in an extension. */
+void APIENTRY glVertexAttrib3sv(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib3svARB(index, v);
 }
 void APIENTRY glVertexAttrib3svNV(GLuint index, const GLshort *v);
 /* glVertexAttrib3svNV: the name of glVertexAttrib3svARB in an extension. */
 void APIENTRY glVertexAttrib3svNV(GLuint index, const GLshort *v) {
   SGL_DISPATCH->VertexAttrib3svARB(index, v);
 }
+void APIENTRY glVertexAttrib4Nbv(GLuint index, const GLbyte *v);
+/* glVertexAttrib4Nbv: the name of glVertexAttrib4NbvARB in an extension. */
+void APIENTRY glVertexAttrib4Nbv(GLuint index, const GLbyte *v) {
+  SGL_DISPATCH->VertexAttrib4NbvARB(index, v);
+}
+void APIENTRY glVertexAttrib4Niv(GLuint index, const GLint *v);
+/* glVertexAttrib4Niv: the name of glVertexAttrib4NivARB in an extension. */
+void APIENTRY glVertexAttrib4Niv(GLuint index, const GLint *v) {
+  SGL_DISPATCH->VertexAttrib4NivARB(index, v);
+}
+void APIENTRY glVertexAttrib4Nsv(GLuint index, const GLshort *v);
+/* glVertexAttrib4Nsv: the name of glVertexAttrib4NsvARB in an extension. */
+void APIENTRY glVertexAttrib4Nsv(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib4NsvARB(index, v);
+}
+void APIENTRY glVertexAttrib4Nub(GLuint index, GLubyte x, GLubyte y, GLubyte z, GLubyte w);
+/* glVertexAttrib4Nub: the name of glVertexAttrib4NubARB in an extension. */
+void APIENTRY glVertexAttrib4Nub(GLuint index, GLubyte x, GLubyte y, GLubyte z, GLubyte w) {
+  SGL_DISPATCH->VertexAttrib4NubARB(index, x, y, z, w);
+}
+void APIENTRY glVertexAttrib4Nubv(GLuint index, const GLubyte *v);
+/* glVertexAttrib4Nubv: the name of glVertexAttrib4NubvARB in an extension. */
+void APIENTRY glVertexAttrib4Nubv(GLuint index, const GLubyte *v) {
+  SGL_DISPATCH->VertexAttrib4NubvARB(index, v);
+}
+void APIENTRY glVertexAttrib4Nuiv(GLuint index, const GLuint *v);
+/* glVertexAttrib4Nuiv: the name of glVertexAttrib4NuivARB in an extension. */
+void APIENTRY glVertexAttrib4Nuiv(GLuint index, const GLuint *v) {
+  SGL_DISPATCH->VertexAttrib4NuivARB(index, v);
+}
+void APIENTRY glVertexAttrib4Nusv(GLuint index, const GLushort *v);
+/* glVertexAttrib4Nusv: the name of glVertexAttrib4NusvARB in an extension. */
+void APIENTRY glVertexAttrib4Nusv(GLuint index, const GLushort *v) {
+  SGL_DISPATCH->VertexAttrib4NusvARB(index, v);
+}
+void APIENTRY glVertexAttrib4bv(GLuint index, const GLbyte *v);
+/* glVertexAttrib4bv: the name of glVertexAttrib4bvARB in an extension. */
+void APIENTRY glVertexAttrib4bv(GLuint index, const GLbyte *v) {
+  SGL_DISPATCH->VertexAttrib4bvARB(index, v);
+}
+void APIENTRY glVertexAttrib4d(GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w);
+/* glVertexAttrib4d: the name of glVertexAttrib4dARB in an extension. */
+void APIENTRY glVertexAttrib4d(GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w) {
+  SGL_DISPATCH->VertexAttrib4dARB(index, x, y, z, w);
+}
 void APIENTRY glVertexAttrib4dNV(GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w);
 /* glVertexAttrib4dNV: the name of glVertexAttrib4dARB in an extension. */
 void APIENTRY glVertexAttrib4dNV(GLuint index, GLdouble x, GLdouble y, GLdouble z, GLdouble w) {
   SGL_DISPATCH->VertexAttrib4dARB(index, x, y, z, w);
+}
+void APIENTRY glVertexAttrib4dv(GLuint index, const GLdouble *v);
+/* glVertexAttrib4dv: the name of glVertexAttrib4dvARB in an extension. */
+void APIENTRY glVertexAttrib4dv(GLuint index, const GLdouble *v) {
+  SGL_DISPATCH->VertexAttrib4dvARB(index, v);
 }
 void APIENTRY glVertexAttrib4dvNV(GLuint index, const GLdouble *v);
 /* glVertexAttrib4dvNV: the name of glVertexAttrib4dvARB in an extension. */
 void APIENTRY glVertexAttrib4dvNV(GLuint index, const GLdouble *v) {
   SGL_DISPATCH->VertexAttrib4dvARB(index, v);
 }
+void APIENTRY glVertexAttrib4f(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+/* glVertexAttrib4f: the name of glVertexAttrib4fARB in an extension. */
+void APIENTRY glVertexAttrib4f(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
+  SGL_DISPATCH->VertexAttrib4fARB(index, x, y, z, w);
+}
 void APIENTRY glVertexAttrib4fNV(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
 /* glVertexAttrib4fNV: the name of glVertexAttrib4fARB in an extension. */
 void APIENTRY glVertexAttrib4fNV(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
   SGL_DISPATCH->VertexAttrib4fARB(index, x, y, z, w);
+}
+void APIENTRY glVertexAttrib4fv(GLuint index, const GLfloat *v);
+/* glVertexAttrib4fv: the name of glVertexAttrib4fvARB in an extension. */
+void APIENTRY glVertexAttrib4fv(GLuint index, const GLfloat *v) {
+  SGL_DISPATCH->VertexAttrib4fvARB(index, v);
 }
 void APIENTRY glVertexAttrib4fvNV(GLuint index, const GLfloat *v);
 /* glVertexAttrib4fvNV: the name of glVertexAttrib4fvARB in an extension. */
 void APIENTRY glVertexAttrib4fvNV(GLuint index, const GLfloat *v) {
   SGL_DISPATCH->VertexAttrib4fvARB(index, v);
 }
+void APIENTRY glVertexAttrib4iv(GLuint index, const GLint *v);
+/* glVertexAttrib4iv: the name of glVertexAttrib4ivARB in an extension. */
+void APIENTRY glVertexAttrib4iv(GLuint index, const GLint *v) {
+  SGL_DISPATCH->VertexAttrib4ivARB(index, v);
+}
+void APIENTRY glVertexAttrib4s(GLuint index, GLshort x, GLshort y, GLshort z, GLshort w);
+/* glVertexAttrib4s: the name of glVertexAttrib4sARB in an extension. */
+void APIENTRY glVertexAttrib4s(GLuint index, GLshort x, GLshort y, GLshort z, GLshort w) {
+  SGL_DISPATCH->VertexAttrib4sARB(index, x, y, z, w);
+}
 void APIENTRY glVertexAttrib4sNV(GLuint index, GLshort x, GLshort y, GLshort z, GLshort w);
 /* glVertexAttrib4sNV: the name of glVertexAttrib4sARB in an extension. */
 void APIENTRY glVertexAttrib4sNV(GLuint index, GLshort x, GLshort y, GLshort z, GLshort w) {
   SGL_DISPATCH->VertexAttrib4sARB(index, x, y, z, w);
+}
+void APIENTRY glVertexAttrib4sv(GLuint index, const GLshort *v);
+/* glVertexAttrib4sv: the name of glVertexAttrib4svARB in an extension. */
+void APIENTRY glVertexAttrib4sv(GLuint index, const GLshort *v) {
+  SGL_DISPATCH->VertexAttrib4svARB(index, v);
 }
 void APIENTRY glVertexAttrib4svNV(GLuint index, const GLshort *v);
 /* glVertexAttrib4svNV: the name of glVertexAttrib4svARB in an extension. */
@@ -12216,10 +12472,30 @@ void APIENTRY glVertexAttrib4ubNV(GLuint index, GLubyte x, GLubyte y, GLubyte z,
 void APIENTRY glVertexAttrib4ubNV(GLuint index, GLubyte x, GLubyte y, GLubyte z, GLubyte w) {
   SGL_DISPATCH->VertexAttrib4NubARB(index, x, y, z, w);
 }
+void APIENTRY glVertexAttrib4ubv(GLuint index, const GLubyte *v);
+/* glVertexAttrib4ubv: the name of glVertexAttrib4ubvARB in an extension. */
+void APIENTRY glVertexAttrib4ubv(GLuint index, const GLubyte *v) {
+  SGL_DISPATCH->VertexAttrib4ubvARB(index, v);
+}
 void APIENTRY glVertexAttrib4ubvNV(GLuint index, const GLubyte *v);
 /* glVertexAttrib4ubvNV: the name of glVertexAttrib4NubvARB in an extension. */
 void APIENTRY glVertexAttrib4ubvNV(GLuint index, const GLubyte *v) {
   SGL_DISPATCH->VertexAttrib4NubvARB(index, v);
+}
+void APIENTRY glVertexAttrib4uiv(GLuint index, const GLuint *v);
+/* glVertexAttrib4uiv: the name of glVertexAttrib4uivARB in an extension. */
+void APIENTRY glVertexAttrib4uiv(GLuint index, const GLuint *v) {
+  SGL_DISPATCH->VertexAttrib4uivARB(index, v);
+}
+void APIENTRY glVertexAttrib4usv(GLuint index, const GLushort *v);
+/* glVertexAttrib4usv: the name of glVertexAttrib4usvARB in an extension. */
+void APIENTRY glVertexAttrib4usv(GLuint index, const GLushort *v) {
+  SGL_DISPATCH->VertexAttrib4usvARB(index, v);
+}
+void APIENTRY glVertexAttribPointer(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer);
+/* glVertexAttribPointer: the name of glVertexAttribPointerARB in an extension. */
+void APIENTRY glVertexAttribPointer(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer) {
+  SGL_DISPATCH->VertexAttribPointerARB(index, size, type, normalized, stride, pointer);
 }
 void APIENTRY glWindowPos2dARB(GLdouble x, GLdouble y);
 /* glWindowPos2dARB: the name of glWindowPos2d in an extension. */
@@ -12613,6 +12889,8 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glAlphaFragmentOp2ATI", (void (*)(void))glAlphaFragmentOp2ATI},
   {"glAlphaFragmentOp3ATI", (void (*)(void))glAlphaFragmentOp3ATI},
   {"glSetFragmentShaderConstantATI", (void (*)(void))glSetFragmentShaderConstantATI},
+  {"glBlendEquationSeparate", (void (*)(void))glBlendEquationSeparate},
+  {"glDrawBuffers", (void (*)(void))glDrawBuffers},
   {"glActiveTextureARB", (void (*)(void))glActiveTextureARB},
   {"glAreTexturesResidentEXT", (void (*)(void))glAreTexturesResidentEXT},
   {"glBeginQueryARB", (void (*)(void))glBeginQueryARB},
@@ -12621,6 +12899,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glBindTextureEXT", (void (*)(void))glBindTextureEXT},
   {"glBlendColorEXT", (void (*)(void))glBlendColorEXT},
   {"glBlendEquationEXT", (void (*)(void))glBlendEquationEXT},
+  {"glBlendEquationSeparateEXT", (void (*)(void))glBlendEquationSeparateEXT},
   {"glBlendFuncSeparateEXT", (void (*)(void))glBlendFuncSeparateEXT},
   {"glBufferDataARB", (void (*)(void))glBufferDataARB},
   {"glBufferSubDataARB", (void (*)(void))glBufferSubDataARB},
@@ -12655,7 +12934,11 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glDeleteProgramsNV", (void (*)(void))glDeleteProgramsNV},
   {"glDeleteQueriesARB", (void (*)(void))glDeleteQueriesARB},
   {"glDeleteTexturesEXT", (void (*)(void))glDeleteTexturesEXT},
+  {"glDisableVertexAttribArray", (void (*)(void))glDisableVertexAttribArray},
+  {"glDrawBuffersARB", (void (*)(void))glDrawBuffersARB},
+  {"glDrawBuffersATI", (void (*)(void))glDrawBuffersATI},
   {"glDrawRangeElementsEXT", (void (*)(void))glDrawRangeElementsEXT},
+  {"glEnableVertexAttribArray", (void (*)(void))glEnableVertexAttribArray},
   {"glEndQueryARB", (void (*)(void))glEndQueryARB},
   {"glFogCoordPointerEXT", (void (*)(void))glFogCoordPointerEXT},
   {"glFogCoorddEXT", (void (*)(void))glFogCoorddEXT},
@@ -12689,9 +12972,13 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetQueryObjectuivARB", (void (*)(void))glGetQueryObjectuivARB},
   {"glGetQueryivARB", (void (*)(void))glGetQueryivARB},
   {"glGetSeparableFilterEXT", (void (*)(void))glGetSeparableFilterEXT},
+  {"glGetVertexAttribPointerv", (void (*)(void))glGetVertexAttribPointerv},
   {"glGetVertexAttribPointervNV", (void (*)(void))glGetVertexAttribPointervNV},
+  {"glGetVertexAttribdv", (void (*)(void))glGetVertexAttribdv},
   {"glGetVertexAttribdvNV", (void (*)(void))glGetVertexAttribdvNV},
+  {"glGetVertexAttribfv", (void (*)(void))glGetVertexAttribfv},
   {"glGetVertexAttribfvNV", (void (*)(void))glGetVertexAttribfvNV},
+  {"glGetVertexAttribiv", (void (*)(void))glGetVertexAttribiv},
   {"glGetVertexAttribivNV", (void (*)(void))glGetVertexAttribivNV},
   {"glHistogramEXT", (void (*)(void))glHistogramEXT},
   {"glIsBufferARB", (void (*)(void))glIsBufferARB},
@@ -12774,32 +13061,69 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glTexSubImage2DEXT", (void (*)(void))glTexSubImage2DEXT},
   {"glTexSubImage3DEXT", (void (*)(void))glTexSubImage3DEXT},
   {"glUnmapBufferARB", (void (*)(void))glUnmapBufferARB},
+  {"glVertexAttrib1d", (void (*)(void))glVertexAttrib1d},
   {"glVertexAttrib1dNV", (void (*)(void))glVertexAttrib1dNV},
+  {"glVertexAttrib1dv", (void (*)(void))glVertexAttrib1dv},
   {"glVertexAttrib1dvNV", (void (*)(void))glVertexAttrib1dvNV},
+  {"glVertexAttrib1f", (void (*)(void))glVertexAttrib1f},
   {"glVertexAttrib1fNV", (void (*)(void))glVertexAttrib1fNV},
+  {"glVertexAttrib1fv", (void (*)(void))glVertexAttrib1fv},
   {"glVertexAttrib1fvNV", (void (*)(void))glVertexAttrib1fvNV},
+  {"glVertexAttrib1s", (void (*)(void))glVertexAttrib1s},
   {"glVertexAttrib1sNV", (void (*)(void))glVertexAttrib1sNV},
+  {"glVertexAttrib1sv", (void (*)(void))glVertexAttrib1sv},
   {"glVertexAttrib1svNV", (void (*)(void))glVertexAttrib1svNV},
+  {"glVertexAttrib2d", (void (*)(void))glVertexAttrib2d},
   {"glVertexAttrib2dNV", (void (*)(void))glVertexAttrib2dNV},
+  {"glVertexAttrib2dv", (void (*)(void))glVertexAttrib2dv},
   {"glVertexAttrib2dvNV", (void (*)(void))glVertexAttrib2dvNV},
+  {"glVertexAttrib2f", (void (*)(void))glVertexAttrib2f},
   {"glVertexAttrib2fNV", (void (*)(void))glVertexAttrib2fNV},
+  {"glVertexAttrib2fv", (void (*)(void))glVertexAttrib2fv},
   {"glVertexAttrib2fvNV", (void (*)(void))glVertexAttrib2fvNV},
+  {"glVertexAttrib2s", (void (*)(void))glVertexAttrib2s},
   {"glVertexAttrib2sNV", (void (*)(void))glVertexAttrib2sNV},
+  {"glVertexAttrib2sv", (void (*)(void))glVertexAttrib2sv},
   {"glVertexAttrib2svNV", (void (*)(void))glVertexAttrib2svNV},
+  {"glVertexAttrib3d", (void (*)(void))glVertexAttrib3d},
   {"glVertexAttrib3dNV", (void (*)(void))glVertexAttrib3dNV},
+  {"glVertexAttrib3dv", (void (*)(void))glVertexAttrib3dv},
   {"glVertexAttrib3dvNV", (void (*)(void))glVertexAttrib3dvNV},
+  {"glVertexAttrib3f", (void (*)(void))glVertexAttrib3f},
   {"glVertexAttrib3fNV", (void (*)(void))glVertexAttrib3fNV},
+  {"glVertexAttrib3fv", (void (*)(void))glVertexAttrib3fv},
   {"glVertexAttrib3fvNV", (void (*)(void))glVertexAttrib3fvNV},
+  {"glVertexAttrib3s", (void (*)(void))glVertexAttrib3s},
   {"glVertexAttrib3sNV", (void (*)(void))glVertexAttrib3sNV},
+  {"glVertexAttrib3sv", (void (*)(void))glVertexAttrib3sv},
   {"glVertexAttrib3svNV", (void (*)(void))glVertexAttrib3svNV},
+  {"glVertexAttrib4Nbv", (void (*)(void))glVertexAttrib4Nbv},
+  {"glVertexAttrib4Niv", (void (*)(void))glVertexAttrib4Niv},
+  {"glVertexAttrib4Nsv", (void (*)(void))glVertexAttrib4Nsv},
+  {"glVertexAttrib4Nub", (void (*)(void))glVertexAttrib4Nub},
+  {"glVertexAttrib4Nubv", (void (*)(void))glVertexAttrib4Nubv},
+  {"glVertexAttrib4Nuiv", (void (*)(void))glVertexAttrib4Nuiv},
+  {"glVertexAttrib4Nusv", (void (*)(void))glVertexAttrib4Nusv},
+  {"glVertexAttrib4bv", (void (*)(void))glVertexAttrib4bv},
+  {"glVertexAttrib4d", (void (*)(void))glVertexAttrib4d},
   {"glVertexAttrib4dNV", (void (*)(void))glVertexAttrib4dNV},
+  {"glVertexAttrib4dv", (void (*)(void))glVertexAttrib4dv},
   {"glVertexAttrib4dvNV", (void (*)(void))glVertexAttrib4dvNV},
+  {"glVertexAttrib4f", (void (*)(void))glVertexAttrib4f},
   {"glVertexAttrib4fNV", (void (*)(void))glVertexAttrib4fNV},
+  {"glVertexAttrib4fv", (void (*)(void))glVertexAttrib4fv},
   {"glVertexAttrib4fvNV", (void (*)(void))glVertexAttrib4fvNV},
+  {"glVertexAttrib4iv", (void (*)(void))glVertexAttrib4iv},
+  {"glVertexAttrib4s", (void (*)(void))glVertexAttrib4s},
   {"glVertexAttrib4sNV", (void (*)(void))glVertexAttrib4sNV},
+  {"glVertexAttrib4sv", (void (*)(void))glVertexAttrib4sv},
   {"glVertexAttrib4svNV", (void (*)(void))glVertexAttrib4svNV},
   {"glVertexAttrib4ubNV", (void (*)(void))glVertexAttrib4ubNV},
+  {"glVertexAttrib4ubv", (void (*)(void))glVertexAttrib4ubv},
   {"glVertexAttrib4ubvNV", (void (*)(void))glVertexAttrib4ubvNV},
+  {"glVertexAttrib4uiv", (void (*)(void))glVertexAttrib4uiv},
+  {"glVertexAttrib4usv", (void (*)(void))glVertexAttrib4usv},
+  {"glVertexAttribPointer", (void (*)(void))glVertexAttribPointer},
   {"glWindowPos2dARB", (void (*)(void))glWindowPos2dARB},
   {"glWindowPos2dvARB", (void (*)(void))glWindowPos2dvARB},
   {"glWindowPos2fARB", (void (*)(void))glWindowPos2fARB},
