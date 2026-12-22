@@ -657,6 +657,57 @@ struct sgl_dispatch {
   void (APIENTRY *SetFragmentShaderConstantATI)(GLuint dst, const GLfloat *value);
   void (APIENTRY *BlendEquationSeparate)(GLenum modeRGB, GLenum modeAlpha);
   void (APIENTRY *DrawBuffers)(GLsizei n, const GLenum *bufs);
+  GLuint (APIENTRY *CreateShader)(GLenum type);
+  void (APIENTRY *ShaderSource)(GLuint shader, GLsizei count, const GLchar **string, const GLint *length);
+  void (APIENTRY *CompileShader)(GLuint shader);
+  void (APIENTRY *DeleteShader)(GLuint shader);
+  GLuint (APIENTRY *CreateProgram)(void);
+  void (APIENTRY *AttachShader)(GLuint program, GLuint shader);
+  void (APIENTRY *DetachShader)(GLuint program, GLuint shader);
+  void (APIENTRY *LinkProgram)(GLuint program);
+  void (APIENTRY *UseProgram)(GLuint program);
+  void (APIENTRY *ValidateProgram)(GLuint program);
+  void (APIENTRY *DeleteProgram)(GLuint program);
+  void (APIENTRY *GetShaderiv)(GLuint shader, GLenum pname, GLint *params);
+  void (APIENTRY *GetProgramiv)(GLuint program, GLenum pname, GLint *params);
+  void (APIENTRY *GetShaderInfoLog)(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog);
+  void (APIENTRY *GetProgramInfoLog)(GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog);
+  void (APIENTRY *GetShaderSource)(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *source);
+  void (APIENTRY *GetAttachedShaders)(GLuint program, GLsizei maxCount, GLsizei *count, GLuint *shaders);
+  GLboolean (APIENTRY *IsShader)(GLuint shader);
+  GLboolean (APIENTRY *IsProgram)(GLuint program);
+  GLint (APIENTRY *GetUniformLocation)(GLuint program, const GLchar *name);
+  void (APIENTRY *GetActiveUniform)(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name);
+  void (APIENTRY *GetUniformfv)(GLuint program, GLint location, GLfloat *params);
+  void (APIENTRY *GetUniformiv)(GLuint program, GLint location, GLint *params);
+  void (APIENTRY *Uniform1f)(GLint location, GLfloat v0);
+  void (APIENTRY *Uniform2f)(GLint location, GLfloat v0, GLfloat v1);
+  void (APIENTRY *Uniform3f)(GLint location, GLfloat v0, GLfloat v1, GLfloat v2);
+  void (APIENTRY *Uniform4f)(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3);
+  void (APIENTRY *Uniform1i)(GLint location, GLint v0);
+  void (APIENTRY *Uniform2i)(GLint location, GLint v0, GLint v1);
+  void (APIENTRY *Uniform3i)(GLint location, GLint v0, GLint v1, GLint v2);
+  void (APIENTRY *Uniform4i)(GLint location, GLint v0, GLint v1, GLint v2, GLint v3);
+  void (APIENTRY *Uniform1fv)(GLint location, GLsizei count, const GLfloat *value);
+  void (APIENTRY *Uniform2fv)(GLint location, GLsizei count, const GLfloat *value);
+  void (APIENTRY *Uniform3fv)(GLint location, GLsizei count, const GLfloat *value);
+  void (APIENTRY *Uniform4fv)(GLint location, GLsizei count, const GLfloat *value);
+  void (APIENTRY *Uniform1iv)(GLint location, GLsizei count, const GLint *value);
+  void (APIENTRY *Uniform2iv)(GLint location, GLsizei count, const GLint *value);
+  void (APIENTRY *Uniform3iv)(GLint location, GLsizei count, const GLint *value);
+  void (APIENTRY *Uniform4iv)(GLint location, GLsizei count, const GLint *value);
+  void (APIENTRY *UniformMatrix2fv)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+  void (APIENTRY *UniformMatrix3fv)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+  void (APIENTRY *UniformMatrix4fv)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+  void (APIENTRY *BindAttribLocation)(GLuint program, GLuint index, const GLchar *name);
+  void (APIENTRY *GetActiveAttrib)(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name);
+  GLint (APIENTRY *GetAttribLocation)(GLuint program, const GLchar *name);
+  void (APIENTRY *DeleteObjectARB)(GLhandleARB obj);
+  GLhandleARB (APIENTRY *GetHandleARB)(GLenum pname);
+  void (APIENTRY *GetInfoLogARB)(GLhandleARB obj, GLsizei maxLength, GLsizei *length, GLcharARB *infoLog);
+  void (APIENTRY *GetObjectParameterfvARB)(GLhandleARB obj, GLenum pname, GLfloat *params);
+  void (APIENTRY *GetObjectParameterivARB)(GLhandleARB obj, GLenum pname, GLint *params);
+  void (APIENTRY *GetAttachedObjectsARB)(GLhandleARB containerObj, GLsizei maxCount, GLsizei *count, GLhandleARB *obj);
 };
 
 /* The operation codes of the commands in a display list. */
@@ -800,6 +851,26 @@ enum sgl_op {
   SGL_OP_SetFragmentShaderConstantATI,
   SGL_OP_BlendEquationSeparate,
   SGL_OP_DrawBuffers,
+  SGL_OP_UseProgram,
+  SGL_OP_Uniform1f,
+  SGL_OP_Uniform2f,
+  SGL_OP_Uniform3f,
+  SGL_OP_Uniform4f,
+  SGL_OP_Uniform1i,
+  SGL_OP_Uniform2i,
+  SGL_OP_Uniform3i,
+  SGL_OP_Uniform4i,
+  SGL_OP_Uniform1fv,
+  SGL_OP_Uniform2fv,
+  SGL_OP_Uniform3fv,
+  SGL_OP_Uniform4fv,
+  SGL_OP_Uniform1iv,
+  SGL_OP_Uniform2iv,
+  SGL_OP_Uniform3iv,
+  SGL_OP_Uniform4iv,
+  SGL_OP_UniformMatrix2fv,
+  SGL_OP_UniformMatrix3fv,
+  SGL_OP_UniformMatrix4fv,
   SGL_OP_COUNT
 };
 
@@ -1170,6 +1241,57 @@ void APIENTRY sgl_AlphaFragmentOp3ATI(GLenum op, GLuint dst, GLuint dstMod, GLui
 void APIENTRY sgl_SetFragmentShaderConstantATI(GLuint dst, const GLfloat *value);
 void APIENTRY sgl_BlendEquationSeparate(GLenum modeRGB, GLenum modeAlpha);
 void APIENTRY sgl_DrawBuffers(GLsizei n, const GLenum *bufs);
+GLuint APIENTRY sgl_CreateShader(GLenum type);
+void APIENTRY sgl_ShaderSource(GLuint shader, GLsizei count, const GLchar **string, const GLint *length);
+void APIENTRY sgl_CompileShader(GLuint shader);
+void APIENTRY sgl_DeleteShader(GLuint shader);
+GLuint APIENTRY sgl_CreateProgram(void);
+void APIENTRY sgl_AttachShader(GLuint program, GLuint shader);
+void APIENTRY sgl_DetachShader(GLuint program, GLuint shader);
+void APIENTRY sgl_LinkProgram(GLuint program);
+void APIENTRY sgl_UseProgram(GLuint program);
+void APIENTRY sgl_ValidateProgram(GLuint program);
+void APIENTRY sgl_DeleteProgram(GLuint program);
+void APIENTRY sgl_GetShaderiv(GLuint shader, GLenum pname, GLint *params);
+void APIENTRY sgl_GetProgramiv(GLuint program, GLenum pname, GLint *params);
+void APIENTRY sgl_GetShaderInfoLog(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog);
+void APIENTRY sgl_GetProgramInfoLog(GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog);
+void APIENTRY sgl_GetShaderSource(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *source);
+void APIENTRY sgl_GetAttachedShaders(GLuint program, GLsizei maxCount, GLsizei *count, GLuint *shaders);
+GLboolean APIENTRY sgl_IsShader(GLuint shader);
+GLboolean APIENTRY sgl_IsProgram(GLuint program);
+GLint APIENTRY sgl_GetUniformLocation(GLuint program, const GLchar *name);
+void APIENTRY sgl_GetActiveUniform(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name);
+void APIENTRY sgl_GetUniformfv(GLuint program, GLint location, GLfloat *params);
+void APIENTRY sgl_GetUniformiv(GLuint program, GLint location, GLint *params);
+void APIENTRY sgl_Uniform1f(GLint location, GLfloat v0);
+void APIENTRY sgl_Uniform2f(GLint location, GLfloat v0, GLfloat v1);
+void APIENTRY sgl_Uniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2);
+void APIENTRY sgl_Uniform4f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3);
+void APIENTRY sgl_Uniform1i(GLint location, GLint v0);
+void APIENTRY sgl_Uniform2i(GLint location, GLint v0, GLint v1);
+void APIENTRY sgl_Uniform3i(GLint location, GLint v0, GLint v1, GLint v2);
+void APIENTRY sgl_Uniform4i(GLint location, GLint v0, GLint v1, GLint v2, GLint v3);
+void APIENTRY sgl_Uniform1fv(GLint location, GLsizei count, const GLfloat *value);
+void APIENTRY sgl_Uniform2fv(GLint location, GLsizei count, const GLfloat *value);
+void APIENTRY sgl_Uniform3fv(GLint location, GLsizei count, const GLfloat *value);
+void APIENTRY sgl_Uniform4fv(GLint location, GLsizei count, const GLfloat *value);
+void APIENTRY sgl_Uniform1iv(GLint location, GLsizei count, const GLint *value);
+void APIENTRY sgl_Uniform2iv(GLint location, GLsizei count, const GLint *value);
+void APIENTRY sgl_Uniform3iv(GLint location, GLsizei count, const GLint *value);
+void APIENTRY sgl_Uniform4iv(GLint location, GLsizei count, const GLint *value);
+void APIENTRY sgl_UniformMatrix2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+void APIENTRY sgl_UniformMatrix3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+void APIENTRY sgl_UniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+void APIENTRY sgl_BindAttribLocation(GLuint program, GLuint index, const GLchar *name);
+void APIENTRY sgl_GetActiveAttrib(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name);
+GLint APIENTRY sgl_GetAttribLocation(GLuint program, const GLchar *name);
+void APIENTRY sgl_DeleteObjectARB(GLhandleARB obj);
+GLhandleARB APIENTRY sgl_GetHandleARB(GLenum pname);
+void APIENTRY sgl_GetInfoLogARB(GLhandleARB obj, GLsizei maxLength, GLsizei *length, GLcharARB *infoLog);
+void APIENTRY sgl_GetObjectParameterfvARB(GLhandleARB obj, GLenum pname, GLfloat *params);
+void APIENTRY sgl_GetObjectParameterivARB(GLhandleARB obj, GLenum pname, GLint *params);
+void APIENTRY sgl_GetAttachedObjectsARB(GLhandleARB containerObj, GLsizei maxCount, GLsizei *count, GLhandleARB *obj);
 
 /* The hand-written save functions (list.c). */
 void APIENTRY save_TexImage1D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLint border, GLenum format, GLenum type, const void *pixels);

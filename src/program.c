@@ -24,6 +24,8 @@
 #include <string.h>
 
 #include "sgl.h"
+#include "progir.h"
+#include "glsl.h"
 
 /* Copies the string src into dst of size bytes, cut to fit. */
 static void copy_str(char *dst, size_t size, const char *src) {
@@ -33,16 +35,6 @@ static void copy_str(char *dst, size_t size, const char *src) {
   memcpy(dst, src, n);
   dst[n] = 0;
 }
-
-/* The register files of an operand. */
-enum { RF_NONE, RF_TEMP, RF_INPUT, RF_OUTPUT, RF_PARAM, RF_ADDR };
-
-/* The operations of the machine. */
-enum {
-  OP_ABS, OP_ADD, OP_ARL, OP_CMP, OP_COS, OP_DP3, OP_DP4, OP_DPH, OP_DST, OP_EX2, OP_EXP, OP_FLR,
-  OP_FRC, OP_KIL, OP_LG2, OP_LIT, OP_LOG, OP_LRP, OP_MAD, OP_MAX, OP_MIN, OP_MOV, OP_MUL, OP_POW,
-  OP_RCP, OP_RSQ, OP_SCS, OP_SGE, OP_SIN, OP_SLT, OP_SUB, OP_SWZ, OP_TEX, OP_TXB, OP_TXP, OP_XPD
-};
 
 /* The kinds of operands of an operation. */
 enum {
@@ -77,80 +69,6 @@ static const opinfo ops[] = {
     {"SGE", OP_SGE, K_V2, 3}, {"SIN", OP_SIN, K_S1, 2}, {"SLT", OP_SLT, K_V2, 3},
     {"SUB", OP_SUB, K_V2, 3}, {"SWZ", OP_SWZ, K_SWZ, 3}, {"TEX", OP_TEX, K_TEX, 2},
     {"TXB", OP_TXB, K_TEX, 2}, {"TXP", OP_TXP, K_TEX, 2}, {"XPD", OP_XPD, K_V2, 3},
-};
-
-/* The values of a swizzle component that are not a component. */
-#define SWZ_ZERO 4
-#define SWZ_ONE 5
-
-/* A source operand. index is the register; for a parameter array with
- * relative addressing, index is the first parameter of the array, size
- * its size and offset the constant offset. */
-typedef struct src_op {
-  uint8_t file, rel, swz[4], neg;   /* neg: a bit for each component */
-  int16_t index, size, offset;
-} src_op;
-
-/* A destination operand. */
-typedef struct dst_op {
-  uint8_t file, mask;               /* mask: a bit for each component */
-  int16_t index;
-} dst_op;
-
-/* An instruction. */
-typedef struct inst {
-  uint8_t op, sat, unit, target;
-  dst_op d;
-  src_op s[3];
-} inst;
-
-/* The kinds of parameters. */
-enum { P_CONST, P_ENV, P_LOCAL, P_STATE };
-
-/* The kinds of state of a parameter. */
-enum {
-  S_MATERIAL, S_LIGHT, S_LIGHTMODEL_AMBIENT, S_SCENECOLOR, S_LIGHTPROD, S_TEXGEN, S_FOG_COLOR,
-  S_FOG_PARAMS, S_CLIP, S_POINT_SIZE, S_POINT_ATTEN, S_MATRIX, S_TEXENV, S_DEPTH_RANGE
-};
-
-/* The parts of a light, a material and a light product. */
-enum { L_AMBIENT, L_DIFFUSE, L_SPECULAR, L_EMISSION, L_SHININESS, L_POSITION, L_ATTEN, L_SPOT, L_HALF };
-
-/* The matrices of a state parameter. */
-enum { M_MODELVIEW, M_PROJECTION, M_MVP, M_TEXTURE, M_PROGRAM };
-
-/* The modifiers of a matrix. */
-enum { MOD_NONE, MOD_INVERSE, MOD_TRANSPOSE, MOD_INVTRANS };
-
-/* A parameter: a constant, an environment or local parameter, or a
- * vector of OpenGL state. a, b and k are the numbers of the state, such
- * as the light, the face and the part. */
-typedef struct sgl_param {
-  uint8_t kind, state;
-  int16_t a, b, k, row;
-  GLfloat v[4];
-} sgl_param;
-
-/* A program object. */
-struct sgl_program {
-  struct sgl_program *next;  /* the next object in the hash chain */
-  GLuint name;
-  GLenum target;             /* GL_VERTEX_PROGRAM_ARB or GL_FRAGMENT_PROGRAM_ARB */
-  int refs;                  /* the name and the bindings */
-  int deleted;
-  char *string;              /* the text of the program */
-  GLsizei length;
-  int valid;                 /* the text gave a program */
-  inst *code;
-  int ncode;
-  sgl_param *params;
-  int nparams;
-  GLfloat (*pv)[4];          /* the values of the parameters */
-  GLfloat local[SGL_MAX_PROGRAM_LOCAL][4];
-  int ntemps, naddr, nattribs, nalu, ntex, nindirect;
-  unsigned inputs, outputs;  /* the input and output registers that the program uses */
-  int position_invariant;    /* OPTION ARB_position_invariant */
-  GLenum fog;                /* OPTION ARB_fog_*: GL_LINEAR, GL_EXP, GL_EXP2 or 0 */
 };
 
 /* The state of the programs of a context, made at the first use. */
@@ -1561,6 +1479,18 @@ static void light_part(const sgl_context *c, int n, int part, GLfloat out[4]) {
   }
 }
 
+/* Gives the scale of the normals of glEnable(GL_RESCALE_NORMAL): 1
+ * divided by the length of the third row of the inverse of the
+ * modelview matrix, in its upper left 3 x 3 part (gl_NormalScale). */
+static GLfloat normal_scale(const sgl_context *c) {
+  sgl_matrix inv;
+  GLfloat r[4], len;
+  if (!sgl_matrix_invert(&inv, c->modelview.top)) return 1.0f;
+  matrix_row(&inv, MOD_NONE, 2, r);
+  len = sqrtf(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+  return len > 0.0f ? 1.0f / len : 1.0f;
+}
+
 /* Gives the value of a state parameter. */
 static void state_value(sgl_context *c, const sgl_param *p, GLfloat out[4]) {
   const sgl_attrib *a = &c->a;
@@ -1606,6 +1536,16 @@ static void state_value(sgl_context *c, const sgl_param *p, GLfloat out[4]) {
       out[3] = 1.0f;
       break;
     case S_TEXENV: memcpy(out, a->unit[p->a].env_color, 16); break;
+    case S_NORMAL_SCALE:
+      out[0] = normal_scale(c);
+      out[1] = out[2] = 0.0f;
+      out[3] = 1.0f;
+      break;
+    case S_LIGHT_CUTOFF:
+      out[0] = a->light[p->a].spot_cutoff;
+      out[1] = out[2] = 0.0f;
+      out[3] = 1.0f;
+      break;
     case S_DEPTH_RANGE:
       out[0] = (GLfloat)a->depth_near;
       out[1] = (GLfloat)a->depth_far;
@@ -1646,6 +1586,7 @@ static void load_params(sgl_context *c, sgl_program *p, int t) {
       case P_CONST: memcpy(p->pv[i], q->v, 16); break;
       case P_ENV: memcpy(p->pv[i], s->env[t][q->a], 16); break;
       case P_LOCAL: memcpy(p->pv[i], p->local[q->a], 16); break;
+      case P_UNIFORM: memcpy(p->pv[i], q->v, 16); break;
       default: state_value(c, q, p->pv[i]); break;
     }
   }
@@ -1681,8 +1622,11 @@ static sgl_program *vendor_fp(sgl_context *c) {
  * gives GL_INVALID_OPERATION. */
 int sgl_program_begin(sgl_context *c) {
   int invalid = 0;
-  c->vp = active(c, 0, &invalid);
-  c->fp = active(c, 1, &invalid);
+  /* The shaders of the current GLSL program come first; a stage with no
+   * shader uses the ARB program or the fixed functions. */
+  sgl_program *gv = sgl_glsl_stage(c, 0), *gf = sgl_glsl_stage(c, 1);
+  c->vp = gv ? gv : active(c, 0, &invalid);
+  c->fp = gf ? gf : active(c, 1, &invalid);
   if (invalid) {
     c->vp = c->fp = NULL;
     return 0;
@@ -1702,7 +1646,8 @@ int sgl_program_begin(sgl_context *c) {
 int sgl_program_pixels(sgl_context *c) {
   int invalid = 0;
   c->vp = NULL;
-  c->fp = active(c, 1, &invalid);
+  c->fp = sgl_glsl_stage(c, 1);
+  if (!c->fp) c->fp = active(c, 1, &invalid);
   if (invalid) return 0;
   if (!c->fp) c->fp = vendor_fp(c);
   if (c->fp) load_params(c, c->fp, 1);
@@ -1719,6 +1664,11 @@ GLenum sgl_program_fog(const sgl_program *p) { return p->fog; }
 /* Tells if program p writes output register r. */
 int sgl_program_writes(const sgl_program *p, int r) { return (p->outputs >> r) & 1; }
 
+/* Tells if vertex program p writes a varying of GLSL. */
+int sgl_program_varyings(const sgl_program *p) {
+  return (p->outputs >> SGL_VP_OUT_VAR0) & ((1u << SGL_MAX_VARYINGS) - 1u) ? 1 : 0;
+}
+
 /* Tells if program p reads input register r. */
 int sgl_program_reads(const sgl_program *p, int r) { return (p->inputs >> r) & 1; }
 
@@ -1732,7 +1682,15 @@ static inline void fetch_src(const sgl_program *p, const src_op *s, const GLfloa
   GLfloat full[6];
   int k;
   switch (s->file) {
-    case RF_TEMP: v = tmp[s->index]; break;
+    case RF_TEMP:
+      if (s->rel) {
+        /* GLSL: an element of a temporary array. */
+        int i = a0 + s->offset;
+        v = i >= 0 && i < s->size ? tmp[s->index + i] : zero;
+      } else {
+        v = tmp[s->index];
+      }
+      break;
     case RF_INPUT: v = in[s->index]; break;
     case RF_PARAM:
       if (s->rel) {
@@ -1762,28 +1720,67 @@ static inline GLfloat ex2(GLfloat x) { return (GLfloat)pow(2.0, (double)x); }
 /* Gives the logarithm of base 2 of x. */
 static inline GLfloat lg2(GLfloat x) { return x > 0.0f ? (GLfloat)(log((double)x) * 1.4426950408889634) : -HUGE_VALF; }
 
+/* Gives function fn (FN_) of a and b. */
+static GLfloat function(int fn, GLfloat a, GLfloat b) {
+  switch (fn) {
+    case FN_TAN: return tanf(a);
+    case FN_ASIN: return asinf(a < -1.0f ? -1.0f : a > 1.0f ? 1.0f : a);
+    case FN_ACOS: return acosf(a < -1.0f ? -1.0f : a > 1.0f ? 1.0f : a);
+    case FN_ATAN: return atanf(a);
+    case FN_EXP: return expf(a);
+    case FN_LOG: return a > 0.0f ? logf(a) : -HUGE_VALF;
+    case FN_EXP2: return ex2(a);
+    case FN_LOG2: return lg2(a);
+    case FN_SQRT: return a > 0.0f ? sqrtf(a) : 0.0f;
+    case FN_RSQ: return a > 0.0f ? 1.0f / sqrtf(a) : HUGE_VALF;
+    case FN_SIGN: return a > 0.0f ? 1.0f : a < 0.0f ? -1.0f : 0.0f;
+    case FN_CEIL: return ceilf(a);
+    case FN_TRUNC: return a < 0.0f ? ceilf(a) : floorf(a);
+    case FN_SIN: return sinf(a);
+    case FN_COS: return cosf(a);
+    case FN_RCP: return a != 0.0f ? 1.0f / a : HUGE_VALF;
+    case FN_ATAN2: return atan2f(a, b);
+    case FN_POW: return (GLfloat)pow((double)a, (double)b);
+    default: /* FN_MOD */ return b != 0.0f ? a - b * floorf(a / b) : 0.0f;
+  }
+}
+
+/* The most jumps of one run of a GLSL program: a loop that does not end
+ * stops here. */
+#define MAX_JUMPS 65536L
+
 /* Runs program p (see sgl.h). */
 int sgl_program_run(const sgl_program *p, const GLfloat (*in)[4], GLfloat (*out)[4], sgl_sampler sample,
                     void *user) {
-  GLfloat tmp[SGL_MAX_PROGRAM_TEMPS][4];
+  GLfloat tmp[SGL_MAX_RUN_TEMPS][4];
   memset(tmp, 0, sizeof(GLfloat) * 4 * (size_t)(p->ntemps ? p->ntemps : 1));
   return sgl_program_run_temps(p, in, out, sample, user, tmp);
 }
 
 /* Runs program p as sgl_program_run does, with the temporaries in tmp
- * (SGL_MAX_PROGRAM_TEMPS registers). The caller sets their first values
+ * (p->ntemps registers). The caller sets their first values
  * and reads their last values (a vertex state program of
  * GL_NV_vertex_program). */
 int sgl_program_run_temps(const sgl_program *p, const GLfloat (*in)[4], GLfloat (*out)[4], sgl_sampler sample,
                           void *user, GLfloat (*tmp)[4]) {
   int a0 = 0, i, k;
+  long jumps = 0;
   for (i = 0; i < p->ncode; i++) {
     const inst *x = &p->code[i];
     GLfloat a[4], b[4], c[4], r[4];
     GLfloat *dst;
+    if (x->op == OP_JMP) {
+      if (++jumps > MAX_JUMPS) return 1;
+      i = x->d.index - 1;
+      continue;
+    }
     fetch_src(p, &x->s[0], in, tmp, a0, a);
     switch (x->op) {
       case OP_ARL: a0 = (int)floorf(a[0]); continue;
+      case OP_JZ:
+        if (a[0] == 0.0f) i = x->d.index - 1;
+        continue;
+      case OP_FN1: for (k = 0; k < 4; k++) r[k] = function(x->unit, a[k], 0.0f); break;
       case OP_KIL:
         if (a[0] < 0.0f || a[1] < 0.0f || a[2] < 0.0f || a[3] < 0.0f) return 0;
         continue;
@@ -1828,9 +1825,10 @@ int sgl_program_run_temps(const sgl_program *p, const GLfloat (*in)[4], GLfloat 
         r[3] = 1.0f;
         break;
       }
-      case OP_TEX: case OP_TXB: case OP_TXP:
+      case OP_TEX: case OP_TXB: case OP_TXP: case OP_TXL:
         if (sample)
-          sample(user, x->unit, x->target, x->op == OP_TXB ? 1 : x->op == OP_TXP ? 2 : 0, a, r);
+          sample(user, p->samplers ? p->sampler_unit[x->unit] : x->unit, x->target,
+                 x->op == OP_TXB ? 1 : x->op == OP_TXP ? 2 : x->op == OP_TXL ? 3 : 0, a, r);
         else
           r[0] = r[1] = r[2] = 0.0f, r[3] = 1.0f;
         break;
@@ -1844,6 +1842,15 @@ int sgl_program_run_temps(const sgl_program *p, const GLfloat (*in)[4], GLfloat 
           case OP_MIN: for (k = 0; k < 4; k++) r[k] = a[k] < b[k] ? a[k] : b[k]; break;
           case OP_SGE: for (k = 0; k < 4; k++) r[k] = a[k] >= b[k] ? 1.0f : 0.0f; break;
           case OP_SLT: for (k = 0; k < 4; k++) r[k] = a[k] < b[k] ? 1.0f : 0.0f; break;
+          case OP_SEQ: for (k = 0; k < 4; k++) r[k] = a[k] == b[k] ? 1.0f : 0.0f; break;
+          case OP_SNE: for (k = 0; k < 4; k++) r[k] = a[k] != b[k] ? 1.0f : 0.0f; break;
+          case OP_SGT: for (k = 0; k < 4; k++) r[k] = a[k] > b[k] ? 1.0f : 0.0f; break;
+          case OP_SLE: for (k = 0; k < 4; k++) r[k] = a[k] <= b[k] ? 1.0f : 0.0f; break;
+          case OP_DIV:
+            /* A true division: 49 / 49 must give 1 for an int division. */
+            for (k = 0; k < 4; k++) r[k] = b[k] != 0.0f ? a[k] / b[k] : (a[k] < 0.0f ? -HUGE_VALF : HUGE_VALF);
+            break;
+          case OP_FN2: for (k = 0; k < 4; k++) r[k] = function(x->unit, a[k], b[k]); break;
           case OP_DP3: r[0] = r[1] = r[2] = r[3] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; break;
           case OP_DP4: r[0] = r[1] = r[2] = r[3] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]; break;
           case OP_DPH: r[0] = r[1] = r[2] = r[3] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + b[3]; break;
@@ -1873,7 +1880,14 @@ int sgl_program_run_temps(const sgl_program *p, const GLfloat (*in)[4], GLfloat 
         }
         break;
     }
-    dst = x->d.file == RF_TEMP ? tmp[x->d.index] : out[x->d.index];
+    if (x->d.rel) {
+      /* GLSL: an element of a temporary array. */
+      int e = a0;
+      if (e < 0 || e >= x->d.size) continue;
+      dst = tmp[x->d.index + e];
+    } else {
+      dst = x->d.file == RF_TEMP ? tmp[x->d.index] : out[x->d.index];
+    }
     for (k = 0; k < 4; k++) {
       if (!(x->d.mask & (1 << k))) continue;
       if (x->sat) r[k] = r[k] < 0.0f ? 0.0f : r[k] > 1.0f ? 1.0f : r[k];
@@ -2127,6 +2141,9 @@ sgl_program *sgl_program_make(sgl_context *c, GLenum target, const char *text) {
 
 /* Lets go of a program of sgl_program_make. */
 void sgl_program_unref(sgl_program *p) { release(p); }
+
+/* Makes an empty program object for the GLSL linker (see glsl.h). */
+sgl_program *sgl_program_new_glsl(GLenum target) { return new_program(0, target); }
 
 /* Sets local parameter i of program p (a program of sgl_program_make
  * reads its changing values from the local parameters). */

@@ -3,7 +3,7 @@
 - [Software OpenGL](software-opengl.md): the design, the build, the tests
   and the limits.
 - [OpenGL completeness](completeness.md): what softgl does and does not
-  do, compared with OpenGL 1.0 to 1.5, GLU, the window system bindings
+  do, compared with OpenGL 1.0 to 2.0, GLU, the window system bindings
   and the extensions of the period.
 - [Hardware back ends](backends.md): how a driver gives softgl a back end
   that uses graphics hardware.

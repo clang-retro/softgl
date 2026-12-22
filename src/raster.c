@@ -1545,6 +1545,11 @@ static void fp_sample(void *user, int unit, int target, int op, const GLfloat co
     setup_texture(&s->f, 0, unit, x->t, x->rho * (GLfloat)pow(2.0, (double)coord[3]));
     biased = s->f.tu[0];
     tu = &biased;
+  } else if (op == 3) {
+    /* TXL: the level of detail is in w. */
+    setup_texture(&s->f, 0, unit, x->t, (GLfloat)pow(2.0, (double)coord[3]));
+    biased = s->f.tu[0];
+    tu = &biased;
   } else if (op == 2 && coord[3] != 0.0f) {
     /* TXP: divide by q. */
     GLfloat q = 1.0f / coord[3];
@@ -1596,6 +1601,11 @@ static void fp_vertex_inputs(const sgl_context *c, const sgl_vertex *v, int side
   in[SGL_FP_IN_FOGC][1] = in[SGL_FP_IN_FOGC][2] = 0.0f;
   in[SGL_FP_IN_FOGC][3] = 1.0f;
   for (u = 0; u < SGL_MAX_TEXTURE_UNITS; u++) memcpy(in[SGL_FP_IN_TEX0 + u], v->tex[u], 16);
+  memcpy(in[SGL_FP_IN_VAR0], v->var, sizeof v->var);
+  in[SGL_FP_IN_FACE][0] = in[SGL_FP_IN_FACE][1] = in[SGL_FP_IN_FACE][2] = c->back_facing ? 0.0f : 1.0f;
+  in[SGL_FP_IN_FACE][3] = 1.0f;
+  in[SGL_FP_IN_PNTC][0] = in[SGL_FP_IN_PNTC][1] = in[SGL_FP_IN_PNTC][2] = 0.0f;
+  in[SGL_FP_IN_PNTC][3] = 1.0f;
 }
 
 /* Runs the fragment program for the fragment at x, y with window z z
@@ -1914,6 +1924,11 @@ static void fp_point(sgl_context *c, const sgl_vertex *a, int side, int size, GL
     ty = c->a.sprite_origin == GL_LOWER_LEFT ? 0.5f + ty : 0.5f - ty;
     for (x = x0; x < x0 + size; x++) {
       GLfloat sx = 0.5f + ((GLfloat)x + 0.5f - a->win[0]) / sz;
+      if (sprite) {
+        /* gl_PointCoord of GLSL. */
+        in[SGL_FP_IN_PNTC][0] = sx;
+        in[SGL_FP_IN_PNTC][1] = ty;
+      }
       if (sprite)
         for (u = 0; u < SGL_MAX_TEXTURE_UNITS; u++) {
           GLfloat *tc = in[SGL_FP_IN_TEX0 + u];

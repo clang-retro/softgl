@@ -5001,6 +5001,312 @@ static void APIENTRY nop_DrawBuffers(GLsizei n, const GLenum *bufs) {
   (void)n;
   (void)bufs;
 }
+/* Does nothing: no context is current (glCreateShader). */
+static GLuint APIENTRY nop_CreateShader(GLenum type) {
+  (void)type;
+  return (GLuint)0;
+}
+/* Does nothing: no context is current (glShaderSource). */
+static void APIENTRY nop_ShaderSource(GLuint shader, GLsizei count, const GLchar **string, const GLint *length) {
+  (void)shader;
+  (void)count;
+  (void)string;
+  (void)length;
+}
+/* Does nothing: no context is current (glCompileShader). */
+static void APIENTRY nop_CompileShader(GLuint shader) {
+  (void)shader;
+}
+/* Does nothing: no context is current (glDeleteShader). */
+static void APIENTRY nop_DeleteShader(GLuint shader) {
+  (void)shader;
+}
+/* Does nothing: no context is current (glCreateProgram). */
+static GLuint APIENTRY nop_CreateProgram(void) {
+  return (GLuint)0;
+}
+/* Does nothing: no context is current (glAttachShader). */
+static void APIENTRY nop_AttachShader(GLuint program, GLuint shader) {
+  (void)program;
+  (void)shader;
+}
+/* Does nothing: no context is current (glDetachShader). */
+static void APIENTRY nop_DetachShader(GLuint program, GLuint shader) {
+  (void)program;
+  (void)shader;
+}
+/* Does nothing: no context is current (glLinkProgram). */
+static void APIENTRY nop_LinkProgram(GLuint program) {
+  (void)program;
+}
+/* Does nothing: no context is current (glUseProgram). */
+static void APIENTRY nop_UseProgram(GLuint program) {
+  (void)program;
+}
+/* Does nothing: no context is current (glValidateProgram). */
+static void APIENTRY nop_ValidateProgram(GLuint program) {
+  (void)program;
+}
+/* Does nothing: no context is current (glDeleteProgram). */
+static void APIENTRY nop_DeleteProgram(GLuint program) {
+  (void)program;
+}
+/* Does nothing: no context is current (glGetShaderiv). */
+static void APIENTRY nop_GetShaderiv(GLuint shader, GLenum pname, GLint *params) {
+  (void)shader;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetProgramiv). */
+static void APIENTRY nop_GetProgramiv(GLuint program, GLenum pname, GLint *params) {
+  (void)program;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetShaderInfoLog). */
+static void APIENTRY nop_GetShaderInfoLog(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog) {
+  (void)shader;
+  (void)bufSize;
+  (void)length;
+  (void)infoLog;
+}
+/* Does nothing: no context is current (glGetProgramInfoLog). */
+static void APIENTRY nop_GetProgramInfoLog(GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog) {
+  (void)program;
+  (void)bufSize;
+  (void)length;
+  (void)infoLog;
+}
+/* Does nothing: no context is current (glGetShaderSource). */
+static void APIENTRY nop_GetShaderSource(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *source) {
+  (void)shader;
+  (void)bufSize;
+  (void)length;
+  (void)source;
+}
+/* Does nothing: no context is current (glGetAttachedShaders). */
+static void APIENTRY nop_GetAttachedShaders(GLuint program, GLsizei maxCount, GLsizei *count, GLuint *shaders) {
+  (void)program;
+  (void)maxCount;
+  (void)count;
+  (void)shaders;
+}
+/* Does nothing: no context is current (glIsShader). */
+static GLboolean APIENTRY nop_IsShader(GLuint shader) {
+  (void)shader;
+  return (GLboolean)0;
+}
+/* Does nothing: no context is current (glIsProgram). */
+static GLboolean APIENTRY nop_IsProgram(GLuint program) {
+  (void)program;
+  return (GLboolean)0;
+}
+/* Does nothing: no context is current (glGetUniformLocation). */
+static GLint APIENTRY nop_GetUniformLocation(GLuint program, const GLchar *name) {
+  (void)program;
+  (void)name;
+  return (GLint)0;
+}
+/* Does nothing: no context is current (glGetActiveUniform). */
+static void APIENTRY nop_GetActiveUniform(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name) {
+  (void)program;
+  (void)index;
+  (void)bufSize;
+  (void)length;
+  (void)size;
+  (void)type;
+  (void)name;
+}
+/* Does nothing: no context is current (glGetUniformfv). */
+static void APIENTRY nop_GetUniformfv(GLuint program, GLint location, GLfloat *params) {
+  (void)program;
+  (void)location;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetUniformiv). */
+static void APIENTRY nop_GetUniformiv(GLuint program, GLint location, GLint *params) {
+  (void)program;
+  (void)location;
+  (void)params;
+}
+/* Does nothing: no context is current (glUniform1f). */
+static void APIENTRY nop_Uniform1f(GLint location, GLfloat v0) {
+  (void)location;
+  (void)v0;
+}
+/* Does nothing: no context is current (glUniform2f). */
+static void APIENTRY nop_Uniform2f(GLint location, GLfloat v0, GLfloat v1) {
+  (void)location;
+  (void)v0;
+  (void)v1;
+}
+/* Does nothing: no context is current (glUniform3f). */
+static void APIENTRY nop_Uniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) {
+  (void)location;
+  (void)v0;
+  (void)v1;
+  (void)v2;
+}
+/* Does nothing: no context is current (glUniform4f). */
+static void APIENTRY nop_Uniform4f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3) {
+  (void)location;
+  (void)v0;
+  (void)v1;
+  (void)v2;
+  (void)v3;
+}
+/* Does nothing: no context is current (glUniform1i). */
+static void APIENTRY nop_Uniform1i(GLint location, GLint v0) {
+  (void)location;
+  (void)v0;
+}
+/* Does nothing: no context is current (glUniform2i). */
+static void APIENTRY nop_Uniform2i(GLint location, GLint v0, GLint v1) {
+  (void)location;
+  (void)v0;
+  (void)v1;
+}
+/* Does nothing: no context is current (glUniform3i). */
+static void APIENTRY nop_Uniform3i(GLint location, GLint v0, GLint v1, GLint v2) {
+  (void)location;
+  (void)v0;
+  (void)v1;
+  (void)v2;
+}
+/* Does nothing: no context is current (glUniform4i). */
+static void APIENTRY nop_Uniform4i(GLint location, GLint v0, GLint v1, GLint v2, GLint v3) {
+  (void)location;
+  (void)v0;
+  (void)v1;
+  (void)v2;
+  (void)v3;
+}
+/* Does nothing: no context is current (glUniform1fv). */
+static void APIENTRY nop_Uniform1fv(GLint location, GLsizei count, const GLfloat *value) {
+  (void)location;
+  (void)count;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniform2fv). */
+static void APIENTRY nop_Uniform2fv(GLint location, GLsizei count, const GLfloat *value) {
+  (void)location;
+  (void)count;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniform3fv). */
+static void APIENTRY nop_Uniform3fv(GLint location, GLsizei count, const GLfloat *value) {
+  (void)location;
+  (void)count;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniform4fv). */
+static void APIENTRY nop_Uniform4fv(GLint location, GLsizei count, const GLfloat *value) {
+  (void)location;
+  (void)count;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniform1iv). */
+static void APIENTRY nop_Uniform1iv(GLint location, GLsizei count, const GLint *value) {
+  (void)location;
+  (void)count;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniform2iv). */
+static void APIENTRY nop_Uniform2iv(GLint location, GLsizei count, const GLint *value) {
+  (void)location;
+  (void)count;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniform3iv). */
+static void APIENTRY nop_Uniform3iv(GLint location, GLsizei count, const GLint *value) {
+  (void)location;
+  (void)count;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniform4iv). */
+static void APIENTRY nop_Uniform4iv(GLint location, GLsizei count, const GLint *value) {
+  (void)location;
+  (void)count;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniformMatrix2fv). */
+static void APIENTRY nop_UniformMatrix2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  (void)location;
+  (void)count;
+  (void)transpose;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniformMatrix3fv). */
+static void APIENTRY nop_UniformMatrix3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  (void)location;
+  (void)count;
+  (void)transpose;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniformMatrix4fv). */
+static void APIENTRY nop_UniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  (void)location;
+  (void)count;
+  (void)transpose;
+  (void)value;
+}
+/* Does nothing: no context is current (glBindAttribLocation). */
+static void APIENTRY nop_BindAttribLocation(GLuint program, GLuint index, const GLchar *name) {
+  (void)program;
+  (void)index;
+  (void)name;
+}
+/* Does nothing: no context is current (glGetActiveAttrib). */
+static void APIENTRY nop_GetActiveAttrib(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name) {
+  (void)program;
+  (void)index;
+  (void)bufSize;
+  (void)length;
+  (void)size;
+  (void)type;
+  (void)name;
+}
+/* Does nothing: no context is current (glGetAttribLocation). */
+static GLint APIENTRY nop_GetAttribLocation(GLuint program, const GLchar *name) {
+  (void)program;
+  (void)name;
+  return (GLint)0;
+}
+/* Does nothing: no context is current (glDeleteObjectARB). */
+static void APIENTRY nop_DeleteObjectARB(GLhandleARB obj) {
+  (void)obj;
+}
+/* Does nothing: no context is current (glGetHandleARB). */
+static GLhandleARB APIENTRY nop_GetHandleARB(GLenum pname) {
+  (void)pname;
+  return (GLhandleARB)0;
+}
+/* Does nothing: no context is current (glGetInfoLogARB). */
+static void APIENTRY nop_GetInfoLogARB(GLhandleARB obj, GLsizei maxLength, GLsizei *length, GLcharARB *infoLog) {
+  (void)obj;
+  (void)maxLength;
+  (void)length;
+  (void)infoLog;
+}
+/* Does nothing: no context is current (glGetObjectParameterfvARB). */
+static void APIENTRY nop_GetObjectParameterfvARB(GLhandleARB obj, GLenum pname, GLfloat *params) {
+  (void)obj;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetObjectParameterivARB). */
+static void APIENTRY nop_GetObjectParameterivARB(GLhandleARB obj, GLenum pname, GLint *params) {
+  (void)obj;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetAttachedObjectsARB). */
+static void APIENTRY nop_GetAttachedObjectsARB(GLhandleARB containerObj, GLsizei maxCount, GLsizei *count, GLhandleARB *obj) {
+  (void)containerObj;
+  (void)maxCount;
+  (void)count;
+  (void)obj;
+}
 
 /* Records glCullFace in the display list that is compiled. */
 static void APIENTRY save_CullFace(GLenum mode) {
@@ -6054,6 +6360,171 @@ static void APIENTRY save_DrawBuffers(GLsizei n, const GLenum *bufs) {
   if (a) a[1].p = sgl_list_copy(bufs, (size_t)(n > 0 ? n : 0) * sizeof(GLenum));
   if (sgl_list_executes()) sgl_DrawBuffers(n, bufs);
 }
+/* Records glUseProgram in the display list that is compiled. */
+static void APIENTRY save_UseProgram(GLuint program) {
+  sgl_cell *a = sgl_list_add(SGL_OP_UseProgram, 1);
+  if (a) a[0].u = program;
+  if (sgl_list_executes()) sgl_UseProgram(program);
+}
+/* Records glUniform1f in the display list that is compiled. */
+static void APIENTRY save_Uniform1f(GLint location, GLfloat v0) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform1f, 2);
+  if (a) a[0].i = location;
+  if (a) a[1].f = v0;
+  if (sgl_list_executes()) sgl_Uniform1f(location, v0);
+}
+/* Records glUniform2f in the display list that is compiled. */
+static void APIENTRY save_Uniform2f(GLint location, GLfloat v0, GLfloat v1) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform2f, 3);
+  if (a) a[0].i = location;
+  if (a) a[1].f = v0;
+  if (a) a[2].f = v1;
+  if (sgl_list_executes()) sgl_Uniform2f(location, v0, v1);
+}
+/* Records glUniform3f in the display list that is compiled. */
+static void APIENTRY save_Uniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform3f, 4);
+  if (a) a[0].i = location;
+  if (a) a[1].f = v0;
+  if (a) a[2].f = v1;
+  if (a) a[3].f = v2;
+  if (sgl_list_executes()) sgl_Uniform3f(location, v0, v1, v2);
+}
+/* Records glUniform4f in the display list that is compiled. */
+static void APIENTRY save_Uniform4f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform4f, 5);
+  if (a) a[0].i = location;
+  if (a) a[1].f = v0;
+  if (a) a[2].f = v1;
+  if (a) a[3].f = v2;
+  if (a) a[4].f = v3;
+  if (sgl_list_executes()) sgl_Uniform4f(location, v0, v1, v2, v3);
+}
+/* Records glUniform1i in the display list that is compiled. */
+static void APIENTRY save_Uniform1i(GLint location, GLint v0) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform1i, 2);
+  if (a) a[0].i = location;
+  if (a) a[1].i = v0;
+  if (sgl_list_executes()) sgl_Uniform1i(location, v0);
+}
+/* Records glUniform2i in the display list that is compiled. */
+static void APIENTRY save_Uniform2i(GLint location, GLint v0, GLint v1) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform2i, 3);
+  if (a) a[0].i = location;
+  if (a) a[1].i = v0;
+  if (a) a[2].i = v1;
+  if (sgl_list_executes()) sgl_Uniform2i(location, v0, v1);
+}
+/* Records glUniform3i in the display list that is compiled. */
+static void APIENTRY save_Uniform3i(GLint location, GLint v0, GLint v1, GLint v2) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform3i, 4);
+  if (a) a[0].i = location;
+  if (a) a[1].i = v0;
+  if (a) a[2].i = v1;
+  if (a) a[3].i = v2;
+  if (sgl_list_executes()) sgl_Uniform3i(location, v0, v1, v2);
+}
+/* Records glUniform4i in the display list that is compiled. */
+static void APIENTRY save_Uniform4i(GLint location, GLint v0, GLint v1, GLint v2, GLint v3) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform4i, 5);
+  if (a) a[0].i = location;
+  if (a) a[1].i = v0;
+  if (a) a[2].i = v1;
+  if (a) a[3].i = v2;
+  if (a) a[4].i = v3;
+  if (sgl_list_executes()) sgl_Uniform4i(location, v0, v1, v2, v3);
+}
+/* Records glUniform1fv in the display list that is compiled. */
+static void APIENTRY save_Uniform1fv(GLint location, GLsizei count, const GLfloat *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform1fv, 3);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].p = sgl_list_copy(value, (size_t)(count > 0 ? 1 * count : 0) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_Uniform1fv(location, count, value);
+}
+/* Records glUniform2fv in the display list that is compiled. */
+static void APIENTRY save_Uniform2fv(GLint location, GLsizei count, const GLfloat *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform2fv, 3);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].p = sgl_list_copy(value, (size_t)(count > 0 ? 2 * count : 0) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_Uniform2fv(location, count, value);
+}
+/* Records glUniform3fv in the display list that is compiled. */
+static void APIENTRY save_Uniform3fv(GLint location, GLsizei count, const GLfloat *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform3fv, 3);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].p = sgl_list_copy(value, (size_t)(count > 0 ? 3 * count : 0) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_Uniform3fv(location, count, value);
+}
+/* Records glUniform4fv in the display list that is compiled. */
+static void APIENTRY save_Uniform4fv(GLint location, GLsizei count, const GLfloat *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform4fv, 3);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].p = sgl_list_copy(value, (size_t)(count > 0 ? 4 * count : 0) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_Uniform4fv(location, count, value);
+}
+/* Records glUniform1iv in the display list that is compiled. */
+static void APIENTRY save_Uniform1iv(GLint location, GLsizei count, const GLint *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform1iv, 3);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].p = sgl_list_copy(value, (size_t)(count > 0 ? 1 * count : 0) * sizeof(GLint));
+  if (sgl_list_executes()) sgl_Uniform1iv(location, count, value);
+}
+/* Records glUniform2iv in the display list that is compiled. */
+static void APIENTRY save_Uniform2iv(GLint location, GLsizei count, const GLint *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform2iv, 3);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].p = sgl_list_copy(value, (size_t)(count > 0 ? 2 * count : 0) * sizeof(GLint));
+  if (sgl_list_executes()) sgl_Uniform2iv(location, count, value);
+}
+/* Records glUniform3iv in the display list that is compiled. */
+static void APIENTRY save_Uniform3iv(GLint location, GLsizei count, const GLint *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform3iv, 3);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].p = sgl_list_copy(value, (size_t)(count > 0 ? 3 * count : 0) * sizeof(GLint));
+  if (sgl_list_executes()) sgl_Uniform3iv(location, count, value);
+}
+/* Records glUniform4iv in the display list that is compiled. */
+static void APIENTRY save_Uniform4iv(GLint location, GLsizei count, const GLint *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform4iv, 3);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].p = sgl_list_copy(value, (size_t)(count > 0 ? 4 * count : 0) * sizeof(GLint));
+  if (sgl_list_executes()) sgl_Uniform4iv(location, count, value);
+}
+/* Records glUniformMatrix2fv in the display list that is compiled. */
+static void APIENTRY save_UniformMatrix2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_UniformMatrix2fv, 4);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].u = transpose;
+  if (a) a[3].p = sgl_list_copy(value, (size_t)(count > 0 ? 4 * count : 0) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_UniformMatrix2fv(location, count, transpose, value);
+}
+/* Records glUniformMatrix3fv in the display list that is compiled. */
+static void APIENTRY save_UniformMatrix3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_UniformMatrix3fv, 4);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].u = transpose;
+  if (a) a[3].p = sgl_list_copy(value, (size_t)(count > 0 ? 9 * count : 0) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_UniformMatrix3fv(location, count, transpose, value);
+}
+/* Records glUniformMatrix4fv in the display list that is compiled. */
+static void APIENTRY save_UniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_UniformMatrix4fv, 4);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].u = transpose;
+  if (a) a[3].p = sgl_list_copy(value, (size_t)(count > 0 ? 16 * count : 0) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_UniformMatrix4fv(location, count, transpose, value);
+}
 
 /* The table when no context is current. */
 const struct sgl_dispatch sgl_nop_table = {
@@ -6704,6 +7175,57 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_SetFragmentShaderConstantATI,
   nop_BlendEquationSeparate,
   nop_DrawBuffers,
+  nop_CreateShader,
+  nop_ShaderSource,
+  nop_CompileShader,
+  nop_DeleteShader,
+  nop_CreateProgram,
+  nop_AttachShader,
+  nop_DetachShader,
+  nop_LinkProgram,
+  nop_UseProgram,
+  nop_ValidateProgram,
+  nop_DeleteProgram,
+  nop_GetShaderiv,
+  nop_GetProgramiv,
+  nop_GetShaderInfoLog,
+  nop_GetProgramInfoLog,
+  nop_GetShaderSource,
+  nop_GetAttachedShaders,
+  nop_IsShader,
+  nop_IsProgram,
+  nop_GetUniformLocation,
+  nop_GetActiveUniform,
+  nop_GetUniformfv,
+  nop_GetUniformiv,
+  nop_Uniform1f,
+  nop_Uniform2f,
+  nop_Uniform3f,
+  nop_Uniform4f,
+  nop_Uniform1i,
+  nop_Uniform2i,
+  nop_Uniform3i,
+  nop_Uniform4i,
+  nop_Uniform1fv,
+  nop_Uniform2fv,
+  nop_Uniform3fv,
+  nop_Uniform4fv,
+  nop_Uniform1iv,
+  nop_Uniform2iv,
+  nop_Uniform3iv,
+  nop_Uniform4iv,
+  nop_UniformMatrix2fv,
+  nop_UniformMatrix3fv,
+  nop_UniformMatrix4fv,
+  nop_BindAttribLocation,
+  nop_GetActiveAttrib,
+  nop_GetAttribLocation,
+  nop_DeleteObjectARB,
+  nop_GetHandleARB,
+  nop_GetInfoLogARB,
+  nop_GetObjectParameterfvARB,
+  nop_GetObjectParameterivARB,
+  nop_GetAttachedObjectsARB,
 };
 
 /* The table for execution. */
@@ -7355,6 +7877,57 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_SetFragmentShaderConstantATI,
   sgl_BlendEquationSeparate,
   sgl_DrawBuffers,
+  sgl_CreateShader,
+  sgl_ShaderSource,
+  sgl_CompileShader,
+  sgl_DeleteShader,
+  sgl_CreateProgram,
+  sgl_AttachShader,
+  sgl_DetachShader,
+  sgl_LinkProgram,
+  sgl_UseProgram,
+  sgl_ValidateProgram,
+  sgl_DeleteProgram,
+  sgl_GetShaderiv,
+  sgl_GetProgramiv,
+  sgl_GetShaderInfoLog,
+  sgl_GetProgramInfoLog,
+  sgl_GetShaderSource,
+  sgl_GetAttachedShaders,
+  sgl_IsShader,
+  sgl_IsProgram,
+  sgl_GetUniformLocation,
+  sgl_GetActiveUniform,
+  sgl_GetUniformfv,
+  sgl_GetUniformiv,
+  sgl_Uniform1f,
+  sgl_Uniform2f,
+  sgl_Uniform3f,
+  sgl_Uniform4f,
+  sgl_Uniform1i,
+  sgl_Uniform2i,
+  sgl_Uniform3i,
+  sgl_Uniform4i,
+  sgl_Uniform1fv,
+  sgl_Uniform2fv,
+  sgl_Uniform3fv,
+  sgl_Uniform4fv,
+  sgl_Uniform1iv,
+  sgl_Uniform2iv,
+  sgl_Uniform3iv,
+  sgl_Uniform4iv,
+  sgl_UniformMatrix2fv,
+  sgl_UniformMatrix3fv,
+  sgl_UniformMatrix4fv,
+  sgl_BindAttribLocation,
+  sgl_GetActiveAttrib,
+  sgl_GetAttribLocation,
+  sgl_DeleteObjectARB,
+  sgl_GetHandleARB,
+  sgl_GetInfoLogARB,
+  sgl_GetObjectParameterfvARB,
+  sgl_GetObjectParameterivARB,
+  sgl_GetAttachedObjectsARB,
 };
 
 /* The table for the compilation of a display list. */
@@ -8006,6 +8579,57 @@ const struct sgl_dispatch sgl_save_table = {
   save_SetFragmentShaderConstantATI,
   save_BlendEquationSeparate,
   save_DrawBuffers,
+  sgl_CreateShader,
+  sgl_ShaderSource,
+  sgl_CompileShader,
+  sgl_DeleteShader,
+  sgl_CreateProgram,
+  sgl_AttachShader,
+  sgl_DetachShader,
+  sgl_LinkProgram,
+  save_UseProgram,
+  sgl_ValidateProgram,
+  sgl_DeleteProgram,
+  sgl_GetShaderiv,
+  sgl_GetProgramiv,
+  sgl_GetShaderInfoLog,
+  sgl_GetProgramInfoLog,
+  sgl_GetShaderSource,
+  sgl_GetAttachedShaders,
+  sgl_IsShader,
+  sgl_IsProgram,
+  sgl_GetUniformLocation,
+  sgl_GetActiveUniform,
+  sgl_GetUniformfv,
+  sgl_GetUniformiv,
+  save_Uniform1f,
+  save_Uniform2f,
+  save_Uniform3f,
+  save_Uniform4f,
+  save_Uniform1i,
+  save_Uniform2i,
+  save_Uniform3i,
+  save_Uniform4i,
+  save_Uniform1fv,
+  save_Uniform2fv,
+  save_Uniform3fv,
+  save_Uniform4fv,
+  save_Uniform1iv,
+  save_Uniform2iv,
+  save_Uniform3iv,
+  save_Uniform4iv,
+  save_UniformMatrix2fv,
+  save_UniformMatrix3fv,
+  save_UniformMatrix4fv,
+  sgl_BindAttribLocation,
+  sgl_GetActiveAttrib,
+  sgl_GetAttribLocation,
+  sgl_DeleteObjectARB,
+  sgl_GetHandleARB,
+  sgl_GetInfoLogARB,
+  sgl_GetObjectParameterfvARB,
+  sgl_GetObjectParameterivARB,
+  sgl_GetAttachedObjectsARB,
 };
 
 /* Plays the generated command with code op and arguments a back. */
@@ -8421,6 +9045,66 @@ void sgl_play_generated(int op, const sgl_cell *a) {
       break;
     case SGL_OP_DrawBuffers:
       sgl_DrawBuffers((GLsizei)a[0].i, (const GLenum *)a[1].p);
+      break;
+    case SGL_OP_UseProgram:
+      sgl_UseProgram((GLuint)a[0].u);
+      break;
+    case SGL_OP_Uniform1f:
+      sgl_Uniform1f((GLint)a[0].i, (GLfloat)a[1].f);
+      break;
+    case SGL_OP_Uniform2f:
+      sgl_Uniform2f((GLint)a[0].i, (GLfloat)a[1].f, (GLfloat)a[2].f);
+      break;
+    case SGL_OP_Uniform3f:
+      sgl_Uniform3f((GLint)a[0].i, (GLfloat)a[1].f, (GLfloat)a[2].f, (GLfloat)a[3].f);
+      break;
+    case SGL_OP_Uniform4f:
+      sgl_Uniform4f((GLint)a[0].i, (GLfloat)a[1].f, (GLfloat)a[2].f, (GLfloat)a[3].f, (GLfloat)a[4].f);
+      break;
+    case SGL_OP_Uniform1i:
+      sgl_Uniform1i((GLint)a[0].i, (GLint)a[1].i);
+      break;
+    case SGL_OP_Uniform2i:
+      sgl_Uniform2i((GLint)a[0].i, (GLint)a[1].i, (GLint)a[2].i);
+      break;
+    case SGL_OP_Uniform3i:
+      sgl_Uniform3i((GLint)a[0].i, (GLint)a[1].i, (GLint)a[2].i, (GLint)a[3].i);
+      break;
+    case SGL_OP_Uniform4i:
+      sgl_Uniform4i((GLint)a[0].i, (GLint)a[1].i, (GLint)a[2].i, (GLint)a[3].i, (GLint)a[4].i);
+      break;
+    case SGL_OP_Uniform1fv:
+      sgl_Uniform1fv((GLint)a[0].i, (GLsizei)a[1].i, (const GLfloat *)a[2].p);
+      break;
+    case SGL_OP_Uniform2fv:
+      sgl_Uniform2fv((GLint)a[0].i, (GLsizei)a[1].i, (const GLfloat *)a[2].p);
+      break;
+    case SGL_OP_Uniform3fv:
+      sgl_Uniform3fv((GLint)a[0].i, (GLsizei)a[1].i, (const GLfloat *)a[2].p);
+      break;
+    case SGL_OP_Uniform4fv:
+      sgl_Uniform4fv((GLint)a[0].i, (GLsizei)a[1].i, (const GLfloat *)a[2].p);
+      break;
+    case SGL_OP_Uniform1iv:
+      sgl_Uniform1iv((GLint)a[0].i, (GLsizei)a[1].i, (const GLint *)a[2].p);
+      break;
+    case SGL_OP_Uniform2iv:
+      sgl_Uniform2iv((GLint)a[0].i, (GLsizei)a[1].i, (const GLint *)a[2].p);
+      break;
+    case SGL_OP_Uniform3iv:
+      sgl_Uniform3iv((GLint)a[0].i, (GLsizei)a[1].i, (const GLint *)a[2].p);
+      break;
+    case SGL_OP_Uniform4iv:
+      sgl_Uniform4iv((GLint)a[0].i, (GLsizei)a[1].i, (const GLint *)a[2].p);
+      break;
+    case SGL_OP_UniformMatrix2fv:
+      sgl_UniformMatrix2fv((GLint)a[0].i, (GLsizei)a[1].i, (GLboolean)a[2].u, (const GLfloat *)a[3].p);
+      break;
+    case SGL_OP_UniformMatrix3fv:
+      sgl_UniformMatrix3fv((GLint)a[0].i, (GLsizei)a[1].i, (GLboolean)a[2].u, (const GLfloat *)a[3].p);
+      break;
+    case SGL_OP_UniformMatrix4fv:
+      sgl_UniformMatrix4fv((GLint)a[0].i, (GLsizei)a[1].i, (GLboolean)a[2].u, (const GLfloat *)a[3].p);
       break;
     default:
       (void)a;
@@ -11332,6 +12016,261 @@ void APIENTRY glDrawBuffers(GLsizei n, const GLenum *bufs);
 void APIENTRY glDrawBuffers(GLsizei n, const GLenum *bufs) {
   SGL_DISPATCH->DrawBuffers(n, bufs);
 }
+GLuint APIENTRY glCreateShader(GLenum type);
+/* glCreateShader: an extension, which wglGetProcAddress gives. */
+GLuint APIENTRY glCreateShader(GLenum type) {
+  return SGL_DISPATCH->CreateShader(type);
+}
+void APIENTRY glShaderSource(GLuint shader, GLsizei count, const GLchar **string, const GLint *length);
+/* glShaderSource: an extension, which wglGetProcAddress gives. */
+void APIENTRY glShaderSource(GLuint shader, GLsizei count, const GLchar **string, const GLint *length) {
+  SGL_DISPATCH->ShaderSource(shader, count, string, length);
+}
+void APIENTRY glCompileShader(GLuint shader);
+/* glCompileShader: an extension, which wglGetProcAddress gives. */
+void APIENTRY glCompileShader(GLuint shader) {
+  SGL_DISPATCH->CompileShader(shader);
+}
+void APIENTRY glDeleteShader(GLuint shader);
+/* glDeleteShader: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDeleteShader(GLuint shader) {
+  SGL_DISPATCH->DeleteShader(shader);
+}
+GLuint APIENTRY glCreateProgram(void);
+/* glCreateProgram: an extension, which wglGetProcAddress gives. */
+GLuint APIENTRY glCreateProgram(void) {
+  return SGL_DISPATCH->CreateProgram();
+}
+void APIENTRY glAttachShader(GLuint program, GLuint shader);
+/* glAttachShader: an extension, which wglGetProcAddress gives. */
+void APIENTRY glAttachShader(GLuint program, GLuint shader) {
+  SGL_DISPATCH->AttachShader(program, shader);
+}
+void APIENTRY glDetachShader(GLuint program, GLuint shader);
+/* glDetachShader: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDetachShader(GLuint program, GLuint shader) {
+  SGL_DISPATCH->DetachShader(program, shader);
+}
+void APIENTRY glLinkProgram(GLuint program);
+/* glLinkProgram: an extension, which wglGetProcAddress gives. */
+void APIENTRY glLinkProgram(GLuint program) {
+  SGL_DISPATCH->LinkProgram(program);
+}
+void APIENTRY glUseProgram(GLuint program);
+/* glUseProgram: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUseProgram(GLuint program) {
+  SGL_DISPATCH->UseProgram(program);
+}
+void APIENTRY glValidateProgram(GLuint program);
+/* glValidateProgram: an extension, which wglGetProcAddress gives. */
+void APIENTRY glValidateProgram(GLuint program) {
+  SGL_DISPATCH->ValidateProgram(program);
+}
+void APIENTRY glDeleteProgram(GLuint program);
+/* glDeleteProgram: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDeleteProgram(GLuint program) {
+  SGL_DISPATCH->DeleteProgram(program);
+}
+void APIENTRY glGetShaderiv(GLuint shader, GLenum pname, GLint *params);
+/* glGetShaderiv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetShaderiv(GLuint shader, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetShaderiv(shader, pname, params);
+}
+void APIENTRY glGetProgramiv(GLuint program, GLenum pname, GLint *params);
+/* glGetProgramiv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetProgramiv(GLuint program, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetProgramiv(program, pname, params);
+}
+void APIENTRY glGetShaderInfoLog(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog);
+/* glGetShaderInfoLog: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetShaderInfoLog(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog) {
+  SGL_DISPATCH->GetShaderInfoLog(shader, bufSize, length, infoLog);
+}
+void APIENTRY glGetProgramInfoLog(GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog);
+/* glGetProgramInfoLog: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetProgramInfoLog(GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog) {
+  SGL_DISPATCH->GetProgramInfoLog(program, bufSize, length, infoLog);
+}
+void APIENTRY glGetShaderSource(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *source);
+/* glGetShaderSource: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetShaderSource(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *source) {
+  SGL_DISPATCH->GetShaderSource(shader, bufSize, length, source);
+}
+void APIENTRY glGetAttachedShaders(GLuint program, GLsizei maxCount, GLsizei *count, GLuint *shaders);
+/* glGetAttachedShaders: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetAttachedShaders(GLuint program, GLsizei maxCount, GLsizei *count, GLuint *shaders) {
+  SGL_DISPATCH->GetAttachedShaders(program, maxCount, count, shaders);
+}
+GLboolean APIENTRY glIsShader(GLuint shader);
+/* glIsShader: an extension, which wglGetProcAddress gives. */
+GLboolean APIENTRY glIsShader(GLuint shader) {
+  return SGL_DISPATCH->IsShader(shader);
+}
+GLboolean APIENTRY glIsProgram(GLuint program);
+/* glIsProgram: an extension, which wglGetProcAddress gives. */
+GLboolean APIENTRY glIsProgram(GLuint program) {
+  return SGL_DISPATCH->IsProgram(program);
+}
+GLint APIENTRY glGetUniformLocation(GLuint program, const GLchar *name);
+/* glGetUniformLocation: an extension, which wglGetProcAddress gives. */
+GLint APIENTRY glGetUniformLocation(GLuint program, const GLchar *name) {
+  return SGL_DISPATCH->GetUniformLocation(program, name);
+}
+void APIENTRY glGetActiveUniform(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name);
+/* glGetActiveUniform: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetActiveUniform(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name) {
+  SGL_DISPATCH->GetActiveUniform(program, index, bufSize, length, size, type, name);
+}
+void APIENTRY glGetUniformfv(GLuint program, GLint location, GLfloat *params);
+/* glGetUniformfv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetUniformfv(GLuint program, GLint location, GLfloat *params) {
+  SGL_DISPATCH->GetUniformfv(program, location, params);
+}
+void APIENTRY glGetUniformiv(GLuint program, GLint location, GLint *params);
+/* glGetUniformiv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetUniformiv(GLuint program, GLint location, GLint *params) {
+  SGL_DISPATCH->GetUniformiv(program, location, params);
+}
+void APIENTRY glUniform1f(GLint location, GLfloat v0);
+/* glUniform1f: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform1f(GLint location, GLfloat v0) {
+  SGL_DISPATCH->Uniform1f(location, v0);
+}
+void APIENTRY glUniform2f(GLint location, GLfloat v0, GLfloat v1);
+/* glUniform2f: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform2f(GLint location, GLfloat v0, GLfloat v1) {
+  SGL_DISPATCH->Uniform2f(location, v0, v1);
+}
+void APIENTRY glUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2);
+/* glUniform3f: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) {
+  SGL_DISPATCH->Uniform3f(location, v0, v1, v2);
+}
+void APIENTRY glUniform4f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3);
+/* glUniform4f: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform4f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3) {
+  SGL_DISPATCH->Uniform4f(location, v0, v1, v2, v3);
+}
+void APIENTRY glUniform1i(GLint location, GLint v0);
+/* glUniform1i: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform1i(GLint location, GLint v0) {
+  SGL_DISPATCH->Uniform1i(location, v0);
+}
+void APIENTRY glUniform2i(GLint location, GLint v0, GLint v1);
+/* glUniform2i: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform2i(GLint location, GLint v0, GLint v1) {
+  SGL_DISPATCH->Uniform2i(location, v0, v1);
+}
+void APIENTRY glUniform3i(GLint location, GLint v0, GLint v1, GLint v2);
+/* glUniform3i: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform3i(GLint location, GLint v0, GLint v1, GLint v2) {
+  SGL_DISPATCH->Uniform3i(location, v0, v1, v2);
+}
+void APIENTRY glUniform4i(GLint location, GLint v0, GLint v1, GLint v2, GLint v3);
+/* glUniform4i: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform4i(GLint location, GLint v0, GLint v1, GLint v2, GLint v3) {
+  SGL_DISPATCH->Uniform4i(location, v0, v1, v2, v3);
+}
+void APIENTRY glUniform1fv(GLint location, GLsizei count, const GLfloat *value);
+/* glUniform1fv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform1fv(GLint location, GLsizei count, const GLfloat *value) {
+  SGL_DISPATCH->Uniform1fv(location, count, value);
+}
+void APIENTRY glUniform2fv(GLint location, GLsizei count, const GLfloat *value);
+/* glUniform2fv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform2fv(GLint location, GLsizei count, const GLfloat *value) {
+  SGL_DISPATCH->Uniform2fv(location, count, value);
+}
+void APIENTRY glUniform3fv(GLint location, GLsizei count, const GLfloat *value);
+/* glUniform3fv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform3fv(GLint location, GLsizei count, const GLfloat *value) {
+  SGL_DISPATCH->Uniform3fv(location, count, value);
+}
+void APIENTRY glUniform4fv(GLint location, GLsizei count, const GLfloat *value);
+/* glUniform4fv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform4fv(GLint location, GLsizei count, const GLfloat *value) {
+  SGL_DISPATCH->Uniform4fv(location, count, value);
+}
+void APIENTRY glUniform1iv(GLint location, GLsizei count, const GLint *value);
+/* glUniform1iv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform1iv(GLint location, GLsizei count, const GLint *value) {
+  SGL_DISPATCH->Uniform1iv(location, count, value);
+}
+void APIENTRY glUniform2iv(GLint location, GLsizei count, const GLint *value);
+/* glUniform2iv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform2iv(GLint location, GLsizei count, const GLint *value) {
+  SGL_DISPATCH->Uniform2iv(location, count, value);
+}
+void APIENTRY glUniform3iv(GLint location, GLsizei count, const GLint *value);
+/* glUniform3iv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform3iv(GLint location, GLsizei count, const GLint *value) {
+  SGL_DISPATCH->Uniform3iv(location, count, value);
+}
+void APIENTRY glUniform4iv(GLint location, GLsizei count, const GLint *value);
+/* glUniform4iv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform4iv(GLint location, GLsizei count, const GLint *value) {
+  SGL_DISPATCH->Uniform4iv(location, count, value);
+}
+void APIENTRY glUniformMatrix2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix2fv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniformMatrix2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix2fv(location, count, transpose, value);
+}
+void APIENTRY glUniformMatrix3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix3fv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniformMatrix3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix3fv(location, count, transpose, value);
+}
+void APIENTRY glUniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix4fv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix4fv(location, count, transpose, value);
+}
+void APIENTRY glBindAttribLocation(GLuint program, GLuint index, const GLchar *name);
+/* glBindAttribLocation: an extension, which wglGetProcAddress gives. */
+void APIENTRY glBindAttribLocation(GLuint program, GLuint index, const GLchar *name) {
+  SGL_DISPATCH->BindAttribLocation(program, index, name);
+}
+void APIENTRY glGetActiveAttrib(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name);
+/* glGetActiveAttrib: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetActiveAttrib(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name) {
+  SGL_DISPATCH->GetActiveAttrib(program, index, bufSize, length, size, type, name);
+}
+GLint APIENTRY glGetAttribLocation(GLuint program, const GLchar *name);
+/* glGetAttribLocation: an extension, which wglGetProcAddress gives. */
+GLint APIENTRY glGetAttribLocation(GLuint program, const GLchar *name) {
+  return SGL_DISPATCH->GetAttribLocation(program, name);
+}
+void APIENTRY glDeleteObjectARB(GLhandleARB obj);
+/* glDeleteObjectARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glDeleteObjectARB(GLhandleARB obj) {
+  SGL_DISPATCH->DeleteObjectARB(obj);
+}
+GLhandleARB APIENTRY glGetHandleARB(GLenum pname);
+/* glGetHandleARB: an extension, which wglGetProcAddress gives. */
+GLhandleARB APIENTRY glGetHandleARB(GLenum pname) {
+  return SGL_DISPATCH->GetHandleARB(pname);
+}
+void APIENTRY glGetInfoLogARB(GLhandleARB obj, GLsizei maxLength, GLsizei *length, GLcharARB *infoLog);
+/* glGetInfoLogARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetInfoLogARB(GLhandleARB obj, GLsizei maxLength, GLsizei *length, GLcharARB *infoLog) {
+  SGL_DISPATCH->GetInfoLogARB(obj, maxLength, length, infoLog);
+}
+void APIENTRY glGetObjectParameterfvARB(GLhandleARB obj, GLenum pname, GLfloat *params);
+/* glGetObjectParameterfvARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetObjectParameterfvARB(GLhandleARB obj, GLenum pname, GLfloat *params) {
+  SGL_DISPATCH->GetObjectParameterfvARB(obj, pname, params);
+}
+void APIENTRY glGetObjectParameterivARB(GLhandleARB obj, GLenum pname, GLint *params);
+/* glGetObjectParameterivARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetObjectParameterivARB(GLhandleARB obj, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetObjectParameterivARB(obj, pname, params);
+}
+void APIENTRY glGetAttachedObjectsARB(GLhandleARB containerObj, GLsizei maxCount, GLsizei *count, GLhandleARB *obj);
+/* glGetAttachedObjectsARB: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetAttachedObjectsARB(GLhandleARB containerObj, GLsizei maxCount, GLsizei *count, GLhandleARB *obj) {
+  SGL_DISPATCH->GetAttachedObjectsARB(containerObj, maxCount, count, obj);
+}
 void APIENTRY glActiveTextureARB(GLenum texture);
 /* glActiveTextureARB: the name of glActiveTexture in an extension. */
 void APIENTRY glActiveTextureARB(GLenum texture) {
@@ -11342,10 +12281,20 @@ GLboolean APIENTRY glAreTexturesResidentEXT(GLsizei n, const GLuint *textures, G
 GLboolean APIENTRY glAreTexturesResidentEXT(GLsizei n, const GLuint *textures, GLboolean *residences) {
   return SGL_DISPATCH->AreTexturesResident(n, textures, residences);
 }
+void APIENTRY glAttachObjectARB(GLuint program, GLuint shader);
+/* glAttachObjectARB: the name of glAttachShader in an extension. */
+void APIENTRY glAttachObjectARB(GLuint program, GLuint shader) {
+  SGL_DISPATCH->AttachShader(program, shader);
+}
 void APIENTRY glBeginQueryARB(GLenum target, GLuint id);
 /* glBeginQueryARB: the name of glBeginQuery in an extension. */
 void APIENTRY glBeginQueryARB(GLenum target, GLuint id) {
   SGL_DISPATCH->BeginQuery(target, id);
+}
+void APIENTRY glBindAttribLocationARB(GLuint program, GLuint index, const GLchar *name);
+/* glBindAttribLocationARB: the name of glBindAttribLocation in an extension. */
+void APIENTRY glBindAttribLocationARB(GLuint program, GLuint index, const GLchar *name) {
+  SGL_DISPATCH->BindAttribLocation(program, index, name);
 }
 void APIENTRY glBindBufferARB(GLenum target, GLuint buffer);
 /* glBindBufferARB: the name of glBindBuffer in an extension. */
@@ -11421,6 +12370,11 @@ void APIENTRY glColorTableSGI(GLenum target, GLenum internalFormat, GLsizei widt
 /* glColorTableSGI: the name of glColorTableEXT in an extension. */
 void APIENTRY glColorTableSGI(GLenum target, GLenum internalFormat, GLsizei width, GLenum format, GLenum type, const void *table) {
   SGL_DISPATCH->ColorTableEXT(target, internalFormat, width, format, type, table);
+}
+void APIENTRY glCompileShaderARB(GLuint shader);
+/* glCompileShaderARB: the name of glCompileShader in an extension. */
+void APIENTRY glCompileShaderARB(GLuint shader) {
+  SGL_DISPATCH->CompileShader(shader);
 }
 void APIENTRY glCompressedTexImage1DARB(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLint border, GLsizei imageSize, const void *data);
 /* glCompressedTexImage1DARB: the name of glCompressedTexImage1D in an extension. */
@@ -11527,6 +12481,16 @@ void APIENTRY glCopyTexSubImage3DEXT(GLenum target, GLint level, GLint xoffset, 
 void APIENTRY glCopyTexSubImage3DEXT(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLint x, GLint y, GLsizei width, GLsizei height) {
   SGL_DISPATCH->CopyTexSubImage3D(target, level, xoffset, yoffset, zoffset, x, y, width, height);
 }
+GLuint APIENTRY glCreateProgramObjectARB(void);
+/* glCreateProgramObjectARB: the name of glCreateProgram in an extension. */
+GLuint APIENTRY glCreateProgramObjectARB(void) {
+  return SGL_DISPATCH->CreateProgram();
+}
+GLuint APIENTRY glCreateShaderObjectARB(GLenum type);
+/* glCreateShaderObjectARB: the name of glCreateShader in an extension. */
+GLuint APIENTRY glCreateShaderObjectARB(GLenum type) {
+  return SGL_DISPATCH->CreateShader(type);
+}
 void APIENTRY glDeleteBuffersARB(GLsizei n, const GLuint *buffers);
 /* glDeleteBuffersARB: the name of glDeleteBuffers in an extension. */
 void APIENTRY glDeleteBuffersARB(GLsizei n, const GLuint *buffers) {
@@ -11546,6 +12510,11 @@ void APIENTRY glDeleteTexturesEXT(GLsizei n, const GLuint *textures);
 /* glDeleteTexturesEXT: the name of glDeleteTextures in an extension. */
 void APIENTRY glDeleteTexturesEXT(GLsizei n, const GLuint *textures) {
   SGL_DISPATCH->DeleteTextures(n, textures);
+}
+void APIENTRY glDetachObjectARB(GLuint program, GLuint shader);
+/* glDetachObjectARB: the name of glDetachShader in an extension. */
+void APIENTRY glDetachObjectARB(GLuint program, GLuint shader) {
+  SGL_DISPATCH->DetachShader(program, shader);
 }
 void APIENTRY glDisableVertexAttribArray(GLuint index);
 /* glDisableVertexAttribArray: the name of glDisableVertexAttribArrayARB in an extension. */
@@ -11621,6 +12590,21 @@ void APIENTRY glGenTexturesEXT(GLsizei n, GLuint *textures);
 /* glGenTexturesEXT: the name of glGenTextures in an extension. */
 void APIENTRY glGenTexturesEXT(GLsizei n, GLuint *textures) {
   SGL_DISPATCH->GenTextures(n, textures);
+}
+void APIENTRY glGetActiveAttribARB(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name);
+/* glGetActiveAttribARB: the name of glGetActiveAttrib in an extension. */
+void APIENTRY glGetActiveAttribARB(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name) {
+  SGL_DISPATCH->GetActiveAttrib(program, index, bufSize, length, size, type, name);
+}
+void APIENTRY glGetActiveUniformARB(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name);
+/* glGetActiveUniformARB: the name of glGetActiveUniform in an extension. */
+void APIENTRY glGetActiveUniformARB(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name) {
+  SGL_DISPATCH->GetActiveUniform(program, index, bufSize, length, size, type, name);
+}
+GLint APIENTRY glGetAttribLocationARB(GLuint program, const GLchar *name);
+/* glGetAttribLocationARB: the name of glGetAttribLocation in an extension. */
+GLint APIENTRY glGetAttribLocationARB(GLuint program, const GLchar *name) {
+  return SGL_DISPATCH->GetAttribLocation(program, name);
 }
 void APIENTRY glGetBufferParameterivARB(GLenum target, GLenum pname, GLint *params);
 /* glGetBufferParameterivARB: the name of glGetBufferParameteriv in an extension. */
@@ -11737,6 +12721,26 @@ void APIENTRY glGetSeparableFilterEXT(GLenum target, GLenum format, GLenum type,
 void APIENTRY glGetSeparableFilterEXT(GLenum target, GLenum format, GLenum type, void *row, void *column, void *span) {
   SGL_DISPATCH->GetSeparableFilter(target, format, type, row, column, span);
 }
+void APIENTRY glGetShaderSourceARB(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *source);
+/* glGetShaderSourceARB: the name of glGetShaderSource in an extension. */
+void APIENTRY glGetShaderSourceARB(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *source) {
+  SGL_DISPATCH->GetShaderSource(shader, bufSize, length, source);
+}
+GLint APIENTRY glGetUniformLocationARB(GLuint program, const GLchar *name);
+/* glGetUniformLocationARB: the name of glGetUniformLocation in an extension. */
+GLint APIENTRY glGetUniformLocationARB(GLuint program, const GLchar *name) {
+  return SGL_DISPATCH->GetUniformLocation(program, name);
+}
+void APIENTRY glGetUniformfvARB(GLuint program, GLint location, GLfloat *params);
+/* glGetUniformfvARB: the name of glGetUniformfv in an extension. */
+void APIENTRY glGetUniformfvARB(GLuint program, GLint location, GLfloat *params) {
+  SGL_DISPATCH->GetUniformfv(program, location, params);
+}
+void APIENTRY glGetUniformivARB(GLuint program, GLint location, GLint *params);
+/* glGetUniformivARB: the name of glGetUniformiv in an extension. */
+void APIENTRY glGetUniformivARB(GLuint program, GLint location, GLint *params) {
+  SGL_DISPATCH->GetUniformiv(program, location, params);
+}
 void APIENTRY glGetVertexAttribPointerv(GLuint index, GLenum pname, void **pointer);
 /* glGetVertexAttribPointerv: the name of glGetVertexAttribPointervARB in an extension. */
 void APIENTRY glGetVertexAttribPointerv(GLuint index, GLenum pname, void **pointer) {
@@ -11801,6 +12805,11 @@ GLboolean APIENTRY glIsTextureEXT(GLuint texture);
 /* glIsTextureEXT: the name of glIsTexture in an extension. */
 GLboolean APIENTRY glIsTextureEXT(GLuint texture) {
   return SGL_DISPATCH->IsTexture(texture);
+}
+void APIENTRY glLinkProgramARB(GLuint program);
+/* glLinkProgramARB: the name of glLinkProgram in an extension. */
+void APIENTRY glLinkProgramARB(GLuint program) {
+  SGL_DISPATCH->LinkProgram(program);
 }
 void APIENTRY glLoadTransposeMatrixdARB(const GLdouble *m);
 /* glLoadTransposeMatrixdARB: the name of glLoadTransposeMatrixd in an extension. */
@@ -12152,6 +13161,11 @@ void APIENTRY glSeparableFilter2DEXT(GLenum target, GLenum internalformat, GLsiz
 void APIENTRY glSeparableFilter2DEXT(GLenum target, GLenum internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *row, const void *column) {
   SGL_DISPATCH->SeparableFilter2D(target, internalformat, width, height, format, type, row, column);
 }
+void APIENTRY glShaderSourceARB(GLuint shader, GLsizei count, const GLchar **string, const GLint *length);
+/* glShaderSourceARB: the name of glShaderSource in an extension. */
+void APIENTRY glShaderSourceARB(GLuint shader, GLsizei count, const GLchar **string, const GLint *length) {
+  SGL_DISPATCH->ShaderSource(shader, count, string, length);
+}
 void APIENTRY glStencilOpSeparateATI(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass);
 /* glStencilOpSeparateATI: the name of glStencilOpSeparate in an extension. */
 void APIENTRY glStencilOpSeparateATI(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass) {
@@ -12177,10 +13191,115 @@ void APIENTRY glTexSubImage3DEXT(GLenum target, GLint level, GLint xoffset, GLin
 void APIENTRY glTexSubImage3DEXT(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, const void *pixels) {
   SGL_DISPATCH->TexSubImage3D(target, level, xoffset, yoffset, zoffset, width, height, depth, format, type, pixels);
 }
+void APIENTRY glUniform1fARB(GLint location, GLfloat v0);
+/* glUniform1fARB: the name of glUniform1f in an extension. */
+void APIENTRY glUniform1fARB(GLint location, GLfloat v0) {
+  SGL_DISPATCH->Uniform1f(location, v0);
+}
+void APIENTRY glUniform1fvARB(GLint location, GLsizei count, const GLfloat *value);
+/* glUniform1fvARB: the name of glUniform1fv in an extension. */
+void APIENTRY glUniform1fvARB(GLint location, GLsizei count, const GLfloat *value) {
+  SGL_DISPATCH->Uniform1fv(location, count, value);
+}
+void APIENTRY glUniform1iARB(GLint location, GLint v0);
+/* glUniform1iARB: the name of glUniform1i in an extension. */
+void APIENTRY glUniform1iARB(GLint location, GLint v0) {
+  SGL_DISPATCH->Uniform1i(location, v0);
+}
+void APIENTRY glUniform1ivARB(GLint location, GLsizei count, const GLint *value);
+/* glUniform1ivARB: the name of glUniform1iv in an extension. */
+void APIENTRY glUniform1ivARB(GLint location, GLsizei count, const GLint *value) {
+  SGL_DISPATCH->Uniform1iv(location, count, value);
+}
+void APIENTRY glUniform2fARB(GLint location, GLfloat v0, GLfloat v1);
+/* glUniform2fARB: the name of glUniform2f in an extension. */
+void APIENTRY glUniform2fARB(GLint location, GLfloat v0, GLfloat v1) {
+  SGL_DISPATCH->Uniform2f(location, v0, v1);
+}
+void APIENTRY glUniform2fvARB(GLint location, GLsizei count, const GLfloat *value);
+/* glUniform2fvARB: the name of glUniform2fv in an extension. */
+void APIENTRY glUniform2fvARB(GLint location, GLsizei count, const GLfloat *value) {
+  SGL_DISPATCH->Uniform2fv(location, count, value);
+}
+void APIENTRY glUniform2iARB(GLint location, GLint v0, GLint v1);
+/* glUniform2iARB: the name of glUniform2i in an extension. */
+void APIENTRY glUniform2iARB(GLint location, GLint v0, GLint v1) {
+  SGL_DISPATCH->Uniform2i(location, v0, v1);
+}
+void APIENTRY glUniform2ivARB(GLint location, GLsizei count, const GLint *value);
+/* glUniform2ivARB: the name of glUniform2iv in an extension. */
+void APIENTRY glUniform2ivARB(GLint location, GLsizei count, const GLint *value) {
+  SGL_DISPATCH->Uniform2iv(location, count, value);
+}
+void APIENTRY glUniform3fARB(GLint location, GLfloat v0, GLfloat v1, GLfloat v2);
+/* glUniform3fARB: the name of glUniform3f in an extension. */
+void APIENTRY glUniform3fARB(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) {
+  SGL_DISPATCH->Uniform3f(location, v0, v1, v2);
+}
+void APIENTRY glUniform3fvARB(GLint location, GLsizei count, const GLfloat *value);
+/* glUniform3fvARB: the name of glUniform3fv in an extension. */
+void APIENTRY glUniform3fvARB(GLint location, GLsizei count, const GLfloat *value) {
+  SGL_DISPATCH->Uniform3fv(location, count, value);
+}
+void APIENTRY glUniform3iARB(GLint location, GLint v0, GLint v1, GLint v2);
+/* glUniform3iARB: the name of glUniform3i in an extension. */
+void APIENTRY glUniform3iARB(GLint location, GLint v0, GLint v1, GLint v2) {
+  SGL_DISPATCH->Uniform3i(location, v0, v1, v2);
+}
+void APIENTRY glUniform3ivARB(GLint location, GLsizei count, const GLint *value);
+/* glUniform3ivARB: the name of glUniform3iv in an extension. */
+void APIENTRY glUniform3ivARB(GLint location, GLsizei count, const GLint *value) {
+  SGL_DISPATCH->Uniform3iv(location, count, value);
+}
+void APIENTRY glUniform4fARB(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3);
+/* glUniform4fARB: the name of glUniform4f in an extension. */
+void APIENTRY glUniform4fARB(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3) {
+  SGL_DISPATCH->Uniform4f(location, v0, v1, v2, v3);
+}
+void APIENTRY glUniform4fvARB(GLint location, GLsizei count, const GLfloat *value);
+/* glUniform4fvARB: the name of glUniform4fv in an extension. */
+void APIENTRY glUniform4fvARB(GLint location, GLsizei count, const GLfloat *value) {
+  SGL_DISPATCH->Uniform4fv(location, count, value);
+}
+void APIENTRY glUniform4iARB(GLint location, GLint v0, GLint v1, GLint v2, GLint v3);
+/* glUniform4iARB: the name of glUniform4i in an extension. */
+void APIENTRY glUniform4iARB(GLint location, GLint v0, GLint v1, GLint v2, GLint v3) {
+  SGL_DISPATCH->Uniform4i(location, v0, v1, v2, v3);
+}
+void APIENTRY glUniform4ivARB(GLint location, GLsizei count, const GLint *value);
+/* glUniform4ivARB: the name of glUniform4iv in an extension. */
+void APIENTRY glUniform4ivARB(GLint location, GLsizei count, const GLint *value) {
+  SGL_DISPATCH->Uniform4iv(location, count, value);
+}
+void APIENTRY glUniformMatrix2fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix2fvARB: the name of glUniformMatrix2fv in an extension. */
+void APIENTRY glUniformMatrix2fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix2fv(location, count, transpose, value);
+}
+void APIENTRY glUniformMatrix3fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix3fvARB: the name of glUniformMatrix3fv in an extension. */
+void APIENTRY glUniformMatrix3fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix3fv(location, count, transpose, value);
+}
+void APIENTRY glUniformMatrix4fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix4fvARB: the name of glUniformMatrix4fv in an extension. */
+void APIENTRY glUniformMatrix4fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix4fv(location, count, transpose, value);
+}
 GLboolean APIENTRY glUnmapBufferARB(GLenum target);
 /* glUnmapBufferARB: the name of glUnmapBuffer in an extension. */
 GLboolean APIENTRY glUnmapBufferARB(GLenum target) {
   return SGL_DISPATCH->UnmapBuffer(target);
+}
+void APIENTRY glUseProgramObjectARB(GLuint program);
+/* glUseProgramObjectARB: the name of glUseProgram in an extension. */
+void APIENTRY glUseProgramObjectARB(GLuint program) {
+  SGL_DISPATCH->UseProgram(program);
+}
+void APIENTRY glValidateProgramARB(GLuint program);
+/* glValidateProgramARB: the name of glValidateProgram in an extension. */
+void APIENTRY glValidateProgramARB(GLuint program) {
+  SGL_DISPATCH->ValidateProgram(program);
 }
 void APIENTRY glVertexAttrib1d(GLuint index, GLdouble x);
 /* glVertexAttrib1d: the name of glVertexAttrib1dARB in an extension. */
@@ -12891,9 +14010,62 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glSetFragmentShaderConstantATI", (void (*)(void))glSetFragmentShaderConstantATI},
   {"glBlendEquationSeparate", (void (*)(void))glBlendEquationSeparate},
   {"glDrawBuffers", (void (*)(void))glDrawBuffers},
+  {"glCreateShader", (void (*)(void))glCreateShader},
+  {"glShaderSource", (void (*)(void))glShaderSource},
+  {"glCompileShader", (void (*)(void))glCompileShader},
+  {"glDeleteShader", (void (*)(void))glDeleteShader},
+  {"glCreateProgram", (void (*)(void))glCreateProgram},
+  {"glAttachShader", (void (*)(void))glAttachShader},
+  {"glDetachShader", (void (*)(void))glDetachShader},
+  {"glLinkProgram", (void (*)(void))glLinkProgram},
+  {"glUseProgram", (void (*)(void))glUseProgram},
+  {"glValidateProgram", (void (*)(void))glValidateProgram},
+  {"glDeleteProgram", (void (*)(void))glDeleteProgram},
+  {"glGetShaderiv", (void (*)(void))glGetShaderiv},
+  {"glGetProgramiv", (void (*)(void))glGetProgramiv},
+  {"glGetShaderInfoLog", (void (*)(void))glGetShaderInfoLog},
+  {"glGetProgramInfoLog", (void (*)(void))glGetProgramInfoLog},
+  {"glGetShaderSource", (void (*)(void))glGetShaderSource},
+  {"glGetAttachedShaders", (void (*)(void))glGetAttachedShaders},
+  {"glIsShader", (void (*)(void))glIsShader},
+  {"glIsProgram", (void (*)(void))glIsProgram},
+  {"glGetUniformLocation", (void (*)(void))glGetUniformLocation},
+  {"glGetActiveUniform", (void (*)(void))glGetActiveUniform},
+  {"glGetUniformfv", (void (*)(void))glGetUniformfv},
+  {"glGetUniformiv", (void (*)(void))glGetUniformiv},
+  {"glUniform1f", (void (*)(void))glUniform1f},
+  {"glUniform2f", (void (*)(void))glUniform2f},
+  {"glUniform3f", (void (*)(void))glUniform3f},
+  {"glUniform4f", (void (*)(void))glUniform4f},
+  {"glUniform1i", (void (*)(void))glUniform1i},
+  {"glUniform2i", (void (*)(void))glUniform2i},
+  {"glUniform3i", (void (*)(void))glUniform3i},
+  {"glUniform4i", (void (*)(void))glUniform4i},
+  {"glUniform1fv", (void (*)(void))glUniform1fv},
+  {"glUniform2fv", (void (*)(void))glUniform2fv},
+  {"glUniform3fv", (void (*)(void))glUniform3fv},
+  {"glUniform4fv", (void (*)(void))glUniform4fv},
+  {"glUniform1iv", (void (*)(void))glUniform1iv},
+  {"glUniform2iv", (void (*)(void))glUniform2iv},
+  {"glUniform3iv", (void (*)(void))glUniform3iv},
+  {"glUniform4iv", (void (*)(void))glUniform4iv},
+  {"glUniformMatrix2fv", (void (*)(void))glUniformMatrix2fv},
+  {"glUniformMatrix3fv", (void (*)(void))glUniformMatrix3fv},
+  {"glUniformMatrix4fv", (void (*)(void))glUniformMatrix4fv},
+  {"glBindAttribLocation", (void (*)(void))glBindAttribLocation},
+  {"glGetActiveAttrib", (void (*)(void))glGetActiveAttrib},
+  {"glGetAttribLocation", (void (*)(void))glGetAttribLocation},
+  {"glDeleteObjectARB", (void (*)(void))glDeleteObjectARB},
+  {"glGetHandleARB", (void (*)(void))glGetHandleARB},
+  {"glGetInfoLogARB", (void (*)(void))glGetInfoLogARB},
+  {"glGetObjectParameterfvARB", (void (*)(void))glGetObjectParameterfvARB},
+  {"glGetObjectParameterivARB", (void (*)(void))glGetObjectParameterivARB},
+  {"glGetAttachedObjectsARB", (void (*)(void))glGetAttachedObjectsARB},
   {"glActiveTextureARB", (void (*)(void))glActiveTextureARB},
   {"glAreTexturesResidentEXT", (void (*)(void))glAreTexturesResidentEXT},
+  {"glAttachObjectARB", (void (*)(void))glAttachObjectARB},
   {"glBeginQueryARB", (void (*)(void))glBeginQueryARB},
+  {"glBindAttribLocationARB", (void (*)(void))glBindAttribLocationARB},
   {"glBindBufferARB", (void (*)(void))glBindBufferARB},
   {"glBindProgramNV", (void (*)(void))glBindProgramNV},
   {"glBindTextureEXT", (void (*)(void))glBindTextureEXT},
@@ -12909,6 +14081,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glColorTableParameterfvSGI", (void (*)(void))glColorTableParameterfvSGI},
   {"glColorTableParameterivSGI", (void (*)(void))glColorTableParameterivSGI},
   {"glColorTableSGI", (void (*)(void))glColorTableSGI},
+  {"glCompileShaderARB", (void (*)(void))glCompileShaderARB},
   {"glCompressedTexImage1DARB", (void (*)(void))glCompressedTexImage1DARB},
   {"glCompressedTexImage2DARB", (void (*)(void))glCompressedTexImage2DARB},
   {"glCompressedTexImage3DARB", (void (*)(void))glCompressedTexImage3DARB},
@@ -12930,10 +14103,13 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glCopyTexSubImage1DEXT", (void (*)(void))glCopyTexSubImage1DEXT},
   {"glCopyTexSubImage2DEXT", (void (*)(void))glCopyTexSubImage2DEXT},
   {"glCopyTexSubImage3DEXT", (void (*)(void))glCopyTexSubImage3DEXT},
+  {"glCreateProgramObjectARB", (void (*)(void))glCreateProgramObjectARB},
+  {"glCreateShaderObjectARB", (void (*)(void))glCreateShaderObjectARB},
   {"glDeleteBuffersARB", (void (*)(void))glDeleteBuffersARB},
   {"glDeleteProgramsNV", (void (*)(void))glDeleteProgramsNV},
   {"glDeleteQueriesARB", (void (*)(void))glDeleteQueriesARB},
   {"glDeleteTexturesEXT", (void (*)(void))glDeleteTexturesEXT},
+  {"glDetachObjectARB", (void (*)(void))glDetachObjectARB},
   {"glDisableVertexAttribArray", (void (*)(void))glDisableVertexAttribArray},
   {"glDrawBuffersARB", (void (*)(void))glDrawBuffersARB},
   {"glDrawBuffersATI", (void (*)(void))glDrawBuffersATI},
@@ -12949,6 +14125,9 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGenProgramsNV", (void (*)(void))glGenProgramsNV},
   {"glGenQueriesARB", (void (*)(void))glGenQueriesARB},
   {"glGenTexturesEXT", (void (*)(void))glGenTexturesEXT},
+  {"glGetActiveAttribARB", (void (*)(void))glGetActiveAttribARB},
+  {"glGetActiveUniformARB", (void (*)(void))glGetActiveUniformARB},
+  {"glGetAttribLocationARB", (void (*)(void))glGetAttribLocationARB},
   {"glGetBufferParameterivARB", (void (*)(void))glGetBufferParameterivARB},
   {"glGetBufferPointervARB", (void (*)(void))glGetBufferPointervARB},
   {"glGetBufferSubDataARB", (void (*)(void))glGetBufferSubDataARB},
@@ -12972,6 +14151,10 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetQueryObjectuivARB", (void (*)(void))glGetQueryObjectuivARB},
   {"glGetQueryivARB", (void (*)(void))glGetQueryivARB},
   {"glGetSeparableFilterEXT", (void (*)(void))glGetSeparableFilterEXT},
+  {"glGetShaderSourceARB", (void (*)(void))glGetShaderSourceARB},
+  {"glGetUniformLocationARB", (void (*)(void))glGetUniformLocationARB},
+  {"glGetUniformfvARB", (void (*)(void))glGetUniformfvARB},
+  {"glGetUniformivARB", (void (*)(void))glGetUniformivARB},
   {"glGetVertexAttribPointerv", (void (*)(void))glGetVertexAttribPointerv},
   {"glGetVertexAttribPointervNV", (void (*)(void))glGetVertexAttribPointervNV},
   {"glGetVertexAttribdv", (void (*)(void))glGetVertexAttribdv},
@@ -12985,6 +14168,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glIsProgramNV", (void (*)(void))glIsProgramNV},
   {"glIsQueryARB", (void (*)(void))glIsQueryARB},
   {"glIsTextureEXT", (void (*)(void))glIsTextureEXT},
+  {"glLinkProgramARB", (void (*)(void))glLinkProgramARB},
   {"glLoadTransposeMatrixdARB", (void (*)(void))glLoadTransposeMatrixdARB},
   {"glLoadTransposeMatrixfARB", (void (*)(void))glLoadTransposeMatrixfARB},
   {"glMTexCoord2fSGIS", (void (*)(void))glMTexCoord2fSGIS},
@@ -13055,12 +14239,34 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glSecondaryColor3usvEXT", (void (*)(void))glSecondaryColor3usvEXT},
   {"glSecondaryColorPointerEXT", (void (*)(void))glSecondaryColorPointerEXT},
   {"glSeparableFilter2DEXT", (void (*)(void))glSeparableFilter2DEXT},
+  {"glShaderSourceARB", (void (*)(void))glShaderSourceARB},
   {"glStencilOpSeparateATI", (void (*)(void))glStencilOpSeparateATI},
   {"glTexImage3DEXT", (void (*)(void))glTexImage3DEXT},
   {"glTexSubImage1DEXT", (void (*)(void))glTexSubImage1DEXT},
   {"glTexSubImage2DEXT", (void (*)(void))glTexSubImage2DEXT},
   {"glTexSubImage3DEXT", (void (*)(void))glTexSubImage3DEXT},
+  {"glUniform1fARB", (void (*)(void))glUniform1fARB},
+  {"glUniform1fvARB", (void (*)(void))glUniform1fvARB},
+  {"glUniform1iARB", (void (*)(void))glUniform1iARB},
+  {"glUniform1ivARB", (void (*)(void))glUniform1ivARB},
+  {"glUniform2fARB", (void (*)(void))glUniform2fARB},
+  {"glUniform2fvARB", (void (*)(void))glUniform2fvARB},
+  {"glUniform2iARB", (void (*)(void))glUniform2iARB},
+  {"glUniform2ivARB", (void (*)(void))glUniform2ivARB},
+  {"glUniform3fARB", (void (*)(void))glUniform3fARB},
+  {"glUniform3fvARB", (void (*)(void))glUniform3fvARB},
+  {"glUniform3iARB", (void (*)(void))glUniform3iARB},
+  {"glUniform3ivARB", (void (*)(void))glUniform3ivARB},
+  {"glUniform4fARB", (void (*)(void))glUniform4fARB},
+  {"glUniform4fvARB", (void (*)(void))glUniform4fvARB},
+  {"glUniform4iARB", (void (*)(void))glUniform4iARB},
+  {"glUniform4ivARB", (void (*)(void))glUniform4ivARB},
+  {"glUniformMatrix2fvARB", (void (*)(void))glUniformMatrix2fvARB},
+  {"glUniformMatrix3fvARB", (void (*)(void))glUniformMatrix3fvARB},
+  {"glUniformMatrix4fvARB", (void (*)(void))glUniformMatrix4fvARB},
   {"glUnmapBufferARB", (void (*)(void))glUnmapBufferARB},
+  {"glUseProgramObjectARB", (void (*)(void))glUseProgramObjectARB},
+  {"glValidateProgramARB", (void (*)(void))glValidateProgramARB},
   {"glVertexAttrib1d", (void (*)(void))glVertexAttrib1d},
   {"glVertexAttrib1dNV", (void (*)(void))glVertexAttrib1dNV},
   {"glVertexAttrib1dv", (void (*)(void))glVertexAttrib1dv},
