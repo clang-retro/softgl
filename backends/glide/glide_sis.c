@@ -1,6 +1,6 @@
 /* glide_sis.c - the Glide 2 functions of the Glide back end, on the 3D
  * engine of a SiS 530 or SiS 620 chipset (the SiS 6306 graphics in the
- * north bridge), for 32-bit DOS. sgl_glide_sis fills an sgl_glide_api,
+ * north bridge) or of a SiS 6326 card, for 32-bit DOS. sgl_glide_sis fills an sgl_glide_api,
  * and the Glide back end (glide.c) uses it as it uses a Voodoo.
  *
  * The 3D engine draws a triangle from its three vertices. The driver
@@ -27,6 +27,12 @@
  * emulator, where this driver is tested. That model follows the SiS 530
  * data sheet and the Direct3D driver of SiS.
  *
+ * The SiS 6326 has the same 3D registers (sis6326_reg.h of the Mesa sis
+ * driver), but the first 2D engine of SiS (the 5597 and 6326 engine of
+ * the X.Org sis driver, sis_accel.c and sis_accel.h). Thus the driver
+ * fills the buffers of a 6326 with that engine. The driver is not
+ * tested on a 6326.
+ *
  * Part of clang-retro softgl, a software implementation of OpenGL.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
@@ -52,6 +58,24 @@ enum {
   R_CMD = 0x823C,        /* a write starts the command */
   R_2D_STATUS = 0x8240   /* bits 29 to 31: idle; bits 0 to 12: free queue entries */
 };
+
+/* The registers of the first 2D engine of the SiS 6326 (BR(0) to
+ * BR(11) of the X.Org driver). */
+enum {
+  R6326_DST_ADDR = 0x8284,
+  R6326_PITCH = 0x8288,  /* the destination pitch in bits 16 to 31, the source pitch in bits 0 to 15 */
+  R6326_SIZE = 0x828C,   /* the height - 1 in bits 16 to 31, the width in bytes - 1 in bits 0 to 15 */
+  R6326_FG = 0x8290,     /* the ROP in bits 24 to 31, the color in bits 0 to 23 */
+  R6326_BG = 0x8294,
+  R6326_CMD = 0x82AA,    /* a 16-bit write starts the command */
+  R6326_STATUS = 0x82A8  /* bit 30 is 1 while the engine is busy */
+};
+
+/* The fill of the first 2D engine: the background color (with its
+ * ROP), left to right and top to bottom. */
+#define CMD6326_FILL (0x0010u | 0x0020u)
+#define BUSY6326 (1u << 30)
+#define ROP6326_PAT_COPY (0xF0u << 24)
 
 /* The registers of the 3D engine. Vertex n (0 to 2) has 8 registers
  * from R_VERTEX + 32 n. */
@@ -174,16 +198,27 @@ static struct {
   uint32_t last[S_COUNT];
   uint16_t *shadow; /* the copy of a locked buffer */
   int lock_origin;
+  int is6326; /* 1: the first 2D engine */
 } ss;
 
-/* The PCI ID of the graphics of the SiS 530 and 620 chipsets. */
-static const sgl_pci_id sis_ids[] = {{0x1039, 0x6306}, {0, 0}};
+/* The PCI IDs of the graphics of the SiS 530 and 620 chipsets, and of
+ * the SiS 6326. */
+static const sgl_pci_id sis_ids[] = {{0x1039, 0x6306}, {0x1039, 0x6326}, {0, 0}};
+
+/* The host tests define SGL_SIS_STORE to record each write. */
+#ifndef SGL_SIS_STORE
+#define SGL_SIS_STORE(addr, value) (*(volatile uint32_t *)(addr) = (value))
+#define SGL_SIS_STORE16(addr, value) (*(volatile uint16_t *)(addr) = (value))
+#endif
 
 /* Writes a 32-bit register. */
-static void wr(uint32_t reg, uint32_t value) { *(volatile uint32_t *)(ss.regs + reg) = value; }
+static void wr(uint32_t reg, uint32_t value) { SGL_SIS_STORE(ss.regs + reg, value); }
 
 /* Reads a 32-bit register. */
 static uint32_t rd(uint32_t reg) { return *(volatile uint32_t *)(ss.regs + reg); }
+
+/* Writes a 16-bit register. */
+static void wr16(uint32_t reg, uint16_t value) { SGL_SIS_STORE16(ss.regs + reg, value); }
 
 /* Waits until the triangle queue of the 3D engine has a free entry.
  * Stops after about one second. */
@@ -200,6 +235,11 @@ static void idle(void) {
   if (!ss.regs) return;
   while ((rd(R_FIRE) & STATUS_3D_IDLE) != STATUS_3D_IDLE && sgl_dos_ms() - start < 1000) {
   }
+  if (ss.is6326) {
+    while ((rd(R6326_STATUS) & BUSY6326) && sgl_dos_ms() - start < 1000) {
+    }
+    return;
+  }
   while ((rd(R_2D_STATUS) & STATUS_2D_IDLE) != STATUS_2D_IDLE && sgl_dos_ms() - start < 1000) {
   }
 }
@@ -213,6 +253,7 @@ static void SGL_GLIDE_CALL gr_glide_init(void) {
   uint32_t regs_phys;
   memset(&ss, 0, sizeof ss);
   if (!sgl_pci_find(sis_ids, 0, &ss.pci)) return;
+  ss.is6326 = ss.pci.device == 0x6326;
   ss.lfb_phys = sgl_pci_bar(&ss.pci, 0);
   regs_phys = sgl_pci_bar(&ss.pci, 1);
   if (!ss.lfb_phys || !regs_phys) return;
@@ -344,13 +385,26 @@ static void SGL_GLIDE_CALL gr_glide_shutdown(void) {
 static void SGL_GLIDE_CALL gr_sst_idle(void) { idle(); }
 
 /* Fills the clip window of the buffer at the byte offset off with the
- * 16-bit value value, with the 2D engine, and waits for the end of the
- * fill. */
+ * 16-bit value value, with the 2D engine (the first 2D engine on the
+ * 6326), and waits for the end of the fill. */
 static void fill(uint32_t off, uint16_t value) {
   int top = ss.origin == GR_ORIGIN_LOWER_LEFT ? ss.height - ss.clip[3] : ss.clip[1];
   int w = ss.clip[2] - ss.clip[0], h = ss.clip[3] - ss.clip[1];
   if (w <= 0 || h <= 0) return;
   idle();
+  if (ss.is6326) {
+    /* SiSSetupForFillRectSolid and SiSSubsequentFillRectSolid of the
+     * X.Org driver. */
+    wr(R6326_BG, ROP6326_PAT_COPY | value);
+    wr(R6326_FG, ROP6326_PAT_COPY | value);
+    wr(R6326_PITCH, ((uint32_t)ss.stride << 16) | (uint32_t)ss.stride);
+    wr(R6326_SIZE, ((uint32_t)(h - 1) << 16) | (uint32_t)(w * 2 - 1));
+    wr(R6326_DST_ADDR, off + (uint32_t)top * (uint32_t)ss.stride + (uint32_t)ss.clip[0] * 2u);
+    wr16(R6326_CMD, CMD6326_FILL);
+    (void)rd(R6326_STATUS); /* as sisSETCMD of the X.Org driver */
+    idle();
+    return;
+  }
   wr(R_DST_ADDR, off);
   wr(R_DST_PITCH, (uint32_t)ss.stride | (0x1FFFu << 16));
   wr(R_DST_Y_X, ((uint32_t)ss.clip[0] << 16) | (uint32_t)top);
@@ -785,7 +839,7 @@ static int SGL_GLIDE_CALL gr_lfb_lock(int type, int buffer, int write_mode, int 
                                       sgl_gr_lfbinfo *info) {
   int x, y;
   uint32_t base;
-  (void)pixel_pipeline;
+  (void)type, (void)pixel_pipeline;
   if (!ss.open) return 0;
   if (!ss.shadow) ss.shadow = (uint16_t *)malloc((size_t)ss.width * (size_t)ss.height * 2u);
   if (!ss.shadow) return 0;

@@ -232,7 +232,8 @@ int sgl_glide_r128(sgl_glide_api *api);
 int sgl_glide_radeon(sgl_glide_api *api);
 
 /* Fills api with the built-in driver for the graphics of a SiS 530 or
- * SiS 620 chipset (SiS 6306), for 32-bit DOS. The driver uses the 3D
+ * SiS 620 chipset (SiS 6306) or a SiS 6326 card (not tested), for
+ * 32-bit DOS. The driver uses the 3D
  * engine and the VBE BIOS, and sets the limits of api. Gives 1 on
  * success. The code is in backends/glide/glide_sis.c. */
 int sgl_glide_sis(sgl_glide_api *api);

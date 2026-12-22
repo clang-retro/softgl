@@ -7,7 +7,7 @@ Voodoo3. On 32-bit DOS, a built-in driver gives the Glide functions on
 the Voodoo Graphics, the Voodoo2, the Banshee and the Voodoo3, and
 other built-in drivers give them on a PowerVR PCX2 card,
 on an S3 ViRGE card, on a Matrox card, on an ATI Rage card, on an ATI
-Rage 128 card, on the graphics of a SiS 530 or SiS 620 chipset and on
+Rage 128 card, on the graphics of a SiS 530 or SiS 620 chipset, on a SiS 6326 card and on
 a 3Dlabs Permedia 2 card, on an S3 Savage3D, Savage/MX, Savage/IX,
 Savage4 or SuperSavage card, on the graphics of an Intel i810, i815, 830M, 845G, 852GM, 855GM or 865G chipset, on an
 NVIDIA RIVA 128, TNT or TNT2 card and on an NVIDIA GeForce 256,
@@ -644,7 +644,8 @@ limits. These limits stay:
 
 `backends/glide/glide_sis.c` has the same Glide 2 functions for the 3D
 engine of the SiS 6306: the graphics in the north bridge of the SiS 530
-and SiS 620 chipsets (PCI ID 1039h:6306h).
+and SiS 620 chipsets (PCI ID 1039h:6306h). It also drives the SiS 6326
+card (1039h:6326h).
 
 The driver does these steps:
 
@@ -693,6 +694,21 @@ of them to softgl:
   you use it.
 
 ![glidecube on the SiS 530 graphics of 86Box](images/glidecube-sis-dos.png)
+
+### The SiS 6326
+
+The SiS 6326 has the same 3D registers as the SiS 6306 (`sis6326_reg.h`
+of the Mesa `sis` driver). But it has the first 2D engine of SiS, at
+8280h to 82ACh. Thus `grBufferClear` on a 6326 uses the fill of the
+X.Org `sis` driver (`SiSSetupForFillRectSolid` and
+`SiSSubsequentFillRectSolid`): the ROP and the color, the pitch, the
+height and the width in bytes (each minus 1), the address of the first
+pixel, then a 16-bit write of the command at 82AAh. The driver waits
+for the end of the fill with bit 30 of 82A8h.
+
+**The driver is not tested on a 6326.** 86Box has no 6326. The test
+`tests/sis.c` examines only the detection and the register writes of
+the fills.
 
 ## The Permedia 2 driver for DOS
 
@@ -1266,6 +1282,10 @@ glidecube 0 matrox
   family, it also examines the GTT entries that come back, the two
   maps, the blend stages and the LOD fields. The output is
   `i810: ok`.
+- `tests/sis.c` runs in `make check`. It compiles the SiS driver with a
+  fake SiS 6306 and a fake SiS 6326 (`tests/fake/nv.h`), and examines
+  the detection and the fills of the two 2D engines. The output is
+  `sis: ok`.
 - `tests/vsa100.c` runs in `make check`. It compiles the Voodoo driver
   on the host with the same fake card and a VSA-100 ID. It examines the
   registers that `grSstWinOpen` writes. The output is `vsa100: ok`.
