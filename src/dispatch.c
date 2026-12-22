@@ -5481,6 +5481,14 @@ static void APIENTRY nop_GetTexParameterIuiv(GLenum target, GLenum pname, GLuint
   (void)pname;
   (void)params;
 }
+/* Does nothing: no context is current (glFramebufferTextureLayer). */
+static void APIENTRY nop_FramebufferTextureLayer(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer) {
+  (void)target;
+  (void)attachment;
+  (void)texture;
+  (void)level;
+  (void)layer;
+}
 /* Does nothing: no context is current (glAlphaFuncx). */
 static void APIENTRY nop_AlphaFuncx(GLenum func, GLfixed ref) {
   (void)func;
@@ -7957,6 +7965,7 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_TexParameterIuiv,
   nop_GetTexParameterIiv,
   nop_GetTexParameterIuiv,
+  nop_FramebufferTextureLayer,
   nop_AlphaFuncx,
   nop_ClearColorx,
   nop_ClearDepthx,
@@ -8753,6 +8762,7 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_TexParameterIuiv,
   sgl_GetTexParameterIiv,
   sgl_GetTexParameterIuiv,
+  sgl_FramebufferTextureLayer,
   sgl_AlphaFuncx,
   sgl_ClearColorx,
   sgl_ClearDepthx,
@@ -9549,6 +9559,7 @@ const struct sgl_dispatch sgl_save_table = {
   save_TexParameterIuiv,
   sgl_GetTexParameterIiv,
   sgl_GetTexParameterIuiv,
+  sgl_FramebufferTextureLayer,
   sgl_AlphaFuncx,
   sgl_ClearColorx,
   sgl_ClearDepthx,
@@ -13451,6 +13462,11 @@ void APIENTRY glGetTexParameterIuiv(GLenum target, GLenum pname, GLuint *params)
 void APIENTRY glGetTexParameterIuiv(GLenum target, GLenum pname, GLuint *params) {
   SGL_DISPATCH->GetTexParameterIuiv(target, pname, params);
 }
+void APIENTRY glFramebufferTextureLayer(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer);
+/* glFramebufferTextureLayer: an extension, which wglGetProcAddress gives. */
+void APIENTRY glFramebufferTextureLayer(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer) {
+  SGL_DISPATCH->FramebufferTextureLayer(target, attachment, texture, level, layer);
+}
 void APIENTRY glAlphaFuncx(GLenum func, GLfixed ref);
 /* glAlphaFuncx: an extension, which wglGetProcAddress gives. */
 void APIENTRY glAlphaFuncx(GLenum func, GLfixed ref) {
@@ -14260,6 +14276,11 @@ void APIENTRY glFramebufferTexture3D(GLenum target, GLenum attachment, GLenum te
 /* glFramebufferTexture3D: the name of glFramebufferTexture3DEXT in an extension. */
 void APIENTRY glFramebufferTexture3D(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level, GLint zoffset) {
   SGL_DISPATCH->FramebufferTexture3DEXT(target, attachment, textarget, texture, level, zoffset);
+}
+void APIENTRY glFramebufferTextureLayerEXT(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer);
+/* glFramebufferTextureLayerEXT: the name of glFramebufferTextureLayer in an extension. */
+void APIENTRY glFramebufferTextureLayerEXT(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer) {
+  SGL_DISPATCH->FramebufferTextureLayer(target, attachment, texture, level, layer);
 }
 void APIENTRY glFrustumfOES(GLfloat l, GLfloat r, GLfloat b, GLfloat t, GLfloat n, GLfloat f);
 /* glFrustumfOES: the name of glFrustumf in an extension. */
@@ -16155,6 +16176,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glTexParameterIuiv", (void (*)(void))glTexParameterIuiv},
   {"glGetTexParameterIiv", (void (*)(void))glGetTexParameterIiv},
   {"glGetTexParameterIuiv", (void (*)(void))glGetTexParameterIuiv},
+  {"glFramebufferTextureLayer", (void (*)(void))glFramebufferTextureLayer},
   {"glAlphaFuncx", (void (*)(void))glAlphaFuncx},
   {"glClearColorx", (void (*)(void))glClearColorx},
   {"glClearDepthx", (void (*)(void))glClearDepthx},
@@ -16317,6 +16339,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glFramebufferTexture2D", (void (*)(void))glFramebufferTexture2D},
   {"glFramebufferTexture2DOES", (void (*)(void))glFramebufferTexture2DOES},
   {"glFramebufferTexture3D", (void (*)(void))glFramebufferTexture3D},
+  {"glFramebufferTextureLayerEXT", (void (*)(void))glFramebufferTextureLayerEXT},
   {"glFrustumfOES", (void (*)(void))glFrustumfOES},
   {"glFrustumxOES", (void (*)(void))glFrustumxOES},
   {"glGenBuffersARB", (void (*)(void))glGenBuffersARB},

@@ -737,6 +737,7 @@ struct sgl_dispatch {
   void (APIENTRY *TexParameterIuiv)(GLenum target, GLenum pname, const GLuint *params);
   void (APIENTRY *GetTexParameterIiv)(GLenum target, GLenum pname, GLint *params);
   void (APIENTRY *GetTexParameterIuiv)(GLenum target, GLenum pname, GLuint *params);
+  void (APIENTRY *FramebufferTextureLayer)(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer);
   void (APIENTRY *AlphaFuncx)(GLenum func, GLfixed ref);
   void (APIENTRY *ClearColorx)(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha);
   void (APIENTRY *ClearDepthx)(GLfixed depth);
@@ -1432,6 +1433,7 @@ void APIENTRY sgl_TexParameterIiv(GLenum target, GLenum pname, const GLint *para
 void APIENTRY sgl_TexParameterIuiv(GLenum target, GLenum pname, const GLuint *params);
 void APIENTRY sgl_GetTexParameterIiv(GLenum target, GLenum pname, GLint *params);
 void APIENTRY sgl_GetTexParameterIuiv(GLenum target, GLenum pname, GLuint *params);
+void APIENTRY sgl_FramebufferTextureLayer(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer);
 void APIENTRY sgl_AlphaFuncx(GLenum func, GLfixed ref);
 void APIENTRY sgl_ClearColorx(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha);
 void APIENTRY sgl_ClearDepthx(GLfixed depth);

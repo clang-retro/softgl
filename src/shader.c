@@ -902,6 +902,8 @@ static GLenum type_enum(const glsl_type *t) {
       case SGL_TT_1D: return t->shadow ? GL_SAMPLER_1D_SHADOW : GL_SAMPLER_1D;
       case SGL_TT_2D: return t->shadow ? GL_SAMPLER_2D_SHADOW : GL_SAMPLER_2D;
       case SGL_TT_3D: return GL_SAMPLER_3D;
+      case SGL_TT_1D_ARRAY: return GL_SAMPLER_1D_ARRAY;
+      case SGL_TT_2D_ARRAY: return GL_SAMPLER_2D_ARRAY;
       default: return GL_SAMPLER_CUBE;
     }
   }

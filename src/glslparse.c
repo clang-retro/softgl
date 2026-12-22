@@ -63,14 +63,15 @@ int glsl_same_type(const glsl_type *a, const glsl_type *b) {
 
 /* Writes the name of type t into buf. */
 void glsl_type_name(const glsl_type *t, char *buf, size_t n) {
-  static const char *const samplers[] = {"sampler1D", "sampler2D", "sampler3D", "samplerCube", "sampler2DRect"};
+  static const char *const samplers[] = {"sampler1D",     "sampler2D",      "sampler3D",     "samplerCube",
+                                         "sampler2DRect", "sampler1DArray", "sampler2DArray"};
   char base[64];
   switch (t->base) {
     case B_VOID: strcpy(base, "void"); break;
     case B_ERROR: strcpy(base, "<error>"); break;
     case B_STRUCT: snprintf(base, sizeof base, "%s", t->st->name); break;
     case B_SAMPLER:
-      snprintf(base, sizeof base, "%s%s", samplers[t->sampler < 5 ? t->sampler : 0], t->shadow ? "Shadow" : "");
+      snprintf(base, sizeof base, "%s%s", samplers[t->sampler < SGL_TT_COUNT ? t->sampler : 0], t->shadow ? "Shadow" : "");
       break;
     default:
       if (t->cols > 1 && t->cols == t->rows)
@@ -233,6 +234,7 @@ static const char *const keywords[] = {
     "in", "out", "inout", "float", "int", "void", "bool", "true", "false", "discard", "return", "mat2",
     "mat3", "mat4", "vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4", "bvec2", "bvec3", "bvec4",
     "sampler1D", "sampler2D", "sampler3D", "samplerCube", "sampler1DShadow", "sampler2DShadow", "struct",
+    "sampler1DArray", "sampler2DArray",
     "mat2x2", "mat2x3", "mat2x4", "mat3x2", "mat3x3", "mat3x4", "mat4x2", "mat4x3", "mat4x4", "invariant",
     "centroid", NULL};
 
@@ -326,6 +328,8 @@ static glsl_type basic_type(const char *w) {
       {"sampler2D", B_SAMPLER, 1, 1, SGL_TT_2D, 0}, {"sampler3D", B_SAMPLER, 1, 1, SGL_TT_3D, 0},
       {"samplerCube", B_SAMPLER, 1, 1, SGL_TT_CUBE, 0}, {"sampler1DShadow", B_SAMPLER, 1, 1, SGL_TT_1D, 1},
       {"sampler2DShadow", B_SAMPLER, 1, 1, SGL_TT_2D, 1},
+      /* GL_EXT_texture_array and GLSL 1.30. */
+      {"sampler1DArray", B_SAMPLER, 1, 1, SGL_TT_1D_ARRAY, 0}, {"sampler2DArray", B_SAMPLER, 1, 1, SGL_TT_2D_ARRAY, 0},
       /* GLSL 1.20: matCxR has C columns of R rows. */
       {"mat2x2", B_FLOAT, 2, 2, 0, 0}, {"mat2x3", B_FLOAT, 3, 2, 0, 0}, {"mat2x4", B_FLOAT, 4, 2, 0, 0},
       {"mat3x2", B_FLOAT, 2, 3, 0, 0}, {"mat3x3", B_FLOAT, 3, 3, 0, 0}, {"mat3x4", B_FLOAT, 4, 3, 0, 0},
@@ -1590,7 +1594,9 @@ static const struct {
     {"textureCubeLod", BF_TEXTURECUBELOD}, {"shadow1D", BF_SHADOW1D}, {"shadow1DProj", BF_SHADOW1DPROJ},
     {"shadow1DLod", BF_SHADOW1DLOD}, {"shadow1DProjLod", BF_SHADOW1DPROJLOD}, {"shadow2D", BF_SHADOW2D},
     {"shadow2DProj", BF_SHADOW2DPROJ}, {"shadow2DLod", BF_SHADOW2DLOD},
-    {"shadow2DProjLod", BF_SHADOW2DPROJLOD}, {"dFdx", BF_DFDX}, {"dFdy", BF_DFDY}, {"fwidth", BF_FWIDTH},
+    {"shadow2DProjLod", BF_SHADOW2DPROJLOD}, {"texture1DArray", BF_TEXTURE1DARRAY},
+    {"texture1DArrayLod", BF_TEXTURE1DARRAYLOD}, {"texture2DArray", BF_TEXTURE2DARRAY},
+    {"texture2DArrayLod", BF_TEXTURE2DARRAYLOD}, {"dFdx", BF_DFDX}, {"dFdy", BF_DFDY}, {"fwidth", BF_FWIDTH},
     {"noise1", BF_NOISE1}, {"noise2", BF_NOISE2}, {"noise3", BF_NOISE3}, {"noise4", BF_NOISE4},
     {"transpose", BF_TRANSPOSE}, {"outerProduct", BF_OUTERPRODUCT},
 };
@@ -2029,6 +2035,8 @@ static void builtin_protos(sgl_strbuf *b, int stage) {
         {"textureCube", "samplerCube", "vec3"}, {"shadow1D", "sampler1DShadow", "vec3"},
         {"shadow1DProj", "sampler1DShadow", "vec4"}, {"shadow2D", "sampler2DShadow", "vec3"},
         {"shadow2DProj", "sampler2DShadow", "vec4"},
+        /* GL_EXT_texture_array: the last coordinate is the layer. */
+        {"texture1DArray", "sampler1DArray", "vec2"}, {"texture2DArray", "sampler2DArray", "vec3"},
     };
     size_t t;
     for (t = 0; t < sizeof tex / sizeof tex[0]; t++) {

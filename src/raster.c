@@ -56,7 +56,7 @@ static int wrap_of(GLenum mode) {
 }
 
 /* The kinds of fetch of a texture unit. */
-enum { FETCH_PLAIN, FETCH_3D, FETCH_CUBE, FETCH_DEPTH, FETCH_ANISO };
+enum { FETCH_PLAIN, FETCH_3D, FETCH_CUBE, FETCH_DEPTH, FETCH_ANISO, FETCH_LAYER };
 
 /* The state of one texture unit for one primitive. */
 typedef struct tunit {
@@ -99,6 +99,10 @@ typedef struct tunit {
    * texels. */
   const uint32_t *wide;
   const uint32_t *wface[6];
+  /* An array texture (GL_EXT_texture_array): the number of layers, and
+   * array1 is 1 for a 1D array (t selects the layer) and 0 for a 2D
+   * array (r selects the layer). Else layers is 0. */
+  int layers, array1;
   GLenum wide_type;
   GLfloat wborder[4];
   /* GL_COMBINE: the functions, the sources (SRC_ values or the index of
@@ -309,6 +313,23 @@ static void setup_texture(frag *f, int k, int u, const sgl_texture *t, GLfloat r
     x->border_depth = (uint32_t)(sgl_clamp01(t->border_color[0]) * (GLfloat)SGL_TEX_DEPTH_MAX);
   }
   x->kind = x->three_d ? FETCH_3D : x->cube ? FETCH_CUBE : x->depth ? FETCH_DEPTH : FETCH_PLAIN;
+  x->layers = 0;
+  x->array1 = t->target == GL_TEXTURE_1D_ARRAY;
+  if (x->array1) {
+    /* A 1D array is a 2D level: each row is a layer of one row. */
+    x->layers = lv->height;
+    x->th = 1;
+    x->hmask = 0;
+    x->hlog = 0;
+    x->wrap_t = WRAP_REPEAT;
+    x->image_size = (size_t)lv->width;
+    x->kind = FETCH_LAYER;
+  } else if (t->target == GL_TEXTURE_2D_ARRAY) {
+    /* A 2D array keeps its layers as the images of a 3D level. */
+    x->layers = lv->depth;
+    x->kind = FETCH_LAYER;
+  }
+  if (x->layers) x->ring = NULL;
   x->aniso = 1;
   x->envc[0] = (int)(ua->env_color[0] * 255.0f + 0.5f);
   x->envc[1] = (int)(ua->env_color[1] * 255.0f + 0.5f);
@@ -805,6 +826,21 @@ static uint32_t fetch_aniso(const tunit *f, int32_t s, int32_t t) {
   return v;
 }
 
+/* Gives the layer of an array texture of a unit at the layer
+ * coordinate lc (16.16): the nearest layer, in the limits. */
+static inline int layer_of(const tunit *f, int32_t lc) {
+  int layer = (int)((lc + 0x8000) >> 16);
+  return layer < 0 ? 0 : (layer >= f->layers ? f->layers - 1 : layer);
+}
+
+/* Gives a texel of an array texture of a unit: s (and t for a 2D
+ * array) in texel units, and the layer in t (1D array) or r (2D array),
+ * all 16.16. */
+static uint32_t fetch_layer(const tunit *f, int32_t s, int32_t t, int32_t r) {
+  int layer = layer_of(f, f->array1 ? t : r);
+  return fetch_at(f, f->texels + (size_t)layer * f->image_size, s, f->array1 ? 0 : t);
+}
+
 /* Gives a texel of the texture of a unit at s, t and, for a 3D
  * texture, r (texel units, 16.16). For a cube map, s, t and r are the
  * direction (16.16). For a depth texture, r is the reference of the
@@ -815,6 +851,7 @@ static inline uint32_t fetch(const tunit *f, int32_t s, int32_t t, int32_t r) {
     case FETCH_3D: return fetch3(f, s, t, r);
     case FETCH_CUBE: return fetch_cube(f, s, t, r);
     case FETCH_ANISO: return fetch_aniso(f, s, t);
+    case FETCH_LAYER: return fetch_layer(f, s, t, r);
     default: return fetch_depth(f, s, t, r);
   }
 }
@@ -877,7 +914,10 @@ static void wide_at(const tunit *f, const uint32_t *img, int32_t s, int32_t t, G
 /* Gives the wide texel of the texture of a unit at s, t, r (the
  * coordinates of fetch) in out. */
 static void fetch_wide(const tunit *f, int32_t s, int32_t t, int32_t r, GLfloat out[4]) {
-  if (f->cube) {
+  if (f->layers) {
+    int layer = layer_of(f, f->array1 ? t : r);
+    wide_at(f, f->wide + (size_t)layer * f->image_size * 4, s, f->array1 ? 0 : t, out);
+  } else if (f->cube) {
     int32_t sc, tc;
     int face = cube_coords(f, s, t, r, &sc, &tc);
     if (face < 0) wide_texel(f, f->wface[0], 0, 0, out);
@@ -911,6 +951,13 @@ static void fetch_wide(const tunit *f, int32_t s, int32_t t, int32_t r, GLfloat 
 static void set_scales(GLfloat *ss, GLfloat *ts, GLfloat *ps, const tunit *x) {
   if (x->cube) {
     *ss = *ts = *ps = 65536.0f;
+    return;
+  }
+  if (x->layers) {
+    /* The layer coordinate is in layers, not scaled by the size. */
+    *ss = (GLfloat)x->tw * 65536.0f;
+    *ts = x->array1 ? 65536.0f : (GLfloat)x->th * 65536.0f;
+    *ps = x->array1 ? 0.0f : 65536.0f;
     return;
   }
   *ss = x->rect ? 65536.0f : (GLfloat)x->tw * 65536.0f;
@@ -1929,7 +1976,7 @@ typedef struct fpstate {
   /* The changes of the texture coordinates (s / q, t / q and r / q) of
    * each unit for one pixel in x and in y, for the level of detail. */
   GLfloat grad[SGL_MAX_TEXTURE_UNITS][6];
-  fptex tex[SGL_MAX_TEXTURE_UNITS][5];
+  fptex tex[SGL_MAX_TEXTURE_UNITS][SGL_TT_COUNT];
   int derivs;                   /* the program has dFdx or dFdy */
   int data_out;                 /* the program writes gl_FragData[1] and more */
 } fpstate;
@@ -1942,6 +1989,8 @@ static const sgl_texture *fp_texture(const sgl_context *c, int u, int target) {
     case SGL_TT_2D: return c->tex_2d[u];
     case SGL_TT_3D: return c->tex_3d[u];
     case SGL_TT_CUBE: return c->tex_cube[u];
+    case SGL_TT_1D_ARRAY: return c->tex_1d_array[u];
+    case SGL_TT_2D_ARRAY: return c->tex_2d_array[u];
     default: return c->tex_rect[u];
   }
 }
@@ -1953,6 +2002,8 @@ static GLfloat fp_rho(const fpstate *s, int u, const sgl_texture *t) {
   const sgl_level *bl = sgl_base_level(t);
   int rect = t->target == GL_TEXTURE_RECTANGLE_ARB;
   GLfloat w = rect ? 1.0f : (GLfloat)bl->width, h = rect ? 1.0f : (GLfloat)bl->height;
+  /* The layer coordinate of a 1D array does not change the level. */
+  if (t->target == GL_TEXTURE_1D_ARRAY) h = 0.0f;
   GLfloat rx = g[0] * g[0] * w * w + g[2] * g[2] * h * h;
   GLfloat ry = g[1] * g[1] * w * w + g[3] * g[3] * h * h;
   if (t->target == GL_TEXTURE_3D) {
@@ -2080,7 +2131,7 @@ static int fp_setup(fpstate *s, sgl_context *c) {
     if (sgl_program_reads(c->fp, k)) s->reads |= 1u << k;
   if (s->fog_mode) s->reads |= 1u << SGL_FP_IN_FOGC;
   for (u = 0; u < SGL_MAX_TEXTURE_UNITS; u++) {
-    for (k = 0; k < 5; k++) s->tex[u][k].state = 0;
+    for (k = 0; k < SGL_TT_COUNT; k++) s->tex[u][k].state = 0;
     for (k = 0; k < 6; k++) s->grad[u][k] = 0.0f;
   }
   return 1;

@@ -128,6 +128,10 @@ typedef uint32_t sgl_depth_t;
 #define SGL_MAX_CUBE_MAP_SIZE 1024
 #endif
 #endif
+/* The most layers of an array texture (GL_MAX_ARRAY_TEXTURE_LAYERS). */
+#ifndef SGL_MAX_ARRAY_TEXTURE_LAYERS
+#define SGL_MAX_ARRAY_TEXTURE_LAYERS 256
+#endif
 #ifndef SGL_MAX_3D_TEXTURE_SIZE
 #ifdef SGL_SMALL_TEXTURE_LIMITS
 #define SGL_MAX_3D_TEXTURE_SIZE 64
@@ -749,6 +753,9 @@ struct sgl_context {
   sgl_texture *tex_1d[SGL_MAX_TEXTURE_UNITS], *tex_2d[SGL_MAX_TEXTURE_UNITS];
   sgl_texture *tex_3d[SGL_MAX_TEXTURE_UNITS], *tex_cube[SGL_MAX_TEXTURE_UNITS];
   sgl_texture *tex_rect[SGL_MAX_TEXTURE_UNITS];
+  /* GL_EXT_texture_array (OpenGL 3.0): only the programs sample them. */
+  sgl_texture default_1d_array, default_2d_array;
+  sgl_texture *tex_1d_array[SGL_MAX_TEXTURE_UNITS], *tex_2d_array[SGL_MAX_TEXTURE_UNITS];
 
   /* Evaluators. */
   sgl_map map1[SGL_MAP_TYPES], map2[SGL_MAP_TYPES];
@@ -1153,7 +1160,7 @@ enum {
   SGL_FP_OUTPUTS
 };
 /* The texture targets of a texture instruction. */
-enum { SGL_TT_1D, SGL_TT_2D, SGL_TT_3D, SGL_TT_CUBE, SGL_TT_RECT };
+enum { SGL_TT_1D, SGL_TT_2D, SGL_TT_3D, SGL_TT_CUBE, SGL_TT_RECT, SGL_TT_1D_ARRAY, SGL_TT_2D_ARRAY, SGL_TT_COUNT };
 /* Samples the texture of unit with target (SGL_TT_) at coord into out.
  * op is 0 for TEX, 1 for TXB (coord[3] is the bias), 2 for TXP (coord
  * is divided by coord[3]) and 3 for TXL (coord[3] is the level of

@@ -1413,7 +1413,7 @@ static opnd texture(gen *g, glsl_node *n, opnd *a, int nargs) {
     case BF_TEXTURE1DPROJ: case BF_TEXTURE2DPROJ: case BF_TEXTURE3DPROJ: case BF_SHADOW1DPROJ:
     case BF_SHADOW2DPROJ: proj = 1; break;
     case BF_TEXTURE1DLOD: case BF_TEXTURE2DLOD: case BF_TEXTURE3DLOD: case BF_TEXTURECUBELOD:
-    case BF_SHADOW1DLOD: case BF_SHADOW2DLOD: lod = 1; break;
+    case BF_SHADOW1DLOD: case BF_SHADOW2DLOD: case BF_TEXTURE1DARRAYLOD: case BF_TEXTURE2DARRAYLOD: lod = 1; break;
     case BF_TEXTURE1DPROJLOD: case BF_TEXTURE2DPROJLOD: case BF_TEXTURE3DPROJLOD: case BF_SHADOW1DPROJLOD:
     case BF_SHADOW2DPROJLOD: proj = lod = 1; break;
     default: break;

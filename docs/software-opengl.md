@@ -757,6 +757,31 @@ filter takes approximately two times the time of a 2D texture. The
 renderer does the work of the r coordinate only for the primitives
 that have a 3D texture on.
 
+### Texture arrays
+
+A 1D array texture (`GL_TEXTURE_1D_ARRAY`) is a stack of 1D images, and
+a 2D array texture (`GL_TEXTURE_2D_ARRAY`) is a stack of 2D images.
+Each image is a layer. softgl keeps a 1D array as a 2D image with one
+row for each layer, and a 2D array as a 3D image. `glTexImage2D` makes
+a 1D array, and `glTexImage3D` makes a 2D array. An array has no
+border. Each level keeps all the layers: only the width (and the
+height of a 2D array) becomes smaller.
+
+- The number of layers must not be more than
+  `SGL_MAX_ARRAY_TEXTURE_LAYERS`: 256.
+- In GLSL, `sampler1DArray` and `sampler2DArray` read the arrays with
+  `texture1DArray`, `texture2DArray` and their `Lod` forms. A shader of
+  version 1.10 or 1.20 must enable `GL_EXT_texture_array`.
+- The last coordinate selects the layer. softgl rounds it to the
+  nearest layer, and clamps it to the first and the last layer. The
+  layer coordinate does not change the level of detail.
+- The filters operate in one layer. The linear filter does not mix two
+  layers.
+- `glFramebufferTextureLayer` attaches one layer of an array texture,
+  or one image of a 3D texture, to a framebuffer.
+- The fixed function has no array target. `glEnable` of an array
+  target gives `GL_INVALID_ENUM`.
+
 ### Cube maps
 
 A face of a cube map is square, and not larger than
@@ -1382,6 +1407,10 @@ values that OpenGL gives back:
   float and packed float formats with a GLSL sampler and the linear
   filter, drawing into a float texture, and the integer formats. The
   output is `PASS softgl texformats`.
+- `tests/texarray.c`: the 1D and 2D array textures: the layer
+  coordinate and its limits, `glTexSubImage3D` of a layer, the mipmaps
+  and a layer as a color attachment. The output is
+  `PASS softgl texarray`.
 - `tests/es1.c`: the OpenGL ES 1.1 features: the strings, the
   fixed-point functions, `glGetFixedv`, the matrix queries, the point
   size array, paletted textures and texture rectangles. The output is

@@ -47,7 +47,7 @@ static const char kExtensions[] =
     "GL_ARB_map_buffer_range GL_ARB_vertex_array_object GL_NV_conditional_render GL_EXT_draw_buffers2 "
     "GL_ARB_ES2_compatibility GL_ARB_texture_rg GL_ARB_texture_compression_rgtc GL_EXT_texture_compression_rgtc "
     "GL_EXT_packed_depth_stencil GL_ARB_depth_buffer_float GL_ARB_texture_float GL_ARB_half_float_pixel "
-    "GL_EXT_packed_float GL_EXT_texture_shared_exponent";
+    "GL_EXT_packed_float GL_EXT_texture_shared_exponent GL_EXT_texture_array";
 
 /* The extensions of an OpenGL ES 1.1 context. */
 static const char kExtensionsES1[] =
@@ -2218,6 +2218,9 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_TEXTURE_BINDING_1D: v[0] = c->tex_1d[u]->name; return 1;
     case GL_TEXTURE_BINDING_2D: v[0] = c->tex_2d[u]->name; return 1;
     case GL_TEXTURE_BINDING_3D: v[0] = c->tex_3d[u]->name; return 1;
+    case GL_TEXTURE_BINDING_1D_ARRAY: v[0] = c->tex_1d_array[u]->name; return 1;
+    case GL_TEXTURE_BINDING_2D_ARRAY: v[0] = c->tex_2d_array[u]->name; return 1;
+    case GL_MAX_ARRAY_TEXTURE_LAYERS: v[0] = SGL_MAX_ARRAY_TEXTURE_LAYERS; return 1;
     case GL_TEXTURE_BINDING_CUBE_MAP: v[0] = c->tex_cube[u]->name; return 1;
     case GL_TEXTURE_BINDING_RECTANGLE_ARB: v[0] = c->tex_rect[u]->name; return 1;
     case GL_PERSPECTIVE_CORRECTION_HINT: v[0] = a->hint_perspective; *kind = Q_ENUM; return 1;

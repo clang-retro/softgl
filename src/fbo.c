@@ -359,14 +359,18 @@ static int image_of(const sgl_attach *a, att_image *im) {
     const sgl_level *lv = att_level(a);
     if (!lv || !lv->texels || lv->indices || lv->compressed || lv->border) return 0;
     im->width = lv->width;
-    im->height = lv->height;
+    /* A layer of a 1D array texture is one row. */
+    im->height = a->tex->target == GL_TEXTURE_1D_ARRAY ? 1 : lv->height;
     if (lv->base == GL_RGB || lv->base == GL_RGBA || lv->base == GL_RED || lv->base == GL_RG)
       im->base = GL_RGBA;
     else if (lv->base == GL_DEPTH_COMPONENT)
       im->base = lv->stencil ? GL_DEPTH_STENCIL : GL_DEPTH_COMPONENT;
     else
       return 0;
-    if (a->tex->target == GL_TEXTURE_3D && (a->zoffset < 0 || a->zoffset >= lv->depth)) return 0;
+    if ((a->tex->target == GL_TEXTURE_3D || a->tex->target == GL_TEXTURE_2D_ARRAY) &&
+        (a->zoffset < 0 || a->zoffset >= lv->depth))
+      return 0;
+    if (a->tex->target == GL_TEXTURE_1D_ARRAY && (a->zoffset < 0 || a->zoffset >= lv->height)) return 0;
     return im->width > 0 && im->height > 0;
   }
 }
@@ -482,7 +486,12 @@ static void resolve(sgl_context *c) {
 static int att_color(const sgl_attach *a, int w, int h, uint32_t **color, long *rowpixels) {
   if (a->type == GL_TEXTURE) {
     sgl_level *lv = att_level(a);
-    uint32_t *img = lv->texels + (a->tex->target == GL_TEXTURE_3D ? (size_t)a->zoffset * w * h : 0);
+    /* An image of a 3D texture or a layer of an array texture: the
+     * images and the layers of a 1D array follow one another. */
+    GLenum tt = a->tex->target;
+    uint32_t *img = lv->texels + (tt == GL_TEXTURE_3D || tt == GL_TEXTURE_2D_ARRAY || tt == GL_TEXTURE_1D_ARRAY
+                                      ? (size_t)a->zoffset * w * h
+                                      : 0);
     *color = img + (size_t)(h - 1) * w;
     *rowpixels = -(long)w;
     return 1;
@@ -905,6 +914,8 @@ static void attach_texture(GLenum target, GLenum attachment, GLenum textarget, G
     ok = textarget == GL_TEXTURE_1D;
   else if (dims == 3)
     ok = textarget == GL_TEXTURE_3D;
+  else if (dims == 4) /* glFramebufferTextureLayer: the target of the texture */
+    ok = t && (t->target == GL_TEXTURE_3D || t->target == GL_TEXTURE_1D_ARRAY || t->target == GL_TEXTURE_2D_ARRAY);
   else
     ok = textarget == GL_TEXTURE_2D || textarget == GL_TEXTURE_RECTANGLE_ARB ||
          (textarget >= GL_TEXTURE_CUBE_MAP_POSITIVE_X && textarget <= GL_TEXTURE_CUBE_MAP_NEGATIVE_Z);
@@ -923,7 +934,8 @@ static void attach_texture(GLenum target, GLenum attachment, GLenum textarget, G
     sgl_error(GL_INVALID_VALUE);
     return;
   }
-  if (dims == 3 && (zoffset < 0 || zoffset >= SGL_MAX_3D_TEXTURE_SIZE)) {
+  if ((dims == 3 && (zoffset < 0 || zoffset >= SGL_MAX_3D_TEXTURE_SIZE)) ||
+      (dims == 4 && (zoffset < 0 || zoffset >= SGL_MAX_ARRAY_TEXTURE_LAYERS))) {
     sgl_error(GL_INVALID_VALUE);
     return;
   }
@@ -933,7 +945,7 @@ static void attach_texture(GLenum target, GLenum attachment, GLenum textarget, G
   a->tex = t;
   a->textarget = textarget;
   a->level = level;
-  a->zoffset = dims == 3 ? zoffset : 0;
+  a->zoffset = dims >= 3 ? zoffset : 0;
 }
 
 /* glFramebufferTexture1DEXT: attaches a level of a 1D texture. */
@@ -954,6 +966,18 @@ void APIENTRY sgl_FramebufferTexture2DEXT(GLenum target, GLenum attachment, GLen
 void APIENTRY sgl_FramebufferTexture3DEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture,
                                           GLint level, GLint zoffset) {
   attach_texture(target, attachment, textarget, texture, level, zoffset, 3);
+}
+
+/* glFramebufferTextureLayer (OpenGL 3.0): attaches a layer of an array
+ * texture, or an image of a 3D texture. */
+void APIENTRY sgl_FramebufferTextureLayer(GLenum target, GLenum attachment, GLuint texture, GLint level,
+                                          GLint layer) {
+  sgl_texture *t = texture ? sgl_find_texture(sgl_ctx->shared, texture) : NULL;
+  if (texture && !t) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  attach_texture(target, attachment, t ? t->target : GL_TEXTURE_3D, texture, level, layer, 4);
 }
 
 /* glFramebufferRenderbufferEXT: attaches a renderbuffer. */
@@ -1070,7 +1094,7 @@ void APIENTRY sgl_GenerateMipmapEXT(GLenum target) {
   sgl_context *c = outside();
   if (!c) return;
   if (target != GL_TEXTURE_1D && target != GL_TEXTURE_2D && target != GL_TEXTURE_3D &&
-      target != GL_TEXTURE_CUBE_MAP) {
+      target != GL_TEXTURE_CUBE_MAP && target != GL_TEXTURE_1D_ARRAY && target != GL_TEXTURE_2D_ARRAY) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
