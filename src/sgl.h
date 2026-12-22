@@ -282,7 +282,18 @@ typedef struct sgl_level {
   /* A depth-stencil level (OpenGL 3.0): the stencil value of each texel,
    * or NULL. The depths are in texels. */
   uint8_t *stencil;
+  /* A float or integer level (OpenGL 3.0, texwide.c): 4 words (R, G, B,
+   * A) for each texel, floats or integers by the format, or NULL. The
+   * texels are then the values clamped to 8 bits. */
+  uint32_t *wide;
 } sgl_level;
+
+/* A texture format with float or integer texels (texwide.c). */
+typedef struct sgl_wide_format {
+  GLenum internal, base;
+  GLenum type;             /* GL_FLOAT, GL_HALF_FLOAT, GL_R11F_G11F_B10F, GL_RGB9_E5, GL_INT or GL_UNSIGNED_INT */
+  int bits;                /* the bits of a component, 0 for a packed float format */
+} sgl_wide_format;
 
 /* A texture object. */
 typedef struct sgl_texture {
@@ -946,6 +957,16 @@ void sgl_pack_texels(sgl_context *c, int w, int h, const uint32_t *texels, GLenu
 void sgl_unpack_index(const sgl_pixelstore *ps, int w, int h, GLenum type,
                       const void *pixels, uint8_t *out);
 int sgl_format_components(GLenum format);
+GLenum sgl_integer_format(GLenum format);
+GLenum sgl_pack_rgbai(sgl_context *c, int w, int h, const int32_t *src, GLenum format, GLenum type, void *dst);
+GLenum sgl_pack_packed_float(sgl_context *c, int w, int h, const GLfloat *src, GLenum format, GLenum type,
+                             void *dst);
+int sgl_unpack_rgbai(const sgl_pixelstore *ps, int w, int h, GLenum format, GLenum type, const void *pixels,
+                     int32_t *out);
+void sgl_r11g11b10_unpack(uint32_t e, GLfloat v[3]);
+uint32_t sgl_r11g11b10_pack(const GLfloat v[3]);
+void sgl_rgb9e5_unpack(uint32_t e, GLfloat v[3]);
+uint32_t sgl_rgb9e5_pack(const GLfloat v[3]);
 int sgl_unpack_depth_stencil(sgl_context *c, const sgl_pixelstore *ps, int w, int h, GLenum type,
                              const void *pixels, uint32_t *depth, uint32_t max, uint8_t *stencil);
 void sgl_pack_depth_stencil(size_t n, GLenum type, const uint32_t *depth, uint32_t max, const uint8_t *stencil,
@@ -977,6 +998,7 @@ void sgl_query_free_all(sgl_context *c);
 /* array.c */
 GLenum sgl_array_type(GLenum type);
 GLfloat sgl_half_to_float(GLushort h);
+GLushort sgl_float_to_half(GLfloat v);
 
 /* es.c */
 GLfixed sgl_to_fixed(GLdouble f);
@@ -1051,6 +1073,17 @@ void sgl_feedback_raster(sgl_context *c, GLfloat token);
 
 /* texture.c */
 void sgl_palette_sync(sgl_context *c);
+uint32_t sgl_texel(GLenum base, const uint8_t *rgba);
+
+/* texwide.c: the float and integer textures of OpenGL 3.0. */
+const sgl_wide_format *sgl_wide_format_of(GLenum internal);
+GLenum sgl_wide_store(sgl_level *lv, const sgl_pixelstore *ps, int x, int y, int z, int w, int h, GLenum format,
+                      GLenum type, const void *pixels);
+void sgl_wide_refresh(sgl_level *lv);
+void sgl_wide_mipmap(const sgl_level *src, sgl_level *dst, int sx, int sy, int sz);
+GLenum sgl_wide_get(sgl_context *c, const sgl_level *lv, GLenum format, GLenum type, void *pixels);
+int sgl_wide_size(const sgl_wide_format *f, GLenum base, GLenum pname);
+GLenum sgl_texture_type(const sgl_level *lv, GLenum pname);
 
 /* imaging.c */
 int sgl_imaging_on(const sgl_context *c);

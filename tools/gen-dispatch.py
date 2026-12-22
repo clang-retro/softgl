@@ -476,6 +476,11 @@ GL30 = [
     ("void", "DeleteVertexArrays", "GLsizei n, const GLuint *arrays"),
     ("void", "GenVertexArrays", "GLsizei n, GLuint *arrays"),
     ("GLboolean", "IsVertexArray", "GLuint array"),
+    # The integer texture parameters (texwide.c).
+    ("void", "TexParameterIiv", "GLenum target, GLenum pname, const GLint *params"),
+    ("void", "TexParameterIuiv", "GLenum target, GLenum pname, const GLuint *params"),
+    ("void", "GetTexParameterIiv", "GLenum target, GLenum pname, GLint *params"),
+    ("void", "GetTexParameterIuiv", "GLenum target, GLenum pname, GLuint *params"),
 ]
 EXTENSIONS += GL30
 
@@ -777,6 +782,8 @@ POINTER_COUNTS = {
     ("SetFragmentShaderConstantATI", "value"): "4",
     ("ClearBufferiv", "value"): "buffer == GL_COLOR ? 4 : 1",
     ("ClearBufferuiv", "value"): "4",
+    ("TexParameterIiv", "params"): "sgl_pname_count(pname)",
+    ("TexParameterIuiv", "params"): "sgl_pname_count(pname)",
     ("ClearBufferfv", "value"): "buffer == GL_COLOR ? 4 : 1",
 }
 # glUniform*v and glUniformMatrix*fv: count elements of n values.

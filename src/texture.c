@@ -47,6 +47,8 @@ static void free_level(sgl_level *lv) {
   free(lv->compressed);
   free(lv->bordered);
   free(lv->stencil);
+  free(lv->wide);
+  lv->wide = NULL;
   lv->texels = NULL;
   lv->indices = NULL;
   lv->compressed = NULL;
@@ -263,7 +265,8 @@ static GLenum base_format(GLint internal) {
     case GL_COMPRESSED_SIGNED_RG_RGTC2:
       return GL_RG;
     default:
-      return 0;
+      /* The float and integer formats (texwide.c). */
+      return sgl_wide_format_of((GLenum)internal) ? sgl_wide_format_of((GLenum)internal)->base : 0;
   }
 }
 
@@ -300,7 +303,7 @@ static int has_stencil(GLenum internal) {
 static int is_depth_format(GLenum format) { return format == GL_DEPTH_COMPONENT || format == GL_DEPTH_STENCIL; }
 
 /* Gives a texel of base format base from RGBA bytes p. */
-static uint32_t texel(GLenum base, const uint8_t *p) {
+uint32_t sgl_texel(GLenum base, const uint8_t *p) {
   switch (base) {
     case GL_LUMINANCE:
       return 0xFF000000u | ((uint32_t)p[0] << 16) | ((uint32_t)p[0] << 8) | p[0];
@@ -513,6 +516,7 @@ static void generate_mipmaps(sgl_texture *t, int face) {
     dst->internal = src->internal;
     dst->base = src->base;
     dst->border = 0;
+    sgl_wide_mipmap(src, dst, sx, sy, sz);
   }
   check_complete(t);
 }
@@ -542,8 +546,9 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
   /* The image of a gl call can be in the pixel unpack buffer. */
   if (ps == &c->c.unpack && !sgl_pbo_unpack(c, &pixels, sgl_image3d_bytes(ps, w, h, d, format, type))) return 0;
   /* The imaging subset: with GL_REDUCE, the image after the convolution
-   * is smaller, and that size is the size of the texture. */
-  if (base != GL_COLOR_INDEX && base != GL_DEPTH_COMPONENT) {
+   * is smaller, and that size is the size of the texture. A float or
+   * integer texture takes its pixels with no pixel transfer. */
+  if (base != GL_COLOR_INDEX && base != GL_DEPTH_COMPONENT && !sgl_wide_format_of((GLenum)internal)) {
     reduced_size(c, target, format, &w, &h);
     wl = log2_exact(w - 2 * border);
     hl = log2_exact(h - 2 * tb);
@@ -604,6 +609,22 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
   if ((base == GL_DEPTH_COMPONENT) != is_depth_format(format) ||
       (format == GL_DEPTH_STENCIL && !has_stencil((GLenum)internal)) ||
       (base == GL_DEPTH_COMPONENT && target != GL_TEXTURE_1D && target != GL_TEXTURE_2D)) {
+    sgl_error(GL_INVALID_OPERATION);
+    return 0;
+  }
+  /* Integer pixels go only into an integer texture. A float or integer
+   * texture has no border. */
+  if (sgl_wide_format_of((GLenum)internal)) {
+    const sgl_wide_format *wf = sgl_wide_format_of((GLenum)internal);
+    if (border != 0) {
+      sgl_error(GL_INVALID_VALUE);
+      return 0;
+    }
+    if ((wf->type == GL_INT || wf->type == GL_UNSIGNED_INT) != (sgl_integer_format(format) != 0)) {
+      sgl_error(GL_INVALID_OPERATION);
+      return 0;
+    }
+  } else if (sgl_integer_format(format)) {
     sgl_error(GL_INVALID_OPERATION);
     return 0;
   }
@@ -680,6 +701,24 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
     } else {
       memset(lv->texels, 0, n * 4);
     }
+  } else if (sgl_wide_format_of((GLenum)internal)) {
+    /* A float or integer texture (texwide.c) keeps its values and the
+     * 8-bit texels. */
+    lv->base = base;
+    lv->wide = (uint32_t *)calloc(n ? n : 1, 16);
+    if (!lv->wide) {
+      sgl_error(GL_OUT_OF_MEMORY);
+      return 0;
+    }
+    memset(lv->texels, 0, n * 4);
+    for (z = 0; z < d && pixels; z++) {
+      sgl_pixelstore p = image_store(ps, three, h, z);
+      GLenum err = sgl_wide_store(lv, &p, 0, 0, z, w, h, format, type, pixels);
+      if (err) {
+        sgl_error(err);
+        return 0;
+      }
+    }
   } else {
     lv->base = base;
     if (pixels) {
@@ -697,14 +736,14 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
         for (y = 0; y < h; y++) {
           const uint8_t *src = rgba + (((size_t)(z + db) * H + y + tb) * W + border) * 4;
           uint32_t *dst = lv->texels + ((size_t)z * h + y) * w;
-          for (x = 0; x < w; x++, src += 4) dst[x] = texel(base, src);
+          for (x = 0; x < w; x++, src += 4) dst[x] = sgl_texel(base, src);
         }
       if (border && !three) {
         /* Keep the border texels for GL_CLAMP. */
         size_t i, all = (size_t)W * H;
         lv->bordered = (uint32_t *)malloc(all * 4);
         if (lv->bordered)
-          for (i = 0; i < all; i++) lv->bordered[i] = texel(base, rgba + i * 4);
+          for (i = 0; i < all; i++) lv->bordered[i] = sgl_texel(base, rgba + i * 4);
       }
       free(rgba);
     } else {
@@ -806,7 +845,7 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
   lv = &sgl_face_levels(t, face_of(target))[level];
   /* The imaging subset: with GL_REDUCE, the rectangle is the size of the
    * image after the convolution. */
-  if (lv->base != GL_DEPTH_COMPONENT && !(lv->indices && format == GL_COLOR_INDEX))
+  if (lv->base != GL_DEPTH_COMPONENT && !(lv->indices && format == GL_COLOR_INDEX) && !lv->wide)
     reduced_size(c, target, format, &w, &h);
   /* A level that keeps its border texels takes offsets from -border. */
   bx = lv->bordered ? lv->border : 0;
@@ -846,6 +885,19 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
     }
     free(dz);
     free(st);
+  } else if (lv->wide) {
+    /* A float or integer texture (texwide.c). */
+    for (k = 0; k < d; k++) {
+      sgl_pixelstore p = image_store(ps, three, h, k);
+      GLenum err = sgl_wide_store(lv, &p, x, y, z + k, w, h, format, type, pixels);
+      if (err) {
+        sgl_error(err);
+        return;
+      }
+    }
+  } else if (sgl_integer_format(format)) {
+    sgl_error(GL_INVALID_OPERATION);
+    return;
   } else if (lv->indices && format == GL_COLOR_INDEX) {
     uint8_t *idx = (uint8_t *)malloc((size_t)w * h * d);
     if (!idx) {
@@ -874,7 +926,7 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
       for (j = 0; j < h; j++)
         for (i = 0; i < w; i++) {
           int tx = x + i, ty = y + j;
-          uint32_t v = texel(lv->base, rgba + (((size_t)k * h + j) * w + i) * 4);
+          uint32_t v = sgl_texel(lv->base, rgba + (((size_t)k * h + j) * w + i) * 4);
           if (lv->bordered)
             lv->bordered[(size_t)(ty + by) * (lv->width + 2 * bx) + tx + bx] = v;
           if (tx >= 0 && ty >= 0 && tx < lv->width && ty < lv->height)
@@ -1134,6 +1186,16 @@ void APIENTRY sgl_GetTexImage(GLenum target, GLint level, GLenum format, GLenum 
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
+  if (lv->wide) {
+    /* A float or integer texture gives its values (texwide.c). */
+    GLenum err = sgl_wide_get(c, lv, format, type, pixels);
+    if (err) sgl_error(err);
+    return;
+  }
+  if (sgl_integer_format(format)) {
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
   if (format == GL_DEPTH_STENCIL) {
     /* OpenGL 3.0: the depth and the stencil value of each texel. */
     if (type != GL_UNSIGNED_INT_24_8 && type != GL_FLOAT_32_UNSIGNED_INT_24_8_REV) {
@@ -1388,6 +1450,10 @@ void APIENTRY sgl_GetTexLevelParameteriv(GLenum target, GLint level, GLenum pnam
     case GL_TEXTURE_RED_SIZE: case GL_TEXTURE_GREEN_SIZE: case GL_TEXTURE_BLUE_SIZE:
     case GL_TEXTURE_ALPHA_SIZE: case GL_TEXTURE_LUMINANCE_SIZE: case GL_TEXTURE_INTENSITY_SIZE:
       params[0] = lv->texels && lv->base != GL_DEPTH_COMPONENT ? 8 : 0;
+      if (lv->texels && sgl_wide_format_of(lv->internal)) {
+        params[0] = sgl_wide_size(sgl_wide_format_of(lv->internal), lv->base, pname);
+        break;
+      }
       /* An R or RG texture has only red, or red and green. */
       if ((lv->base == GL_RED && pname != GL_TEXTURE_RED_SIZE) ||
           (lv->base == GL_RG && pname != GL_TEXTURE_RED_SIZE && pname != GL_TEXTURE_GREEN_SIZE))
@@ -1401,6 +1467,15 @@ void APIENTRY sgl_GetTexLevelParameteriv(GLenum target, GLint level, GLenum pnam
                       : 0;
       break;
     case GL_TEXTURE_STENCIL_SIZE: params[0] = lv->stencil ? 8 : 0; break;
+    case GL_TEXTURE_SHARED_SIZE:
+      params[0] = lv->texels && sgl_wide_format_of(lv->internal)
+                      ? sgl_wide_size(sgl_wide_format_of(lv->internal), lv->base, pname)
+                      : 0;
+      break;
+    case GL_TEXTURE_RED_TYPE: case GL_TEXTURE_GREEN_TYPE: case GL_TEXTURE_BLUE_TYPE: case GL_TEXTURE_ALPHA_TYPE:
+    case GL_TEXTURE_LUMINANCE_TYPE: case GL_TEXTURE_INTENSITY_TYPE: case GL_TEXTURE_DEPTH_TYPE:
+      params[0] = (GLint)sgl_texture_type(lv, pname);
+      break;
     default: sgl_error(GL_INVALID_ENUM); break;
   }
 }
@@ -1756,7 +1831,7 @@ static void set_palette(sgl_texture *t, int start, int count, GLenum format, GLe
     sgl_error(GL_INVALID_ENUM);
     return;
   }
-  for (i = 0; i < count; i++) t->palette[start + i] = texel(base_format((GLint)t->palette_format), rgba + i * 4);
+  for (i = 0; i < count; i++) t->palette[start + i] = sgl_texel(base_format((GLint)t->palette_format), rgba + i * 4);
   if (t->palette_shown == 0) expand_all(t, t->palette, t->palette_size, base_format((GLint)t->palette_format));
 }
 
@@ -1776,7 +1851,7 @@ static void set_shared_palette(sgl_context *c, int start, int count, GLenum form
     return;
   }
   for (i = 0; i < count; i++)
-    c->shared_palette[start + i] = texel(base_format((GLint)c->shared_palette_format), rgba + i * 4);
+    c->shared_palette[start + i] = sgl_texel(base_format((GLint)c->shared_palette_format), rgba + i * 4);
   c->shared_palette_serial = sgl_new_serial();
 }
 

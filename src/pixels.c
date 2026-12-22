@@ -24,9 +24,27 @@ int sgl_need_stencil(sgl_context *c) {
   return c->stencil != NULL;
 }
 
+/* Gives the format without integers of an integer pixel format of
+ * OpenGL 3.0 (GL_RGBA for GL_RGBA_INTEGER, and so on), or 0 for another
+ * format. */
+GLenum sgl_integer_format(GLenum format) {
+  switch (format) {
+    case GL_RED_INTEGER: return GL_RED;
+    case GL_GREEN_INTEGER: return GL_GREEN;
+    case GL_BLUE_INTEGER: return GL_BLUE;
+    case GL_RG_INTEGER: return GL_RG;
+    case GL_RGB_INTEGER: return GL_RGB;
+    case GL_RGBA_INTEGER: return GL_RGBA;
+    case GL_BGR_INTEGER: return GL_BGR_EXT;
+    case GL_BGRA_INTEGER: return GL_BGRA_EXT;
+    default: return 0;
+  }
+}
+
 /* Gives the number of components of a pixel format, or 0 for an
  * invalid one. */
 int sgl_format_components(GLenum format) {
+  if (sgl_integer_format(format)) format = sgl_integer_format(format);
   switch (format) {
     case GL_COLOR_INDEX:
     case GL_STENCIL_INDEX:
@@ -59,7 +77,7 @@ static int type_size(GLenum type) {
   switch (type) {
     case GL_BITMAP: return 0;
     case GL_UNSIGNED_BYTE: case GL_BYTE: return 1;
-    case GL_UNSIGNED_SHORT: case GL_SHORT: return 2;
+    case GL_UNSIGNED_SHORT: case GL_SHORT: case GL_HALF_FLOAT: return 2;
     case GL_UNSIGNED_INT: case GL_INT: case GL_FLOAT: return 4;
     default: return -1;
   }
@@ -233,11 +251,13 @@ static GLfloat element(const uint8_t *row, int i, GLenum type, int swap) {
       return v < -1.0f ? -1.0f : v;
     }
     case GL_UNSIGNED_SHORT:
-    case GL_SHORT: {
+    case GL_SHORT:
+    case GL_HALF_FLOAT: {
       uint16_t v;
       memcpy(&v, row + i * 2, 2);
       if (swap) v = (uint16_t)((v >> 8) | (v << 8));
       if (type == GL_SHORT) return (GLfloat)(int16_t)v / 32767.0f;
+      if (type == GL_HALF_FLOAT) return sgl_half_to_float(v);
       return v / 65535.0f;
     }
     default: {
@@ -374,6 +394,24 @@ int sgl_unpack_rgbaf(const sgl_pixelstore *ps, int w, int h, GLenum format, GLen
   const uint8_t *base = (const uint8_t *)pixels;
   const packed_type *pk = packed_of(type);
   size_t rb;
+  if (sgl_integer_format(format)) return 0;
+  if (type == GL_UNSIGNED_INT_10F_11F_11F_REV || type == GL_UNSIGNED_INT_5_9_9_9_REV) {
+    /* The packed float types of OpenGL 3.0: one word for each RGB pixel. */
+    if (format != GL_RGB) return 0;
+    rb = row_bytes(ps, w, 1, 4);
+    base += (size_t)ps->skip_rows * rb + (size_t)ps->skip_pixels * 4;
+    for (y = 0; y < h; y++)
+      for (x = 0; x < w; x++) {
+        GLfloat *v = out + ((size_t)y * w + x) * 4;
+        uint32_t e = read_u32(base + (size_t)y * rb + (size_t)x * 4, ps->swap_bytes);
+        if (type == GL_UNSIGNED_INT_5_9_9_9_REV)
+          sgl_rgb9e5_unpack(e, v);
+        else
+          sgl_r11g11b10_unpack(e, v);
+        v[3] = 1.0f;
+      }
+    return 1;
+  }
   if (format == GL_COLOR_INDEX) {
     int32_t *idx = (int32_t *)malloc((size_t)w * h * sizeof(int32_t) + 1);
     size_t i, n = (size_t)w * h;
@@ -451,6 +489,209 @@ int sgl_unpack_rgbaf(const sgl_pixelstore *ps, int w, int h, GLenum format, GLen
   return 1;
 }
 
+/* Unpacks an image of w x h pixels in an integer format (such as
+ * GL_RGBA_INTEGER) and type into out: 4 integers (R, G, B, A) for each
+ * pixel, rows bottom first, with no change of the values. An unsigned
+ * type keeps its bits (GL_UNSIGNED_INT values above 2^31 - 1 read as
+ * negative). A missing component is 0, and a missing alpha is 1. Gives
+ * 0 for an invalid format or type. */
+int sgl_unpack_rgbai(const sgl_pixelstore *ps, int w, int h, GLenum format, GLenum type, const void *pixels,
+                     int32_t *out) {
+  GLenum plain = sgl_integer_format(format);
+  int comps = sgl_format_components(format), size = type_size(type), x, y, k;
+  const uint8_t *base = (const uint8_t *)pixels;
+  size_t rb;
+  if (!plain || size <= 0 || type == GL_FLOAT || type == GL_HALF_FLOAT) return 0;
+  rb = row_bytes(ps, w, comps, size);
+  base += (size_t)ps->skip_rows * rb + (size_t)ps->skip_pixels * comps * size;
+  for (y = 0; y < h; y++) {
+    const uint8_t *row = base + (size_t)y * rb;
+    for (x = 0; x < w; x++) {
+      int32_t e[4] = {0, 0, 0, 1}, *v = out + ((size_t)y * w + x) * 4;
+      for (k = 0; k < comps; k++) {
+        const uint8_t *p = row + ((size_t)x * comps + k) * size;
+        uint16_t s;
+        switch (type) {
+          case GL_BYTE: e[k] = (int8_t)*p; break;
+          case GL_UNSIGNED_BYTE: e[k] = *p; break;
+          case GL_SHORT: case GL_UNSIGNED_SHORT:
+            memcpy(&s, p, 2);
+            if (ps->swap_bytes) s = (uint16_t)((s >> 8) | (s << 8));
+            e[k] = type == GL_SHORT ? (int32_t)(int16_t)s : (int32_t)s;
+            break;
+          default: e[k] = (int32_t)read_u32(p, ps->swap_bytes); break;
+        }
+      }
+      v[0] = v[1] = v[2] = 0;
+      v[3] = 1;
+      switch (plain) {
+        case GL_RED: v[0] = e[0]; break;
+        case GL_GREEN: v[1] = e[0]; break;
+        case GL_BLUE: v[2] = e[0]; break;
+        case GL_RG: v[0] = e[0]; v[1] = e[1]; break;
+        case GL_BGR_EXT: case GL_BGRA_EXT:
+          v[0] = e[2]; v[1] = e[1]; v[2] = e[0];
+          if (comps == 4) v[3] = e[3];
+          break;
+        default:
+          v[0] = e[0]; v[1] = e[1]; v[2] = e[2];
+          if (comps == 4) v[3] = e[3];
+          break;
+      }
+    }
+  }
+  return 1;
+}
+
+/* Packs w x h pixels of 4 integers (R, G, B, A) from src into dst, in
+ * an integer format (such as GL_RGBA_INTEGER) and type, with the pack
+ * store of c. A value that does not fit in the type is clamped. Gives
+ * 0, or the error. */
+GLenum sgl_pack_rgbai(sgl_context *c, int w, int h, const int32_t *src, GLenum format, GLenum type, void *dst) {
+  const sgl_pixelstore *ps = &c->c.pack;
+  GLenum plain = sgl_integer_format(format);
+  int comps = sgl_format_components(format), size = type_size(type), x, y, k;
+  uint8_t *base = (uint8_t *)dst;
+  size_t rb;
+  if (!plain) return GL_INVALID_OPERATION;
+  if (size <= 0 || type == GL_FLOAT || type == GL_HALF_FLOAT) return GL_INVALID_ENUM;
+  rb = row_bytes(ps, w, comps, size);
+  base += (size_t)ps->skip_rows * rb + (size_t)ps->skip_pixels * comps * size;
+  for (y = 0; y < h; y++)
+    for (x = 0; x < w; x++) {
+      const int32_t *v = src + ((size_t)y * w + x) * 4;
+      int32_t e[4];
+      switch (plain) {
+        case GL_RED: e[0] = v[0]; break;
+        case GL_GREEN: e[0] = v[1]; break;
+        case GL_BLUE: e[0] = v[2]; break;
+        case GL_BGR_EXT: case GL_BGRA_EXT: e[0] = v[2]; e[1] = v[1]; e[2] = v[0]; e[3] = v[3]; break;
+        default: memcpy(e, v, sizeof e); break;
+      }
+      for (k = 0; k < comps; k++) {
+        uint8_t *p = base + (size_t)y * rb + ((size_t)x * comps + k) * size;
+        int64_t i = e[k];
+        switch (type) {
+          case GL_BYTE: *p = (uint8_t)(int8_t)(i < -128 ? -128 : i > 127 ? 127 : i); break;
+          case GL_UNSIGNED_BYTE: *p = (uint8_t)(i < 0 ? 0 : i > 255 ? 255 : i); break;
+          case GL_SHORT: {
+            int16_t s = (int16_t)(i < -32768 ? -32768 : i > 32767 ? 32767 : i);
+            memcpy(p, &s, 2);
+            break;
+          }
+          case GL_UNSIGNED_SHORT: {
+            uint16_t s = (uint16_t)(i < 0 ? 0 : i > 65535 ? 65535 : i);
+            memcpy(p, &s, 2);
+            break;
+          }
+          default: memcpy(p, &e[k], 4); break;
+        }
+      }
+    }
+  return 0;
+}
+
+/* Packs w x h pixels of 4 floats from src into dst in the format GL_RGB
+ * and a packed float type (GL_UNSIGNED_INT_10F_11F_11F_REV or
+ * GL_UNSIGNED_INT_5_9_9_9_REV), with the pack store of c. Gives 0, or
+ * the error. */
+GLenum sgl_pack_packed_float(sgl_context *c, int w, int h, const GLfloat *src, GLenum format, GLenum type,
+                             void *dst) {
+  const sgl_pixelstore *ps = &c->c.pack;
+  uint8_t *base = (uint8_t *)dst;
+  size_t rb = row_bytes(ps, w, 1, 4);
+  int x, y;
+  if (format != GL_RGB) return GL_INVALID_OPERATION;
+  base += (size_t)ps->skip_rows * rb + (size_t)ps->skip_pixels * 4;
+  for (y = 0; y < h; y++)
+    for (x = 0; x < w; x++) {
+      const GLfloat *v = src + ((size_t)y * w + x) * 4;
+      uint32_t e = type == GL_UNSIGNED_INT_5_9_9_9_REV ? sgl_rgb9e5_pack(v) : sgl_r11g11b10_pack(v);
+      memcpy(base + (size_t)y * rb + (size_t)x * 4, &e, 4);
+    }
+  return 0;
+}
+
+/* Gives the value of a small float with no sign (the packed float
+ * formats): 5 exponent bits above mbits fraction bits. */
+static GLfloat small_float(uint32_t bits, int mbits) {
+  uint32_t e = bits >> mbits, m = bits & ((1u << mbits) - 1u);
+  GLfloat f = (GLfloat)m / (GLfloat)(1u << mbits);
+  if (e == 0) return f * (1.0f / 16384.0f);
+  if (e == 31) return m ? 0.0f : 3.4e38f; /* a NaN becomes 0; infinity stays large */
+  return ldexpf(1.0f + f, (int)e - 15);
+}
+
+/* Gives the small float with no sign (5 exponent bits above mbits
+ * fraction bits) nearest to v. A negative value or a NaN becomes 0, and
+ * a value too large becomes the largest one. */
+static uint32_t to_small_float(GLfloat v, int mbits) {
+  uint32_t one = 1u << mbits, largest = (30u << mbits) | (one - 1u), m;
+  int e;
+  GLfloat f;
+  if (!(v > 0.0f)) return 0;
+  f = frexpf(v, &e); /* v = f * 2^e, f in [0.5, 1) */
+  e += 14;           /* the biased exponent of the form (1 + m / one) * 2^(e - 15) */
+  if (e <= 0) {
+    /* A denormal (m / one * 2^-14). A carry to one gives the smallest
+     * normal number, which has the same bits. */
+    m = (uint32_t)(v * 16384.0f * (GLfloat)one + 0.5f);
+    return m;
+  }
+  m = (uint32_t)((f * 2.0f - 1.0f) * (GLfloat)one + 0.5f);
+  if (m == one) {
+    m = 0;
+    e++;
+  }
+  if (e >= 31) return largest;
+  return ((uint32_t)e << mbits) | m;
+}
+
+/* Unpacks a pixel of GL_UNSIGNED_INT_10F_11F_11F_REV (GL_R11F_G11F_B10F):
+ * red in the low 11 bits, then green (11 bits) and blue (10 bits). */
+void sgl_r11g11b10_unpack(uint32_t e, GLfloat v[3]) {
+  v[0] = small_float(e & 0x7FFu, 6);
+  v[1] = small_float((e >> 11) & 0x7FFu, 6);
+  v[2] = small_float(e >> 22, 5);
+}
+
+/* Packs red, green and blue as GL_UNSIGNED_INT_10F_11F_11F_REV. */
+uint32_t sgl_r11g11b10_pack(const GLfloat v[3]) {
+  return to_small_float(v[0], 6) | (to_small_float(v[1], 6) << 11) | (to_small_float(v[2], 5) << 22);
+}
+
+/* Unpacks a pixel of GL_UNSIGNED_INT_5_9_9_9_REV (GL_RGB9_E5): three
+ * 9-bit fractions with one 5-bit exponent in the high bits. */
+void sgl_rgb9e5_unpack(uint32_t e, GLfloat v[3]) {
+  GLfloat scale = ldexpf(1.0f, (int)(e >> 27) - 24);
+  v[0] = (GLfloat)(e & 511u) * scale;
+  v[1] = (GLfloat)((e >> 9) & 511u) * scale;
+  v[2] = (GLfloat)((e >> 18) & 511u) * scale;
+}
+
+/* Packs red, green and blue as GL_UNSIGNED_INT_5_9_9_9_REV, by the
+ * method of GL_EXT_texture_shared_exponent. */
+uint32_t sgl_rgb9e5_pack(const GLfloat v[3]) {
+  const GLfloat most = 65408.0f; /* (511 / 512) * 2^16 */
+  GLfloat c[3], top, denom;
+  int k, e;
+  uint32_t m[3];
+  for (k = 0; k < 3; k++) c[k] = v[k] > 0.0f ? (v[k] < most ? v[k] : most) : 0.0f;
+  top = c[0] > c[1] ? c[0] : c[1];
+  if (c[2] > top) top = c[2];
+  /* The shared exponent: floor(log2(top)) + 1, not less than -15. */
+  frexpf(top, &e);
+  if (top == 0.0f || e < -15) e = -15;
+  e += 15;
+  denom = ldexpf(1.0f, e - 24);
+  if ((uint32_t)(top / denom + 0.5f) == 512u) {
+    e++;
+    denom *= 2.0f;
+  }
+  for (k = 0; k < 3; k++) m[k] = (uint32_t)(c[k] / denom + 0.5f);
+  return m[0] | (m[1] << 9) | (m[2] << 18) | ((uint32_t)e << 27);
+}
+
 /* Applies the first stage of the pixel transfer to n colors: the scale
  * and bias, and the color maps with GL_MAP_COLOR. */
 void sgl_transfer_rgba(sgl_context *c, GLfloat *v, size_t n) {
@@ -518,6 +759,8 @@ int sgl_unpack_rgba8(const sgl_pixelstore *ps, int w, int h, GLenum format, GLen
   size_t rb;
   int transfer = sgl_ctx && !sgl_pixel_raw && (transfer_on(sgl_ctx) || sgl_ctx->a.map_color) &&
                  format != GL_COLOR_INDEX;
+  /* Integer pixels go only into an integer texture (sgl_unpack_rgbai). */
+  if (sgl_integer_format(format)) return 0;
   if (sgl_ctx && !sgl_pixel_raw && sgl_imaging_on(sgl_ctx)) return unpack_imaging(sgl_ctx, ps, w, h, format, type, pixels, out);
   if (format == GL_COLOR_INDEX) {
     /* Color indices become colors through the pixel maps. */
@@ -804,6 +1047,11 @@ static void pack_any(sgl_context *c, int w, int h, const uint32_t *src, const GL
           }
           case GL_SHORT: {
             int16_t s = (int16_t)(clamp11(out[k]) * 32767.0f);
+            memcpy(e, &s, 2);
+            break;
+          }
+          case GL_HALF_FLOAT: {
+            uint16_t s = sgl_float_to_half(out[k]);
             memcpy(e, &s, 2);
             break;
           }
@@ -1503,6 +1751,11 @@ static void drawpixels_rect(GLsizei w, GLsizei h, GLenum format, GLenum type, co
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
+  if (sgl_integer_format(format)) {
+    /* The color buffers have no integer format. */
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
   if (c->index_mode && format != GL_COLOR_INDEX && format != GL_STENCIL_INDEX &&
       format != GL_DEPTH_COMPONENT) {
     sgl_error(GL_INVALID_OPERATION);
@@ -1693,6 +1946,11 @@ void APIENTRY sgl_ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum form
   }
   if (format == GL_DEPTH_STENCIL && !ds_size(type)) {
     sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  if (sgl_integer_format(format)) {
+    /* The color buffers have no integer format. */
+    sgl_error(GL_INVALID_OPERATION);
     return;
   }
   if (w == 0 || h == 0) return;

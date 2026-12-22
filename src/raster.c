@@ -92,6 +92,15 @@ typedef struct tunit {
   int depth;
   GLenum cmp;
   uint32_t border_depth;
+  /* A float or integer texture (OpenGL 3.0): the wide texels of the
+   * level (4 words for each texel), of each face of a cube map, and the
+   * border color. wide_type is GL_FLOAT, GL_INT or GL_UNSIGNED_INT. The
+   * samplers of the programs read them; the fixed function reads
+   * texels. */
+  const uint32_t *wide;
+  const uint32_t *wface[6];
+  GLenum wide_type;
+  GLfloat wborder[4];
   /* GL_COMBINE: the functions, the sources (SRC_ values or the index of
    * a texture of the frag) and the operands of the arguments, and the
    * scales as shifts. */
@@ -228,6 +237,12 @@ static void setup_texture(frag *f, int k, int u, const sgl_texture *t, GLfloat r
   x->srgb_texels = sgl_is_srgb(lv->internal);
   if (x->srgb_texels) srgb_init();
   x->texels = lv->texels;
+  x->wide = lv->wide;
+  if (x->wide) {
+    const sgl_wide_format *wf = sgl_wide_format_of(lv->internal);
+    x->wide_type = wf->type == GL_INT || wf->type == GL_UNSIGNED_INT ? wf->type : GL_FLOAT;
+    for (i = 0; i < 4; i++) x->wborder[i] = t->border_color[i];
+  }
   x->tw = lv->width;
   x->th = lv->height;
   x->wmask = lv->width - 1;
@@ -259,7 +274,14 @@ static void setup_texture(frag *f, int k, int u, const sgl_texture *t, GLfloat r
     /* sgl_base_level and t->complete make sure that each face has the
      * level. */
     x->face[0] = lv->texels;
-    for (i = 1; i < 6; i++) x->face[i] = t->faces[i - 1][level].texels;
+    x->wface[0] = lv->wide;
+    for (i = 1; i < 6; i++) {
+      x->face[i] = t->faces[i - 1][level].texels;
+      x->wface[i] = t->faces[i - 1][level].wide;
+    }
+    /* All the faces must have wide texels, else they use the texels. */
+    for (i = 0; i < 6; i++)
+      if (!x->wface[i]) x->wide = NULL;
   }
   x->border = 0;
   for (i = 0; i < 4; i++) {
@@ -678,7 +700,19 @@ static uint32_t fetch3(const tunit *f, int32_t s, int32_t t, int32_t r) {
 /* Gives a texel of a cube map for the direction s, t, r (16.16). The
  * largest component selects the face; the other two, divided by it,
  * select the texel. */
+static int cube_coords(const tunit *f, int32_t s, int32_t t, int32_t r, int32_t *ps, int32_t *pt);
+
 static uint32_t fetch_cube(const tunit *f, int32_t s, int32_t t, int32_t r) {
+  int32_t sc, tc;
+  int face = cube_coords(f, s, t, r, &sc, &tc);
+  return face < 0 ? f->face[0][0] : fetch_at(f, f->face[face], sc, tc);
+}
+
+/* Gives the face of a cube map for the direction s, t, r (16.16), and
+ * the coordinates in the face (texel units, 16.16) in *ps and *pt. The
+ * largest component selects the face; the other two, divided by it,
+ * select the texel. Gives -1 for the direction 0. */
+static int cube_coords(const tunit *f, int32_t s, int32_t t, int32_t r, int32_t *ps, int32_t *pt) {
   int32_t as = s < 0 ? -s : s, at = t < 0 ? -t : t, ar = r < 0 ? -r : r, sc, tc, ma;
   int face;
   if (as >= at && as >= ar) {
@@ -697,7 +731,7 @@ static uint32_t fetch_cube(const tunit *f, int32_t s, int32_t t, int32_t r) {
     sc = r >= 0 ? s : -s;
     tc = -t;
   }
-  if (ma == 0) return f->face[0][0];
+  if (ma == 0) return -1;
   /* Make ma less than 2^15, so that sc * 2^15 fits in 32 bits. */
   while (ma > 0x7FFF) {
     ma >>= 1;
@@ -705,9 +739,9 @@ static uint32_t fetch_cube(const tunit *f, int32_t s, int32_t t, int32_t r) {
     tc >>= 1;
   }
   /* (sc / ma + 1) / 2 in 0.16, then in texels (16.16). */
-  sc = (sc * 32768 / ma + 32768) * f->tw;
-  tc = (tc * 32768 / ma + 32768) * f->th;
-  return fetch_at(f, f->face[face], sc, tc);
+  *ps = (sc * 32768 / ma + 32768) * f->tw;
+  *pt = (tc * 32768 / ma + 32768) * f->th;
+  return face;
 }
 
 /* Gives the depth texel at x, y (texel indices from wrap_coord) of a
@@ -782,6 +816,93 @@ static inline uint32_t fetch(const tunit *f, int32_t s, int32_t t, int32_t r) {
     case FETCH_CUBE: return fetch_cube(f, s, t, r);
     case FETCH_ANISO: return fetch_aniso(f, s, t);
     default: return fetch_depth(f, s, t, r);
+  }
+}
+
+/* ---- Float and integer texels (OpenGL 3.0) ----
+ *
+ * Only the samplers of the programs read the wide texels, thus these
+ * functions are not in the path of the fixed function. They take the
+ * coordinates of fetch. */
+
+/* Gives the wide texel at x, y (texel indices from wrap_coord) of image
+ * img of a unit in out, or the border color outside the image. */
+static void wide_texel(const tunit *f, const uint32_t *img, int x, int y, GLfloat out[4]) {
+  const uint32_t *p;
+  int k;
+  if (!img || (unsigned)x > (unsigned)f->wmask || (unsigned)y > (unsigned)f->hmask) {
+    memcpy(out, f->wborder, sizeof f->wborder);
+    return;
+  }
+  p = img + (ROW(f, y) + (size_t)x) * 4;
+  if (f->wide_type == GL_INT)
+    for (k = 0; k < 4; k++) out[k] = (GLfloat)(int32_t)p[k];
+  else if (f->wide_type == GL_UNSIGNED_INT)
+    for (k = 0; k < 4; k++) out[k] = (GLfloat)p[k];
+  else
+    memcpy(out, p, 16);
+}
+
+/* Gives the wide texel of image img of a unit at s, t (texel units,
+ * 16.16) in out. An integer texture has no linear filter. */
+static void wide_at(const tunit *f, const uint32_t *img, int32_t s, int32_t t, GLfloat out[4]) {
+  int32_t u, v;
+  int x0, y0, x1, y1, k;
+  GLfloat fx, fy, p00[4], p10[4], p01[4], p11[4];
+  if (!f->linear || f->wide_type != GL_FLOAT) {
+    wide_texel(f, img, wrap_coord(s >> 16, f->wmask, nearest_wrap(f->wrap_s)),
+               wrap_coord(t >> 16, f->hmask, nearest_wrap(f->wrap_t)), out);
+    return;
+  }
+  u = clamp_wrap(s, f->wmask, f->wrap_s) - 0x8000;
+  v = clamp_wrap(t, f->hmask, f->wrap_t) - 0x8000;
+  x0 = u >> 16;
+  y0 = v >> 16;
+  fx = (GLfloat)(u & 0xFFFF) * (1.0f / 65536.0f);
+  fy = (GLfloat)(v & 0xFFFF) * (1.0f / 65536.0f);
+  x1 = wrap_coord(x0 + 1, f->wmask, f->wrap_s);
+  y1 = wrap_coord(y0 + 1, f->hmask, f->wrap_t);
+  x0 = wrap_coord(x0, f->wmask, f->wrap_s);
+  y0 = wrap_coord(y0, f->hmask, f->wrap_t);
+  wide_texel(f, img, x0, y0, p00);
+  wide_texel(f, img, x1, y0, p10);
+  wide_texel(f, img, x0, y1, p01);
+  wide_texel(f, img, x1, y1, p11);
+  for (k = 0; k < 4; k++) {
+    GLfloat top = p00[k] + (p10[k] - p00[k]) * fx, bot = p01[k] + (p11[k] - p01[k]) * fx;
+    out[k] = top + (bot - top) * fy;
+  }
+}
+
+/* Gives the wide texel of the texture of a unit at s, t, r (the
+ * coordinates of fetch) in out. */
+static void fetch_wide(const tunit *f, int32_t s, int32_t t, int32_t r, GLfloat out[4]) {
+  if (f->cube) {
+    int32_t sc, tc;
+    int face = cube_coords(f, s, t, r, &sc, &tc);
+    if (face < 0) wide_texel(f, f->wface[0], 0, 0, out);
+    else wide_at(f, f->wface[face], sc, tc, out);
+  } else if (f->three_d) {
+    /* The nearest image, or a mix of the two nearest images. */
+    GLfloat a[4], b[4], fz;
+    int z0, k;
+    const uint32_t *i0, *i1;
+    if (!f->linear || f->wide_type != GL_FLOAT) {
+      z0 = wrap_coord(r >> 16, f->dmask, nearest_wrap(f->wrap_r));
+      wide_at(f, (unsigned)z0 > (unsigned)f->dmask ? NULL : f->wide + (size_t)z0 * f->image_size * 4, s, t, out);
+      return;
+    }
+    r = clamp_wrap(r, f->dmask, f->wrap_r) - 0x8000;
+    fz = (GLfloat)(r & 0xFFFF) * (1.0f / 65536.0f);
+    z0 = wrap_coord(r >> 16, f->dmask, f->wrap_r);
+    k = wrap_coord((r >> 16) + 1, f->dmask, f->wrap_r);
+    i0 = (unsigned)z0 > (unsigned)f->dmask ? NULL : f->wide + (size_t)z0 * f->image_size * 4;
+    i1 = (unsigned)k > (unsigned)f->dmask ? NULL : f->wide + (size_t)k * f->image_size * 4;
+    wide_at(f, i0, s, t, a);
+    wide_at(f, i1, s, t, b);
+    for (k = 0; k < 4; k++) out[k] = a[k] + (b[k] - a[k]) * fz;
+  } else {
+    wide_at(f, f->wide, s, t, out);
   }
 }
 
@@ -1900,6 +2021,11 @@ static void fp_sample(void *user, int unit, int target, int op, const GLfloat co
     ct *= q;
     cr *= q;
   }
+  if (tu->wide) {
+    /* A float or integer texture gives its values. */
+    fetch_wide(tu, fix(cs * x->ss), fix(ct * x->ts), fix(cr * x->ps), out);
+    return;
+  }
   texel = fetch(tu, fix(cs * x->ss), fix(ct * x->ts), fix(cr * x->ps));
   texel_out(tu, texel, out);
 }
@@ -1930,7 +2056,10 @@ void sgl_vertex_sample(void *user, int unit, int target, int op, const GLfloat c
   f.c = c;
   setup_texture(&f, 0, unit, t, rho);
   set_scales(&ss, &ts, &ps, &f.tu[0]);
-  texel_out(&f.tu[0], fetch(&f.tu[0], fix(cs * ss), fix(ct * ts), fix(cr * ps)), out);
+  if (f.tu[0].wide)
+    fetch_wide(&f.tu[0], fix(cs * ss), fix(ct * ts), fix(cr * ps), out);
+  else
+    texel_out(&f.tu[0], fetch(&f.tu[0], fix(cs * ss), fix(ct * ts), fix(cr * ps)), out);
 }
 
 /* Sets up the state of the fragment program of c for a primitive.

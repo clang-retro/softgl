@@ -5457,6 +5457,30 @@ static GLboolean APIENTRY nop_IsVertexArray(GLuint array) {
   (void)array;
   return (GLboolean)0;
 }
+/* Does nothing: no context is current (glTexParameterIiv). */
+static void APIENTRY nop_TexParameterIiv(GLenum target, GLenum pname, const GLint *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glTexParameterIuiv). */
+static void APIENTRY nop_TexParameterIuiv(GLenum target, GLenum pname, const GLuint *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetTexParameterIiv). */
+static void APIENTRY nop_GetTexParameterIiv(GLenum target, GLenum pname, GLint *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
+/* Does nothing: no context is current (glGetTexParameterIuiv). */
+static void APIENTRY nop_GetTexParameterIuiv(GLenum target, GLenum pname, GLuint *params) {
+  (void)target;
+  (void)pname;
+  (void)params;
+}
 /* Does nothing: no context is current (glAlphaFuncx). */
 static void APIENTRY nop_AlphaFuncx(GLenum func, GLfixed ref) {
   (void)func;
@@ -7187,6 +7211,22 @@ static void APIENTRY save_ClearBufferfi(GLenum buffer, GLint drawbuffer, GLfloat
   if (a) a[3].i = stencil;
   if (sgl_list_executes()) sgl_ClearBufferfi(buffer, drawbuffer, depth, stencil);
 }
+/* Records glTexParameterIiv in the display list that is compiled. */
+static void APIENTRY save_TexParameterIiv(GLenum target, GLenum pname, const GLint *params) {
+  sgl_cell *a = sgl_list_add(SGL_OP_TexParameterIiv, 3);
+  if (a) a[0].u = target;
+  if (a) a[1].u = pname;
+  if (a) a[2].p = sgl_list_copy(params, (size_t)(sgl_pname_count(pname)) * sizeof(GLint));
+  if (sgl_list_executes()) sgl_TexParameterIiv(target, pname, params);
+}
+/* Records glTexParameterIuiv in the display list that is compiled. */
+static void APIENTRY save_TexParameterIuiv(GLenum target, GLenum pname, const GLuint *params) {
+  sgl_cell *a = sgl_list_add(SGL_OP_TexParameterIuiv, 3);
+  if (a) a[0].u = target;
+  if (a) a[1].u = pname;
+  if (a) a[2].p = sgl_list_copy(params, (size_t)(sgl_pname_count(pname)) * sizeof(GLuint));
+  if (sgl_list_executes()) sgl_TexParameterIuiv(target, pname, params);
+}
 
 /* The table when no context is current. */
 const struct sgl_dispatch sgl_nop_table = {
@@ -7913,6 +7953,10 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_DeleteVertexArrays,
   nop_GenVertexArrays,
   nop_IsVertexArray,
+  nop_TexParameterIiv,
+  nop_TexParameterIuiv,
+  nop_GetTexParameterIiv,
+  nop_GetTexParameterIuiv,
   nop_AlphaFuncx,
   nop_ClearColorx,
   nop_ClearDepthx,
@@ -8705,6 +8749,10 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_DeleteVertexArrays,
   sgl_GenVertexArrays,
   sgl_IsVertexArray,
+  sgl_TexParameterIiv,
+  sgl_TexParameterIuiv,
+  sgl_GetTexParameterIiv,
+  sgl_GetTexParameterIuiv,
   sgl_AlphaFuncx,
   sgl_ClearColorx,
   sgl_ClearDepthx,
@@ -9497,6 +9545,10 @@ const struct sgl_dispatch sgl_save_table = {
   sgl_DeleteVertexArrays,
   sgl_GenVertexArrays,
   sgl_IsVertexArray,
+  save_TexParameterIiv,
+  save_TexParameterIuiv,
+  sgl_GetTexParameterIiv,
+  sgl_GetTexParameterIuiv,
   sgl_AlphaFuncx,
   sgl_ClearColorx,
   sgl_ClearDepthx,
@@ -10082,6 +10134,12 @@ void sgl_play_generated(int op, const sgl_cell *a) {
       break;
     case SGL_OP_ClearBufferfi:
       sgl_ClearBufferfi((GLenum)a[0].u, (GLint)a[1].i, (GLfloat)a[2].f, (GLint)a[3].i);
+      break;
+    case SGL_OP_TexParameterIiv:
+      sgl_TexParameterIiv((GLenum)a[0].u, (GLenum)a[1].u, (const GLint *)a[2].p);
+      break;
+    case SGL_OP_TexParameterIuiv:
+      sgl_TexParameterIuiv((GLenum)a[0].u, (GLenum)a[1].u, (const GLuint *)a[2].p);
       break;
     default:
       (void)a;
@@ -13373,6 +13431,26 @@ GLboolean APIENTRY glIsVertexArray(GLuint array);
 GLboolean APIENTRY glIsVertexArray(GLuint array) {
   return SGL_DISPATCH->IsVertexArray(array);
 }
+void APIENTRY glTexParameterIiv(GLenum target, GLenum pname, const GLint *params);
+/* glTexParameterIiv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glTexParameterIiv(GLenum target, GLenum pname, const GLint *params) {
+  SGL_DISPATCH->TexParameterIiv(target, pname, params);
+}
+void APIENTRY glTexParameterIuiv(GLenum target, GLenum pname, const GLuint *params);
+/* glTexParameterIuiv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glTexParameterIuiv(GLenum target, GLenum pname, const GLuint *params) {
+  SGL_DISPATCH->TexParameterIuiv(target, pname, params);
+}
+void APIENTRY glGetTexParameterIiv(GLenum target, GLenum pname, GLint *params);
+/* glGetTexParameterIiv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetTexParameterIiv(GLenum target, GLenum pname, GLint *params) {
+  SGL_DISPATCH->GetTexParameterIiv(target, pname, params);
+}
+void APIENTRY glGetTexParameterIuiv(GLenum target, GLenum pname, GLuint *params);
+/* glGetTexParameterIuiv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetTexParameterIuiv(GLenum target, GLenum pname, GLuint *params) {
+  SGL_DISPATCH->GetTexParameterIuiv(target, pname, params);
+}
 void APIENTRY glAlphaFuncx(GLenum func, GLfixed ref);
 /* glAlphaFuncx: an extension, which wglGetProcAddress gives. */
 void APIENTRY glAlphaFuncx(GLenum func, GLfixed ref) {
@@ -16073,6 +16151,10 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glDeleteVertexArrays", (void (*)(void))glDeleteVertexArrays},
   {"glGenVertexArrays", (void (*)(void))glGenVertexArrays},
   {"glIsVertexArray", (void (*)(void))glIsVertexArray},
+  {"glTexParameterIiv", (void (*)(void))glTexParameterIiv},
+  {"glTexParameterIuiv", (void (*)(void))glTexParameterIuiv},
+  {"glGetTexParameterIiv", (void (*)(void))glGetTexParameterIiv},
+  {"glGetTexParameterIuiv", (void (*)(void))glGetTexParameterIuiv},
   {"glAlphaFuncx", (void (*)(void))glAlphaFuncx},
   {"glClearColorx", (void (*)(void))glClearColorx},
   {"glClearDepthx", (void (*)(void))glClearDepthx},
