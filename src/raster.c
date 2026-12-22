@@ -2058,17 +2058,52 @@ static void texture_size(const sgl_texture *t, GLfloat lod, GLfloat out[4]) {
   out[2] = (GLfloat)lv->depth;
 }
 
+/* Reads the texture of unit tu at the coordinates cs, ct and cr into out
+ * for the samplers of the programs.
+ * Parameters:
+ *   tu        the unit, set up for one level.
+ *   ss, ts, ps  the scales of the coordinates (set_scales of tu).
+ *   cs, ct, cr  the coordinates.
+ *   off       NULL, or the texel offset of each coordinate (GLSL 1.30
+ *             textureOffset). The layer of an array has no offset.
+ *   raw       1 to give the bits of an integer texture.
+ *   out       the texel. */
+static void sample_at(const tunit *tu, GLfloat ss, GLfloat ts, GLfloat ps, GLfloat cs, GLfloat ct, GLfloat cr,
+                      const GLfloat *off, int raw, GLfloat out[4]) {
+  int32_t si = fix(cs * ss), ti = fix(ct * ts), ri = fix(cr * ps);
+  if (off) {
+    /* The offsets are in texels of the level: 16.16 values. */
+    si += (int32_t)off[0] * 65536;
+    if (!(tu->layers && tu->array1)) ti += (int32_t)off[1] * 65536;
+    if (tu->three_d) ri += (int32_t)off[2] * 65536;
+  }
+  if (tu->wide) {
+    /* A float or integer texture gives its values: the bits of an
+     * integer texture for isampler and usampler. */
+    if (raw && tu->wide_type != GL_FLOAT) {
+      tunit r = *tu;
+      r.raw = 1;
+      fetch_wide(&r, si, ti, ri, out);
+    } else {
+      fetch_wide(tu, si, ti, ri, out);
+    }
+    return;
+  }
+  texel_out(tu, fetch(tu, si, ti, ri), out);
+}
+
 /* Samples a texture for a fragment program (see sgl_sampler in sgl.h).
  * user is the fpstate of the primitive. */
-static void fp_sample(void *user, int unit, int target, int op, const GLfloat coord[4], GLfloat out[4]) {
+static void fp_sample(void *user, int unit, int target, int op, const GLfloat (*arg)[4], GLfloat out[4]) {
   fpstate *s = (fpstate *)user;
+  const GLfloat *coord = arg[0];
   int raw = target & SGL_SAMPLE_RAW;
   fptex *x;
   const tunit *tu;
   tunit biased;
-  GLfloat cs = coord[0], ct = coord[1], cr = coord[2];
-  uint32_t texel;
-  target &= ~SGL_SAMPLE_RAW;
+  GLfloat cs = coord[0], ct = coord[1], cr = coord[2], ss, ts, ps;
+  const GLfloat *off = target & SGL_SAMPLE_OFFSET ? arg[1] : NULL;
+  target &= ~(SGL_SAMPLE_RAW | SGL_SAMPLE_OFFSET);
   x = &s->tex[unit][target];
   tu = &x->tu;
   if (op == SGL_SAMPLE_SIZE) {
@@ -2110,29 +2145,26 @@ static void fp_sample(void *user, int unit, int target, int op, const GLfloat co
     ct *= q;
     cr *= q;
   }
-  if (tu->wide) {
-    /* A float or integer texture gives its values: the bits of an
-     * integer texture for isampler and usampler. */
-    if (raw && tu->wide_type != GL_FLOAT) {
-      if (tu != &biased) biased = *tu;
-      biased.raw = 1;
-      tu = &biased;
-    }
-    fetch_wide(tu, fix(cs * x->ss), fix(ct * x->ts), fix(cr * x->ps), out);
-    return;
+  /* A level from the bias or the level of detail has its own scales. */
+  if (tu == &biased) {
+    set_scales(&ss, &ts, &ps, tu);
+  } else {
+    ss = x->ss;
+    ts = x->ts;
+    ps = x->ps;
   }
-  texel = fetch(tu, fix(cs * x->ss), fix(ct * x->ts), fix(cr * x->ps));
-  texel_out(tu, texel, out);
+  sample_at(tu, ss, ts, ps, cs, ct, cr, off, raw, out);
 }
 
 /* Samples a texture for a vertex program or a GLSL vertex shader (see
  * sgl_sampler in sgl.h). user is the context. A vertex has no
  * neighbors: TEX and TXP read the base level, TXB uses the bias as the
  * level of detail, and TXL reads the level in w. */
-void sgl_vertex_sample(void *user, int unit, int target, int op, const GLfloat coord[4], GLfloat out[4]) {
+void sgl_vertex_sample(void *user, int unit, int target, int op, const GLfloat (*arg)[4], GLfloat out[4]) {
   sgl_context *c = (sgl_context *)user;
+  const GLfloat *coord = arg[0];
   int raw = target & SGL_SAMPLE_RAW;
-  const sgl_texture *t = fp_texture(c, unit, target & ~SGL_SAMPLE_RAW);
+  const sgl_texture *t = fp_texture(c, unit, target & ~(SGL_SAMPLE_RAW | SGL_SAMPLE_OFFSET));
   GLfloat cs = coord[0], ct = coord[1], cr = coord[2], ss, ts, ps, rho = 1.0f;
   frag f;
   if (op == SGL_SAMPLE_SIZE) {
@@ -2156,11 +2188,7 @@ void sgl_vertex_sample(void *user, int unit, int target, int op, const GLfloat c
   f.c = c;
   setup_texture(&f, 0, unit, t, rho);
   set_scales(&ss, &ts, &ps, &f.tu[0]);
-  f.tu[0].raw = raw && f.tu[0].wide_type != GL_FLOAT;
-  if (f.tu[0].wide)
-    fetch_wide(&f.tu[0], fix(cs * ss), fix(ct * ts), fix(cr * ps), out);
-  else
-    texel_out(&f.tu[0], fetch(&f.tu[0], fix(cs * ss), fix(ct * ts), fix(cr * ps)), out);
+  sample_at(&f.tu[0], ss, ts, ps, cs, ct, cr, target & SGL_SAMPLE_OFFSET ? arg[1] : NULL, raw, out);
 }
 
 /* Sets up the state of the fragment program of c for a primitive.

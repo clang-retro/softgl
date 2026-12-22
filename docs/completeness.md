@@ -66,7 +66,7 @@ The status words are:
 | 3.0 | Float and integer textures, packed float formats, half-float pixels | Done | `tests/texformats.c`. The samplers of the programs read the values. The fixed function reads them clamped to 8 bits. |
 | 3.0 | Texture arrays, `glFramebufferTextureLayer` | Done | `tests/texarray.c`. `GL_EXT_texture_array`. The samplers of the programs read the arrays. The fixed function does not. |
 | 3.0 | Transform feedback, `GL_RASTERIZER_DISCARD`, the primitive queries | Done | `tests/xfb.c`. `GL_EXT_transform_feedback`. A GLSL program with a vertex shader is necessary. |
-| 3.0 | GLSL 1.30 | Partial | `tests/glsl130.c`. `uint`, the integer operators, `switch`, `in` and `out`, `flat` and `noperspective`, the fragment outputs, `gl_VertexID`, exact 32-bit integers, the integer attributes (`glVertexAttribI*`, `glVertexAttribIPointer`), the new built-in functions, `texture`, `texelFetch`, `textureSize`, the integer samplers and `gl_ClipDistance`. `textureOffset`, `textureGrad` and the cube and array shadow samplers are missing. |
+| 3.0 | GLSL 1.30 | Partial | `tests/glsl130.c`. `uint`, the integer operators, `switch`, `in` and `out`, `flat` and `noperspective`, the fragment outputs, `gl_VertexID`, exact 32-bit integers, the integer attributes (`glVertexAttribI*`, `glVertexAttribIPointer`), the new built-in functions, `texture`, `texelFetch`, `textureSize`, the integer samplers, `gl_ClipDistance`, the offset forms and `textureGrad`. The cube and array shadow samplers are missing. |
 | 3.0 | `glBlitFramebuffer`, multisample renderbuffers | Missing | |
 
 ## OpenGL ES and OpenGL SC

@@ -2046,14 +2046,19 @@ static SGL_ALWAYS_INLINE int step(const sgl_program *p, const inst *x, const GLf
       r[3] = 1.0f;
       break;
     }
-    case OP_TEX: case OP_TXB: case OP_TXP: case OP_TXL: case OP_TXQ:
-      if (sample)
-        sample(user, p->samplers ? p->sampler_unit[x->unit] : x->unit, x->target,
-               x->op == OP_TXB ? 1 : x->op == OP_TXP ? 2 : x->op == OP_TXL ? 3 : x->op == OP_TXQ ? SGL_SAMPLE_SIZE : 0,
-               a, r);
-      else
+    case OP_TEX: case OP_TXB: case OP_TXP: case OP_TXL: case OP_TXQ: {
+      GLfloat arg[2][4];
+      int op = x->op == OP_TXB ? 1 : x->op == OP_TXP ? 2 : x->op == OP_TXL ? 3 : x->op == OP_TXQ ? SGL_SAMPLE_SIZE : 0;
+      if (!sample) {
         r[0] = r[1] = r[2] = 0.0f, r[3] = 1.0f;
+        break;
+      }
+      /* GLSL 1.30 textureOffset: the offset follows the coordinates. */
+      memcpy(arg[0], a, sizeof arg[0]);
+      if (x->target & SGL_SAMPLE_OFFSET) fetch_src(p, &x->s[1], in, tmp, *a0, arg[1]);
+      sample(user, p->samplers ? p->sampler_unit[x->unit] : x->unit, x->target, op, (const GLfloat(*)[4])arg, r);
       break;
+    }
     default:
       fetch_src(p, &x->s[1], in, tmp, *a0, b);
       switch (x->op) {

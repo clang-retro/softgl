@@ -1222,15 +1222,20 @@ enum {
 };
 /* The texture targets of a texture instruction. */
 enum { SGL_TT_1D, SGL_TT_2D, SGL_TT_3D, SGL_TT_CUBE, SGL_TT_RECT, SGL_TT_1D_ARRAY, SGL_TT_2D_ARRAY, SGL_TT_COUNT };
-/* Samples the texture of unit with target (SGL_TT_) at coord into out.
- * op is 0 for TEX, 1 for TXB (coord[3] is the bias), 2 for TXP (coord
- * is divided by coord[3]) and 3 for TXL (coord[3] is the level of
- * detail). */
-typedef void (*sgl_sampler)(void *user, int unit, int target, int op, const GLfloat coord[4],
+/* Samples the texture of unit with target (SGL_TT_) at arg[0] (the
+ * coordinates) into out. op is 0 for TEX, 1 for TXB (arg[0][3] is the
+ * bias), 2 for TXP (the coordinates are divided by arg[0][3]) and 3 for
+ * TXL (arg[0][3] is the level of detail). SGL_SAMPLE_SIZE is below.
+ * arg[1] is there only with SGL_SAMPLE_OFFSET. */
+typedef void (*sgl_sampler)(void *user, int unit, int target, int op, const GLfloat (*arg)[4],
                             GLfloat out[4]);
 /* The op of a sampler for the size of a texture level (OP_TXQ): the
  * level is coord[0]. */
 #define SGL_SAMPLE_SIZE 5
+/* A bit of the target of a sampler: arg[1] has a texel offset (integer
+ * values as floats) for each coordinate (GLSL 1.30 textureOffset). The
+ * instruction has the offset in s[1]. */
+#define SGL_SAMPLE_OFFSET 0x40
 /* A bit of the target of a sampler: an integer texture gives the bits
  * of its texels (GLSL 1.30 isampler and usampler). */
 #define SGL_SAMPLE_RAW 0x80
@@ -1241,7 +1246,7 @@ int sgl_program_run(const sgl_program *p, const GLfloat (*in)[4], GLfloat (*out)
 int sgl_program_run_quad(const sgl_program *p, GLfloat (*const in[3])[4], GLfloat (*out)[4],
                          sgl_sampler sample, void *user);
 int sgl_program_derivs(const sgl_program *p);
-void sgl_vertex_sample(void *user, int unit, int target, int op, const GLfloat coord[4], GLfloat out[4]);
+void sgl_vertex_sample(void *user, int unit, int target, int op, const GLfloat (*arg)[4], GLfloat out[4]);
 void sgl_program_inputs(sgl_context *c, const GLfloat obj[4], GLfloat (*in)[4]);
 int sgl_program_invariant(const sgl_program *p);
 GLenum sgl_program_fog(const sgl_program *p);

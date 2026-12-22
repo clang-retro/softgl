@@ -260,7 +260,8 @@ static void test_int_attribs(void) {
 }
 
 /* Tests the texture functions of GLSL 1.30: texture, textureProj,
- * textureLod, texelFetch and textureSize on a mipmapped 2D texture, an
+ * textureLod, texelFetch, textureSize, the offset forms and the
+ * textureGrad forms on a mipmapped 2D texture, an
  * isampler2D and a usampler2D on 32-bit integer textures (exact values),
  * a shadow sampler, and texelFetch of a layer of a 2D array. Green when
  * all are correct. */
@@ -273,13 +274,14 @@ static void test_textures(void) {
       "uniform sampler2DShadow sh;\n"
       "uniform sampler2DArray ar;\n"
       "out vec4 color;\n"
+      "const vec4 red = vec4(1.0, 0.0, 0.0, 1.0), green = vec4(0.0, 1.0, 0.0, 1.0), blue = vec4(0.0, 0.0, 1.0, 1.0);\n"
       "void main() {\n"
       "  int bad = 0;\n"
       "  if (textureSize(c, 0) != ivec2(4, 4) || textureSize(c, 1) != ivec2(2, 2) || textureSize(ar, 0) != ivec3(2, 2, 3))\n"
       "    bad |= 1;\n"
       "  if (texelFetch(c, ivec2(3, 1), 0) != vec4(1.0, 0.0, 0.0, 1.0) || texelFetch(c, ivec2(1, 0), 1).g != 1.0)\n"
       "    bad |= 2;\n"
-      "  if (texture(c, vec2(0.875, 0.375)).r != 1.0 || textureLod(c, vec2(0.5), 1.0).g != 1.0 ||\n"
+      "  if (texture(c, vec2(0.875, 0.375)).r != 1.0 || textureLod(c, vec2(0.25), 1.0).g != 1.0 ||\n"
       "      textureProj(c, vec3(1.75, 0.75, 2.0)).r != 1.0)\n"
       "    bad |= 4;\n"
       "  ivec4 i = texelFetch(si, ivec2(0, 0), 0);\n"
@@ -287,8 +289,20 @@ static void test_textures(void) {
       "  uvec4 u = texelFetch(su, ivec2(0, 0), 0);\n"
       "  if (u != uvec4(4294967295u, 4294967294u, 0u, 16777217u)) bad |= 16;\n"
       "  if (texture(sh, vec3(0.5, 0.5, 0.25)) != 1.0 || texture(sh, vec3(0.5, 0.5, 0.75)) != 0.0) bad |= 32;\n"
-      "  if (texelFetch(ar, ivec3(1, 0, 2), 0) != vec4(0.0, 0.0, 1.0, 1.0)) bad |= 64;\n"
-      "  color = bad == 0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(float(bad) / 255.0, 0.0, 0.0, 1.0);\n"
+      "  if (texelFetch(ar, ivec3(1, 0, 2), 0) != blue) bad |= 64;\n"
+      "  /* Level 1 uses its own size: (1, 0) is green, (1, 1) is blue. */\n"
+      "  if (textureLod(c, vec2(0.75, 0.25), 1.0) != green || textureLod(c, vec2(0.75), 1.0) != blue) bad |= 128;\n"
+      "  if (textureOffset(c, vec2(0.625, 0.375), ivec2(1, 0)) != red ||\n"
+      "      texelFetchOffset(c, ivec2(2, 1), 0, ivec2(1, 0)) != red ||\n"
+      "      textureLodOffset(c, vec2(0.25), 1.0, ivec2(1, 1)) != blue ||\n"
+      "      textureProjOffset(c, vec3(1.25, 0.75, 2.0), ivec2(1, 0)) != red)\n"
+      "    bad |= 256;\n"
+      "  if (textureGrad(c, vec2(0.875, 0.375), vec2(0.0625, 0.0), vec2(0.0)) != red ||\n"
+      "      textureGrad(c, vec2(0.875, 0.375), vec2(0.0), vec2(0.0, 0.5)) != green ||\n"
+      "      textureGradOffset(c, vec2(0.25), vec2(0.5, 0.0), vec2(0.0), ivec2(1, 1)) != blue ||\n"
+      "      textureProjGrad(c, vec3(1.75, 0.75, 2.0), vec2(0.0625, 0.0), vec2(0.0)) != red)\n"
+      "    bad |= 512;\n"
+      "  color = bad == 0 ? green : vec4(float(bad & 255) / 255.0, 0.0, float(bad >> 8) / 255.0, 1.0);\n"
       "}\n";
   static const GLint ints[4] = {-5000000, 2147483647, -1, 16777217};
   static const GLuint uints[4] = {4294967295u, 4294967294u, 0u, 16777217u};
@@ -301,7 +315,8 @@ static void test_textures(void) {
   glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
   if (units < 4) return;
   reset();
-  /* Level 0: black, with red at texel (3, 1). Level 1: green. */
+  /* Level 0: black, with red at texel (3, 1). Level 1: green, with blue
+   * at texel (1, 1). */
   memset(l0, 0, sizeof l0);
   for (y = 0; y < 4; y++)
     for (x = 0; x < 4; x++) l0[y][x][3] = 255;
@@ -311,6 +326,8 @@ static void test_textures(void) {
       l1[y][x][0] = l1[y][x][2] = 0;
       l1[y][x][1] = l1[y][x][3] = 255;
     }
+  l1[1][1][1] = 0;
+  l1[1][1][2] = 255;
   /* The layers: layer 2 is blue. */
   memset(layers, 0, sizeof layers);
   for (z = 0; z < 3; z++)
@@ -345,6 +362,10 @@ static void test_textures(void) {
   glBindTexture(GL_TEXTURE_2D_ARRAY, tex[4]);
   glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, 2, 2, 3, 0, GL_RGBA, GL_UNSIGNED_BYTE, layers);
   glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glGetIntegerv(GL_MIN_PROGRAM_TEXEL_OFFSET, &units);
+  check("GL_MIN_PROGRAM_TEXEL_OFFSET", units == -8);
+  glGetIntegerv(GL_MAX_PROGRAM_TEXEL_OFFSET, &units);
+  check("GL_MAX_PROGRAM_TEXEL_OFFSET", units == 7);
   if (!(p = frag(fs))) return;
   glUseProgram(p);
   glUniform1i(glGetUniformLocation(p, "c"), 0);

@@ -669,9 +669,19 @@ GLSL 1.30:
 - `texelFetch` reads the texel at its integer coordinates, with no
   filter. A coordinate outside the level gives the texel of the wrap
   mode.
+- The offset forms: `textureOffset`, `textureProjOffset`,
+  `textureLodOffset`, `textureProjLodOffset`, `texelFetchOffset`,
+  `textureGradOffset` and `textureProjGradOffset`. The offset moves the
+  coordinates by a number of texels of the level that the sampler
+  reads. The layer of an array has no offset. The offset can be any
+  integer expression; the limits are -8 and 7.
+- `textureGrad` and `textureProjGrad` (also for `samplerCube`) take the
+  derivatives of the coordinates. The level of detail is the base 2
+  logarithm of the longest derivative, in texels of the base level.
+- `textureLod`, `textureProjLod` and a bias use the size of the level
+  that they read.
 
-`textureOffset`, `textureGrad` and the shadow samplers of cube maps and
-arrays are not available yet.
+The shadow samplers of cube maps and arrays are not available yet.
 `glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.20` until they are.
 
 Limits:

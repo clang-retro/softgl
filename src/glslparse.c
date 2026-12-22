@@ -1837,6 +1837,11 @@ static const struct {
     {"texture1DArrayLod", BF_TEXTURE1DARRAYLOD}, {"texture2DArray", BF_TEXTURE2DARRAY},
     {"texture2DArrayLod", BF_TEXTURE2DARRAYLOD}, {"texture", BF_TEXTURE}, {"textureProj", BF_TEXTUREPROJ},
     {"textureLod", BF_TEXTURELOD}, {"textureProjLod", BF_TEXTUREPROJLOD}, {"texelFetch", BF_TEXELFETCH},
+    {"textureOffset", BF_TEXTUREOFFSET}, {"textureProjOffset", BF_TEXTUREPROJOFFSET},
+    {"textureLodOffset", BF_TEXTURELODOFFSET}, {"textureProjLodOffset", BF_TEXTUREPROJLODOFFSET},
+    {"texelFetchOffset", BF_TEXELFETCHOFFSET}, {"textureGrad", BF_TEXTUREGRAD},
+    {"textureProjGrad", BF_TEXTUREPROJGRAD}, {"textureGradOffset", BF_TEXTUREGRADOFFSET},
+    {"textureProjGradOffset", BF_TEXTUREPROJGRADOFFSET},
     {"textureSize", BF_TEXTURESIZE}, {"sinh", BF_SINH}, {"cosh", BF_COSH}, {"tanh", BF_TANH},
     {"asinh", BF_ASINH}, {"acosh", BF_ACOSH}, {"atanh", BF_ATANH}, {"trunc", BF_TRUNC}, {"round", BF_ROUND},
     {"roundEven", BF_ROUNDEVEN}, {"isnan", BF_ISNAN}, {"isinf", BF_ISINF}, {"modf", BF_MODF}, {"dFdx", BF_DFDX}, {"dFdy", BF_DFDY}, {"fwidth", BF_FWIDTH},
@@ -2392,50 +2397,62 @@ static void builtin130_protos(sgl_strbuf *b) {
 static void texture130_protos(sgl_strbuf *b, int stage) {
   /* Each sampler: its name, the coordinates, the coordinates of the
    * projective forms ("" for none, else one or two types), the texel
-   * coordinates of texelFetch ("" for none) and the size type. */
+   * coordinates of texelFetch ("" for none), the size type, the type of
+   * the derivatives of textureGrad and the type of the offsets ("" for
+   * none). A shadow sampler (shadow 1) gives a float and has no
+   * isampler or usampler form. */
   static const struct {
-    const char *name, *coord, *proj1, *proj2, *fetch, *size;
+    const char *name, *coord, *proj1, *proj2, *fetch, *size, *grad, *off;
+    int shadow;
   } s[] = {
-      {"sampler1D", "float", "vec2", "vec4", "int", "int"},
-      {"sampler2D", "vec2", "vec3", "vec4", "ivec2", "ivec2"},
-      {"sampler3D", "vec3", "vec4", "", "ivec3", "ivec3"},
-      {"samplerCube", "vec3", "", "", "", "ivec2"},
-      {"sampler1DArray", "vec2", "", "", "ivec2", "ivec2"},
-      {"sampler2DArray", "vec3", "", "", "ivec3", "ivec3"},
+      {"sampler1D", "float", "vec2", "vec4", "int", "int", "float", "int", 0},
+      {"sampler2D", "vec2", "vec3", "vec4", "ivec2", "ivec2", "vec2", "ivec2", 0},
+      {"sampler3D", "vec3", "vec4", "", "ivec3", "ivec3", "vec3", "ivec3", 0},
+      {"samplerCube", "vec3", "", "", "", "ivec2", "vec3", "", 0},
+      {"sampler1DArray", "vec2", "", "", "ivec2", "ivec2", "float", "int", 0},
+      {"sampler2DArray", "vec3", "", "", "ivec3", "ivec3", "vec2", "ivec2", 0},
+      {"sampler1DShadow", "vec3", "vec4", "", "", "int", "float", "int", 1},
+      {"sampler2DShadow", "vec3", "vec4", "", "", "ivec2", "vec2", "ivec2", 1},
   };
-  static const struct {
-    const char *name, *coord, *proj;
-  } shadow[] = {{"sampler1DShadow", "vec3", "vec4"}, {"sampler2DShadow", "vec3", "vec4"}};
   static const char *const prefix[3] = {"", "i", "u"};
   size_t i, k;
   int pr;
-  for (pr = 0; pr < 3; pr++)
-    for (i = 0; i < sizeof s / sizeof s[0]; i++) {
-      const char *g = prefix[pr], *proj[2];
+  for (i = 0; i < sizeof s / sizeof s[0]; i++)
+    for (pr = 0; pr < (s[i].shadow ? 1 : 3); pr++) {
+      const char *g = prefix[pr], *proj[2], *d = s[i].grad, *o = s[i].off;
+      char ret[8], smp[24];
+      /* The return type and the sampler type of this form. */
+      snprintf(ret, sizeof ret, "%s", s[i].shadow ? "float" : pr == 1 ? "ivec4" : pr == 2 ? "uvec4" : "vec4");
+      snprintf(smp, sizeof smp, "%s%s", g, s[i].name);
       proj[0] = s[i].proj1;
       proj[1] = s[i].proj2;
-      sgl_strbuf_printf(b, "%svec4 texture(%s%s,%s);", g, g, s[i].name, s[i].coord);
-      sgl_strbuf_printf(b, "%svec4 textureLod(%s%s,%s,float);", g, g, s[i].name, s[i].coord);
-      sgl_strbuf_printf(b, "%s textureSize(%s%s,int);", s[i].size, g, s[i].name);
-      if (stage == 1) sgl_strbuf_printf(b, "%svec4 texture(%s%s,%s,float);", g, g, s[i].name, s[i].coord);
-      if (*s[i].fetch) sgl_strbuf_printf(b, "%svec4 texelFetch(%s%s,%s,int);", g, g, s[i].name, s[i].fetch);
+      sgl_strbuf_printf(b, "%s texture(%s,%s);", ret, smp, s[i].coord);
+      sgl_strbuf_printf(b, "%s textureLod(%s,%s,float);", ret, smp, s[i].coord);
+      sgl_strbuf_printf(b, "%s textureGrad(%s,%s,%s,%s);", ret, smp, s[i].coord, d, d);
+      sgl_strbuf_printf(b, "%s textureSize(%s,int);", s[i].size, smp);
+      if (stage == 1) sgl_strbuf_printf(b, "%s texture(%s,%s,float);", ret, smp, s[i].coord);
+      if (*s[i].fetch) sgl_strbuf_printf(b, "%s texelFetch(%s,%s,int);", ret, smp, s[i].fetch);
+      if (*o) {
+        sgl_strbuf_printf(b, "%s textureOffset(%s,%s,%s);", ret, smp, s[i].coord, o);
+        sgl_strbuf_printf(b, "%s textureLodOffset(%s,%s,float,%s);", ret, smp, s[i].coord, o);
+        sgl_strbuf_printf(b, "%s textureGradOffset(%s,%s,%s,%s,%s);", ret, smp, s[i].coord, d, d, o);
+        if (stage == 1) sgl_strbuf_printf(b, "%s textureOffset(%s,%s,%s,float);", ret, smp, s[i].coord, o);
+        if (*s[i].fetch) sgl_strbuf_printf(b, "%s texelFetchOffset(%s,%s,int,%s);", ret, smp, s[i].fetch, o);
+      }
       for (k = 0; k < 2; k++) {
         if (!*proj[k]) continue;
-        sgl_strbuf_printf(b, "%svec4 textureProj(%s%s,%s);", g, g, s[i].name, proj[k]);
-        sgl_strbuf_printf(b, "%svec4 textureProjLod(%s%s,%s,float);", g, g, s[i].name, proj[k]);
-        if (stage == 1) sgl_strbuf_printf(b, "%svec4 textureProj(%s%s,%s,float);", g, g, s[i].name, proj[k]);
+        sgl_strbuf_printf(b, "%s textureProj(%s,%s);", ret, smp, proj[k]);
+        sgl_strbuf_printf(b, "%s textureProjLod(%s,%s,float);", ret, smp, proj[k]);
+        sgl_strbuf_printf(b, "%s textureProjGrad(%s,%s,%s,%s);", ret, smp, proj[k], d, d);
+        if (stage == 1) sgl_strbuf_printf(b, "%s textureProj(%s,%s,float);", ret, smp, proj[k]);
+        if (*o) {
+          sgl_strbuf_printf(b, "%s textureProjOffset(%s,%s,%s);", ret, smp, proj[k], o);
+          sgl_strbuf_printf(b, "%s textureProjLodOffset(%s,%s,float,%s);", ret, smp, proj[k], o);
+          sgl_strbuf_printf(b, "%s textureProjGradOffset(%s,%s,%s,%s,%s);", ret, smp, proj[k], d, d, o);
+          if (stage == 1) sgl_strbuf_printf(b, "%s textureProjOffset(%s,%s,%s,float);", ret, smp, proj[k], o);
+        }
       }
     }
-  for (i = 0; i < sizeof shadow / sizeof shadow[0]; i++) {
-    sgl_strbuf_printf(b, "float texture(%s,%s);float textureLod(%s,%s,float);", shadow[i].name, shadow[i].coord,
-                      shadow[i].name, shadow[i].coord);
-    sgl_strbuf_printf(b, "float textureProj(%s,%s);float textureProjLod(%s,%s,float);", shadow[i].name,
-                      shadow[i].proj, shadow[i].name, shadow[i].proj);
-    sgl_strbuf_printf(b, "%s textureSize(%s,int);", i ? "ivec2" : "int", shadow[i].name);
-    if (stage == 1)
-      sgl_strbuf_printf(b, "float texture(%s,%s,float);float textureProj(%s,%s,float);", shadow[i].name,
-                        shadow[i].coord, shadow[i].name, shadow[i].proj);
-  }
 }
 
 /* Makes the text of the prelude of stage. */
