@@ -484,6 +484,7 @@ typedef struct sgl_attrib {
   GLfloat tex[SGL_MAX_TEXTURE_UNITS][4];
   GLfloat vattrib[SGL_MAX_VERTEX_ATTRIBS][4]; /* the generic attributes of the programs */
   GLfloat raster_pos[4], raster_color[4];
+  GLfloat raster_sec[4];   /* OpenGL 2.1: GL_CURRENT_RASTER_SECONDARY_COLOR */
   GLfloat raster_tex[SGL_MAX_TEXTURE_UNITS][4];
   GLfloat raster_distance, raster_index;
   GLboolean raster_valid, edge;

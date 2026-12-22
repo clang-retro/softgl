@@ -1,5 +1,6 @@
 /* gl21.c - the tests of the OpenGL 2.1 features that are not GLSL:
- * the sRGB textures of GL_EXT_texture_sRGB.
+ * the sRGB textures of GL_EXT_texture_sRGB and the secondary color of
+ * the raster position.
  *
  *     gl21 [prefix]
  *
@@ -121,6 +122,26 @@ static void test_srgb_s3tc(void) {
   glDeleteTextures(1, &tex);
 }
 
+/* Tests GL_CURRENT_RASTER_SECONDARY_COLOR: the secondary color of the
+ * raster position. */
+static void test_raster_secondary(void) {
+  GLfloat v[4] = {9, 9, 9, 9};
+  reset();
+  glGetFloatv(GL_CURRENT_RASTER_SECONDARY_COLOR, v);
+  check("the raster secondary color is (0, 0, 0, 1) at first", v[0] == 0 && v[1] == 0 && v[2] == 0 && v[3] == 1);
+  glSecondaryColor3f(0.25f, 0.5f, 0.75f);
+  glRasterPos2f(0, 0);
+  glGetFloatv(GL_CURRENT_RASTER_SECONDARY_COLOR, v);
+  check("glRasterPos takes the secondary color", v[0] == 0.25f && v[1] == 0.5f && v[2] == 0.75f && v[3] == 1);
+  glEnable(GL_LIGHTING);
+  glRasterPos2f(0, 0);
+  glGetFloatv(GL_CURRENT_RASTER_SECONDARY_COLOR, v);
+  check("lighting without a separate specular color gives 0", v[0] == 0 && v[1] == 0 && v[2] == 0 && v[3] == 1);
+  glDisable(GL_LIGHTING);
+  glSecondaryColor3f(0, 0, 0);
+  check("no error with the raster secondary color", glGetError() == GL_NO_ERROR);
+}
+
 /* Tests that the extension is in the extension string. */
 static void test_strings(void) {
   const char *ext = (const char *)glGetString(GL_EXTENSIONS);
@@ -133,6 +154,7 @@ int main(int argc, char **argv) {
   ctx = make_context(0);
   test_srgb_formats();
   test_srgb_s3tc();
+  test_raster_secondary();
   test_strings();
   sgl_destroy_context(ctx);
   if (failures) return 1;

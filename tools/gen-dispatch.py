@@ -434,6 +434,13 @@ GLSL = [
     ("void", "UniformMatrix2fv", "GLint location, GLsizei count, GLboolean transpose, const GLfloat *value"),
     ("void", "UniformMatrix3fv", "GLint location, GLsizei count, GLboolean transpose, const GLfloat *value"),
     ("void", "UniformMatrix4fv", "GLint location, GLsizei count, GLboolean transpose, const GLfloat *value"),
+    # OpenGL 2.1: the matrices that are not square.
+    ("void", "UniformMatrix2x3fv", "GLint location, GLsizei count, GLboolean transpose, const GLfloat *value"),
+    ("void", "UniformMatrix3x2fv", "GLint location, GLsizei count, GLboolean transpose, const GLfloat *value"),
+    ("void", "UniformMatrix2x4fv", "GLint location, GLsizei count, GLboolean transpose, const GLfloat *value"),
+    ("void", "UniformMatrix4x2fv", "GLint location, GLsizei count, GLboolean transpose, const GLfloat *value"),
+    ("void", "UniformMatrix3x4fv", "GLint location, GLsizei count, GLboolean transpose, const GLfloat *value"),
+    ("void", "UniformMatrix4x3fv", "GLint location, GLsizei count, GLboolean transpose, const GLfloat *value"),
     ("void", "BindAttribLocation", "GLuint program, GLuint index, const GLchar *name"),
     ("void", "GetActiveAttrib", "GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name"),
     ("GLint", "GetAttribLocation", "GLuint program, const GLchar *name"),
@@ -638,6 +645,10 @@ for _n in "1234":
         POINTER_COUNTS[("Uniform%s%sv" % (_n, _t), "value")] = "count > 0 ? %s * count : 0" % _n
 for _n in "234":
     POINTER_COUNTS[("UniformMatrix%sfv" % _n, "value")] = "count > 0 ? %d * count : 0" % (int(_n) ** 2)
+for _c in "234":
+    for _r in "234":
+        if _c != _r:
+            POINTER_COUNTS[("UniformMatrix%sx%sfv" % (_c, _r), "value")] = "count > 0 ? %d * count : 0" % (int(_c) * int(_r))
 
 # The integer types of the families, with the value that maps to 1.0
 # when a color or a normal is normalized.

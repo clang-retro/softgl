@@ -96,9 +96,9 @@ static const char *pass_vs =
 static void test_strings(void) {
   const char *ext = (const char *)glGetString(GL_EXTENSIONS);
   GLint v = 0;
-  check("version 2.0", strncmp((const char *)glGetString(GL_VERSION), "2.0", 3) == 0);
-  check("shading language 1.10",
-        strcmp((const char *)glGetString(GL_SHADING_LANGUAGE_VERSION), "1.10") == 0);
+  check("version 2.1", strncmp((const char *)glGetString(GL_VERSION), "2.1", 3) == 0);
+  check("shading language 1.20",
+        strcmp((const char *)glGetString(GL_SHADING_LANGUAGE_VERSION), "1.20") == 0);
   check("GL_ARB_shader_objects", strstr(ext, "GL_ARB_shader_objects ") != NULL);
   check("GL_ARB_vertex_shader", strstr(ext, "GL_ARB_vertex_shader ") != NULL);
   check("GL_ARB_fragment_shader", strstr(ext, "GL_ARB_fragment_shader ") != NULL);
@@ -120,17 +120,20 @@ static void test_strings(void) {
 static void test_errors(void) {
   static const char *bad[] = {
       "void main() { gl_FragColor = 1.0; }",                      /* no implicit conversion */
-      "void main() { float x = 1; }",                             /* int to float */
+      "void main() { int x = 1.0; }",                             /* no float to int */
       "void main() { gl_FragColor = vec4(undefined); }",          /* not declared */
       "void main() { vec2 v; v.xx = vec2(1.0); }",                /* swizzle written two times */
       "uniform float u; void main() { u = 1.0; }",                /* a uniform cannot change */
       "void main() { int i = 1 % 2; }",                           /* reserved operator */
-      "#version 120\nvoid main() {}",                             /* version */
+      "#version 130\nvoid main() {}",                             /* version */
       "void main() { for (;;) { } break; }",                      /* break outside a loop */
       "struct S { float a; }; void main() { S s; s.b = 1.0; }",   /* no member */
       "void main() { gl_FragColor = vec4(1.0) }",                 /* syntax */
       "#extension GL_FOO : require\nvoid main() {}",              /* extension */
-      "float f(float x); void main() { float y = f(1); }",        /* no overload */
+      "float f(float x); void main() { float y = f(true); }",     /* no overload */
+      "void main() { float a[2]; a.size(); }",                    /* no such method */
+      "uniform float u = gl_FragCoord.x; void main() {}",         /* uniform initializer not constant */
+      "centroid uniform float u; void main() {}",                 /* centroid needs varying */
       "void main() { float a[2]; a[2] = 1.0; }",                  /* constant index out of range */
   };
   size_t i;
@@ -609,6 +612,108 @@ static void test_language(void) {
   }
 }
 
+/* GLSL 1.20: matrices that are not square, matrix functions, arrays,
+ * implicit conversions, #version 120, invariant and centroid. Each case
+ * sets ok as test_language does. */
+static void test_glsl120(void) {
+  static const char *cases[] = {
+      /* mat2x3: 2 columns of 3 rows. */
+      "mat2x3 m = mat2x3(1, 2, 3, 4, 5, 6);\n"
+      "ok = m[1] == vec3(4.0, 5.0, 6.0) && m * vec2(1.0) == vec3(5.0, 7.0, 9.0) && vec3(1.0, 0.0, 0.0) * m == vec2(1.0, 4.0)\n"
+      "  && transpose(m)[0] == vec2(1.0, 4.0) && (transpose(m) * m)[1] == vec2(32.0, 77.0)\n"
+      "  && outerProduct(vec3(1.0, 2.0, 3.0), vec2(1.0, 2.0))[1] == vec3(2.0, 4.0, 6.0)\n"
+      "  && mat2x3(2.0)[1] == vec3(0.0, 2.0, 0.0) && matrixCompMult(m, m)[0] == vec3(1.0, 4.0, 9.0);",
+      /* A matrix from a matrix: the identity fills the rest. */
+      "mat2 a = mat2(1.0, 2.0, 3.0, 4.0); mat3 b = mat3(a); mat4x2 c = mat4x2(b);\n"
+      "ok = b[0] == vec3(1.0, 2.0, 0.0) && b[2] == vec3(0.0, 0.0, 1.0) && mat2(mat3(5.0)) == mat2(5.0)\n"
+      "  && c[1] == vec2(3.0, 4.0) && c[3] == vec2(0.0) && mat2(transpose(mat3x2(a))) == mat2(1.0, 3.0, 2.0, 4.0);",
+      /* Arrays: constructors, the size from the initializer, length(),
+       * assignment and equality. */
+      "float a[3] = float[3](1.0, 2.0, 3.0); float b[] = float[](1.0, 2.0, 3.0); float c[3];\n"
+      "c = a; c[0] = 5.0; const vec2 k[2] = vec2[2](vec2(1.0), vec2(2.0));\n"
+      "ok = a == b && a.length() == 3 && b[2] == 3.0 && c != a && c[0] == 5.0 && a[0] == 1.0 && k[1].y == 2.0;",
+      /* Implicit conversions from int to float. */
+      "float f = 1; f += 2; vec2 v = ivec2(1, 2); float g = 2 * 1.5;\n"
+      "ok = f == 3.0 && v == vec2(1.0, 2.0) && g == 3.0 && twice(3) == 6.0 && (true ? 1 : 2.0) == 1.0\n"
+      "  && abs(pow(2, 3) - 8.0) < 0.001 && 1 < 1.5 && halve(3) == 1.5;",
+      /* The preprocessor knows the version. */
+      "ok = __VERSION__ == 120;",
+  };
+  static const char *head =
+      "#version 120\n"
+      "centroid varying vec4 cv;\n"
+      "invariant varying vec4 iv;\n"
+      "float twice(float x) { return x * 2.0; }\n"
+      "float halve(float x) { return x / 2; }\n"
+      "void main() {\n"
+      "  bool ok;\n";
+  static const char *vs =
+      "#version 120\n"
+      "invariant gl_Position;\n"
+      "centroid varying vec4 cv;\n"
+      "invariant varying vec4 iv;\n"
+      "void main() { gl_Position = ftransform(); cv = vec4(1.0); iv = vec4(1.0); }\n";
+  static const GLfloat cols[6] = {0, 1, 0, 0, 0, 1};       /* columns (0,1,0) and (0,0,1) */
+  static const GLfloat rows[6] = {0, 0, 1, 0, 0, 1};       /* the same matrix by rows */
+  size_t i;
+  GLuint p;
+  GLint loc, size = 0;
+  GLenum type = 0;
+  GLfloat v[6];
+  char name[32];
+  reset();
+  for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+    char src[4096], what[64];
+    snprintf(src, sizeof src, "%s%s\n  gl_FragColor = ok ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);\n}\n",
+             head, cases[i]);
+    p = program(vs, src);
+    snprintf(what, sizeof what, "glsl 1.20 case %d", (int)i);
+    if (!p) {
+      printf("  (case %d)\n", (int)i);
+      continue;
+    }
+    glUseProgram(p);
+    fill();
+    expect(what, 32, 32, 0x00FF00, 0);
+    glUseProgram(0);
+    glDeleteProgram(p);
+  }
+  /* A uniform with an initializer, until the application sets it. */
+  p = program(pass_vs, "uniform vec4 tint = vec4(0.0, 1.0, 0.0, 1.0);\nvoid main() { gl_FragColor = tint; }\n");
+  if (p) {
+    glUseProgram(p);
+    loc = glGetUniformLocation(p, "tint");
+    glGetUniformfv(p, loc, v);
+    check("glGetUniformfv gives the initializer", v[0] == 0.0f && v[1] == 1.0f && v[3] == 1.0f);
+    fill();
+    expect("a uniform initializer", 32, 32, 0x00FF00, 0);
+    glUniform4f(loc, 0, 0, 1, 1);
+    fill();
+    expect("the application sets the uniform", 32, 32, 0x0000FF, 0);
+    glUseProgram(0);
+    glDeleteProgram(p);
+  }
+  /* A mat2x3 uniform, by columns and by rows. */
+  p = program(pass_vs, "uniform mat2x3 m;\nvoid main() { gl_FragColor = vec4(m * vec2(1.0, 0.0), 1.0); }\n");
+  if (p) {
+    glUseProgram(p);
+    glGetActiveUniform(p, 0, sizeof name, NULL, &size, &type, name);
+    check("the type of a mat2x3 uniform", type == GL_FLOAT_MAT2x3 && size == 1);
+    loc = glGetUniformLocation(p, "m");
+    glUniformMatrix2x3fv(loc, 1, GL_FALSE, cols);
+    fill();
+    expect("glUniformMatrix2x3fv", 32, 32, 0x00FF00, 0);
+    glUniformMatrix2x3fv(loc, 1, GL_TRUE, rows);
+    glGetUniformfv(p, loc, v);
+    check("glUniformMatrix2x3fv with transpose", memcmp(v, cols, sizeof cols) == 0);
+    glUniformMatrix3x2fv(loc, 1, GL_FALSE, cols);
+    check("glUniformMatrix3x2fv on a mat2x3 is an error", glGetError() == GL_INVALID_OPERATION);
+    glUseProgram(0);
+    glDeleteProgram(p);
+  }
+  check("proc glUniformMatrix4x3fv", sgl_get_proc("glUniformMatrix4x3fv") != NULL);
+}
+
 /* dFdx, dFdy and fwidth: texture coordinate 0 goes from 0 to 1 over the
  * 64 pixels, thus its change for one pixel is 1 / 64. */
 static void test_derivatives(void) {
@@ -752,6 +857,7 @@ int main(int argc, char **argv) {
   test_derivatives();
   test_noise();
   test_vertex_texture();
+  test_glsl120();
   {
     GLenum e = glGetError();
     if (e != GL_NO_ERROR) {

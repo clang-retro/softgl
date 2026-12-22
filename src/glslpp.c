@@ -284,6 +284,7 @@ typedef struct pp {
   int failed;
   int line_offset;            /* #line: the change of the line numbers */
   int seen_token;             /* a token (not #version) came before */
+  int version;                /* #version: 110 (the default) or 120 */
 } pp;
 
 /* Writes an error at line. */
@@ -368,10 +369,10 @@ static void expand(pp *s, const glsl_token *t, int n, toklist *out, int line) {
       continue;
     }
     if (strcmp(c.text, "__FILE__") == 0 || strcmp(c.text, "__VERSION__") == 0) {
-      int v = c.text[2] == 'F' ? 0 : 110;
+      int v = c.text[2] == 'F' ? 0 : s->version;
       c.kind = TK_INTCONST;
       c.ival = v;
-      c.text = v ? "110" : "0";
+      c.text = v == 120 ? "120" : v ? "110" : "0";
       push(out, &c);
       i++;
       continue;
@@ -697,6 +698,7 @@ glsl_token *glsl_preprocess(glsl_arena *a, const char *src, sgl_strbuf *log, int
   memset(&in, 0, sizeof in);
   memset(&pending, 0, sizeof pending);
   memset(&s, 0, sizeof s);
+  s.version = 110;
   s.a = a;
   s.log = log;
   if (!lex(a, src, &in, log)) {
@@ -780,10 +782,12 @@ glsl_token *glsl_preprocess(glsl_arena *a, const char *src, sgl_strbuf *log, int
       } else if (strcmp(name, "version") == 0) {
         if (s.seen_token) {
           pp_error(&s, line, "#version must come before all other tokens%s", NULL);
-        } else if (nd < 1 || args[0].kind != TK_INTCONST || args[0].ival != 110) {
+        } else if (nd < 1 || args[0].kind != TK_INTCONST || (args[0].ival != 110 && args[0].ival != 120)) {
           char buf[32];
           snprintf(buf, sizeof buf, "%ld", nd >= 1 && args[0].kind == TK_INTCONST ? args[0].ival : 0L);
-          pp_error(&s, line, "GLSL version %s is not supported (only 110)", buf);
+          pp_error(&s, line, "GLSL version %s is not supported (only 110 and 120)", buf);
+        } else {
+          s.version = (int)args[0].ival;
         }
       } else if (strcmp(name, "extension") == 0) {
         /* softgl has no GLSL extensions: "all" with warn or disable is

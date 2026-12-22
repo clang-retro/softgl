@@ -5250,6 +5250,48 @@ static void APIENTRY nop_UniformMatrix4fv(GLint location, GLsizei count, GLboole
   (void)transpose;
   (void)value;
 }
+/* Does nothing: no context is current (glUniformMatrix2x3fv). */
+static void APIENTRY nop_UniformMatrix2x3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  (void)location;
+  (void)count;
+  (void)transpose;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniformMatrix3x2fv). */
+static void APIENTRY nop_UniformMatrix3x2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  (void)location;
+  (void)count;
+  (void)transpose;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniformMatrix2x4fv). */
+static void APIENTRY nop_UniformMatrix2x4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  (void)location;
+  (void)count;
+  (void)transpose;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniformMatrix4x2fv). */
+static void APIENTRY nop_UniformMatrix4x2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  (void)location;
+  (void)count;
+  (void)transpose;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniformMatrix3x4fv). */
+static void APIENTRY nop_UniformMatrix3x4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  (void)location;
+  (void)count;
+  (void)transpose;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniformMatrix4x3fv). */
+static void APIENTRY nop_UniformMatrix4x3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  (void)location;
+  (void)count;
+  (void)transpose;
+  (void)value;
+}
 /* Does nothing: no context is current (glBindAttribLocation). */
 static void APIENTRY nop_BindAttribLocation(GLuint program, GLuint index, const GLchar *name) {
   (void)program;
@@ -6525,6 +6567,60 @@ static void APIENTRY save_UniformMatrix4fv(GLint location, GLsizei count, GLbool
   if (a) a[3].p = sgl_list_copy(value, (size_t)(count > 0 ? 16 * count : 0) * sizeof(GLfloat));
   if (sgl_list_executes()) sgl_UniformMatrix4fv(location, count, transpose, value);
 }
+/* Records glUniformMatrix2x3fv in the display list that is compiled. */
+static void APIENTRY save_UniformMatrix2x3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_UniformMatrix2x3fv, 4);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].u = transpose;
+  if (a) a[3].p = sgl_list_copy(value, (size_t)(count > 0 ? 6 * count : 0) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_UniformMatrix2x3fv(location, count, transpose, value);
+}
+/* Records glUniformMatrix3x2fv in the display list that is compiled. */
+static void APIENTRY save_UniformMatrix3x2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_UniformMatrix3x2fv, 4);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].u = transpose;
+  if (a) a[3].p = sgl_list_copy(value, (size_t)(count > 0 ? 6 * count : 0) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_UniformMatrix3x2fv(location, count, transpose, value);
+}
+/* Records glUniformMatrix2x4fv in the display list that is compiled. */
+static void APIENTRY save_UniformMatrix2x4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_UniformMatrix2x4fv, 4);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].u = transpose;
+  if (a) a[3].p = sgl_list_copy(value, (size_t)(count > 0 ? 8 * count : 0) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_UniformMatrix2x4fv(location, count, transpose, value);
+}
+/* Records glUniformMatrix4x2fv in the display list that is compiled. */
+static void APIENTRY save_UniformMatrix4x2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_UniformMatrix4x2fv, 4);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].u = transpose;
+  if (a) a[3].p = sgl_list_copy(value, (size_t)(count > 0 ? 8 * count : 0) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_UniformMatrix4x2fv(location, count, transpose, value);
+}
+/* Records glUniformMatrix3x4fv in the display list that is compiled. */
+static void APIENTRY save_UniformMatrix3x4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_UniformMatrix3x4fv, 4);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].u = transpose;
+  if (a) a[3].p = sgl_list_copy(value, (size_t)(count > 0 ? 12 * count : 0) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_UniformMatrix3x4fv(location, count, transpose, value);
+}
+/* Records glUniformMatrix4x3fv in the display list that is compiled. */
+static void APIENTRY save_UniformMatrix4x3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_UniformMatrix4x3fv, 4);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].u = transpose;
+  if (a) a[3].p = sgl_list_copy(value, (size_t)(count > 0 ? 12 * count : 0) * sizeof(GLfloat));
+  if (sgl_list_executes()) sgl_UniformMatrix4x3fv(location, count, transpose, value);
+}
 
 /* The table when no context is current. */
 const struct sgl_dispatch sgl_nop_table = {
@@ -7217,6 +7313,12 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_UniformMatrix2fv,
   nop_UniformMatrix3fv,
   nop_UniformMatrix4fv,
+  nop_UniformMatrix2x3fv,
+  nop_UniformMatrix3x2fv,
+  nop_UniformMatrix2x4fv,
+  nop_UniformMatrix4x2fv,
+  nop_UniformMatrix3x4fv,
+  nop_UniformMatrix4x3fv,
   nop_BindAttribLocation,
   nop_GetActiveAttrib,
   nop_GetAttribLocation,
@@ -7919,6 +8021,12 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_UniformMatrix2fv,
   sgl_UniformMatrix3fv,
   sgl_UniformMatrix4fv,
+  sgl_UniformMatrix2x3fv,
+  sgl_UniformMatrix3x2fv,
+  sgl_UniformMatrix2x4fv,
+  sgl_UniformMatrix4x2fv,
+  sgl_UniformMatrix3x4fv,
+  sgl_UniformMatrix4x3fv,
   sgl_BindAttribLocation,
   sgl_GetActiveAttrib,
   sgl_GetAttribLocation,
@@ -8621,6 +8729,12 @@ const struct sgl_dispatch sgl_save_table = {
   save_UniformMatrix2fv,
   save_UniformMatrix3fv,
   save_UniformMatrix4fv,
+  save_UniformMatrix2x3fv,
+  save_UniformMatrix3x2fv,
+  save_UniformMatrix2x4fv,
+  save_UniformMatrix4x2fv,
+  save_UniformMatrix3x4fv,
+  save_UniformMatrix4x3fv,
   sgl_BindAttribLocation,
   sgl_GetActiveAttrib,
   sgl_GetAttribLocation,
@@ -9105,6 +9219,24 @@ void sgl_play_generated(int op, const sgl_cell *a) {
       break;
     case SGL_OP_UniformMatrix4fv:
       sgl_UniformMatrix4fv((GLint)a[0].i, (GLsizei)a[1].i, (GLboolean)a[2].u, (const GLfloat *)a[3].p);
+      break;
+    case SGL_OP_UniformMatrix2x3fv:
+      sgl_UniformMatrix2x3fv((GLint)a[0].i, (GLsizei)a[1].i, (GLboolean)a[2].u, (const GLfloat *)a[3].p);
+      break;
+    case SGL_OP_UniformMatrix3x2fv:
+      sgl_UniformMatrix3x2fv((GLint)a[0].i, (GLsizei)a[1].i, (GLboolean)a[2].u, (const GLfloat *)a[3].p);
+      break;
+    case SGL_OP_UniformMatrix2x4fv:
+      sgl_UniformMatrix2x4fv((GLint)a[0].i, (GLsizei)a[1].i, (GLboolean)a[2].u, (const GLfloat *)a[3].p);
+      break;
+    case SGL_OP_UniformMatrix4x2fv:
+      sgl_UniformMatrix4x2fv((GLint)a[0].i, (GLsizei)a[1].i, (GLboolean)a[2].u, (const GLfloat *)a[3].p);
+      break;
+    case SGL_OP_UniformMatrix3x4fv:
+      sgl_UniformMatrix3x4fv((GLint)a[0].i, (GLsizei)a[1].i, (GLboolean)a[2].u, (const GLfloat *)a[3].p);
+      break;
+    case SGL_OP_UniformMatrix4x3fv:
+      sgl_UniformMatrix4x3fv((GLint)a[0].i, (GLsizei)a[1].i, (GLboolean)a[2].u, (const GLfloat *)a[3].p);
       break;
     default:
       (void)a;
@@ -12226,6 +12358,36 @@ void APIENTRY glUniformMatrix4fv(GLint location, GLsizei count, GLboolean transp
 void APIENTRY glUniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
   SGL_DISPATCH->UniformMatrix4fv(location, count, transpose, value);
 }
+void APIENTRY glUniformMatrix2x3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix2x3fv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniformMatrix2x3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix2x3fv(location, count, transpose, value);
+}
+void APIENTRY glUniformMatrix3x2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix3x2fv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniformMatrix3x2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix3x2fv(location, count, transpose, value);
+}
+void APIENTRY glUniformMatrix2x4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix2x4fv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniformMatrix2x4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix2x4fv(location, count, transpose, value);
+}
+void APIENTRY glUniformMatrix4x2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix4x2fv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniformMatrix4x2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix4x2fv(location, count, transpose, value);
+}
+void APIENTRY glUniformMatrix3x4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix3x4fv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniformMatrix3x4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix3x4fv(location, count, transpose, value);
+}
+void APIENTRY glUniformMatrix4x3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix4x3fv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniformMatrix4x3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix4x3fv(location, count, transpose, value);
+}
 void APIENTRY glBindAttribLocation(GLuint program, GLuint index, const GLchar *name);
 /* glBindAttribLocation: an extension, which wglGetProcAddress gives. */
 void APIENTRY glBindAttribLocation(GLuint program, GLuint index, const GLchar *name) {
@@ -13276,15 +13438,45 @@ void APIENTRY glUniformMatrix2fvARB(GLint location, GLsizei count, GLboolean tra
 void APIENTRY glUniformMatrix2fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
   SGL_DISPATCH->UniformMatrix2fv(location, count, transpose, value);
 }
+void APIENTRY glUniformMatrix2x3fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix2x3fvARB: the name of glUniformMatrix2x3fv in an extension. */
+void APIENTRY glUniformMatrix2x3fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix2x3fv(location, count, transpose, value);
+}
+void APIENTRY glUniformMatrix2x4fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix2x4fvARB: the name of glUniformMatrix2x4fv in an extension. */
+void APIENTRY glUniformMatrix2x4fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix2x4fv(location, count, transpose, value);
+}
 void APIENTRY glUniformMatrix3fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
 /* glUniformMatrix3fvARB: the name of glUniformMatrix3fv in an extension. */
 void APIENTRY glUniformMatrix3fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
   SGL_DISPATCH->UniformMatrix3fv(location, count, transpose, value);
 }
+void APIENTRY glUniformMatrix3x2fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix3x2fvARB: the name of glUniformMatrix3x2fv in an extension. */
+void APIENTRY glUniformMatrix3x2fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix3x2fv(location, count, transpose, value);
+}
+void APIENTRY glUniformMatrix3x4fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix3x4fvARB: the name of glUniformMatrix3x4fv in an extension. */
+void APIENTRY glUniformMatrix3x4fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix3x4fv(location, count, transpose, value);
+}
 void APIENTRY glUniformMatrix4fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
 /* glUniformMatrix4fvARB: the name of glUniformMatrix4fv in an extension. */
 void APIENTRY glUniformMatrix4fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
   SGL_DISPATCH->UniformMatrix4fv(location, count, transpose, value);
+}
+void APIENTRY glUniformMatrix4x2fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix4x2fvARB: the name of glUniformMatrix4x2fv in an extension. */
+void APIENTRY glUniformMatrix4x2fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix4x2fv(location, count, transpose, value);
+}
+void APIENTRY glUniformMatrix4x3fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+/* glUniformMatrix4x3fvARB: the name of glUniformMatrix4x3fv in an extension. */
+void APIENTRY glUniformMatrix4x3fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
+  SGL_DISPATCH->UniformMatrix4x3fv(location, count, transpose, value);
 }
 GLboolean APIENTRY glUnmapBufferARB(GLenum target);
 /* glUnmapBufferARB: the name of glUnmapBuffer in an extension. */
@@ -14052,6 +14244,12 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glUniformMatrix2fv", (void (*)(void))glUniformMatrix2fv},
   {"glUniformMatrix3fv", (void (*)(void))glUniformMatrix3fv},
   {"glUniformMatrix4fv", (void (*)(void))glUniformMatrix4fv},
+  {"glUniformMatrix2x3fv", (void (*)(void))glUniformMatrix2x3fv},
+  {"glUniformMatrix3x2fv", (void (*)(void))glUniformMatrix3x2fv},
+  {"glUniformMatrix2x4fv", (void (*)(void))glUniformMatrix2x4fv},
+  {"glUniformMatrix4x2fv", (void (*)(void))glUniformMatrix4x2fv},
+  {"glUniformMatrix3x4fv", (void (*)(void))glUniformMatrix3x4fv},
+  {"glUniformMatrix4x3fv", (void (*)(void))glUniformMatrix4x3fv},
   {"glBindAttribLocation", (void (*)(void))glBindAttribLocation},
   {"glGetActiveAttrib", (void (*)(void))glGetActiveAttrib},
   {"glGetAttribLocation", (void (*)(void))glGetAttribLocation},
@@ -14262,8 +14460,14 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glUniform4iARB", (void (*)(void))glUniform4iARB},
   {"glUniform4ivARB", (void (*)(void))glUniform4ivARB},
   {"glUniformMatrix2fvARB", (void (*)(void))glUniformMatrix2fvARB},
+  {"glUniformMatrix2x3fvARB", (void (*)(void))glUniformMatrix2x3fvARB},
+  {"glUniformMatrix2x4fvARB", (void (*)(void))glUniformMatrix2x4fvARB},
   {"glUniformMatrix3fvARB", (void (*)(void))glUniformMatrix3fvARB},
+  {"glUniformMatrix3x2fvARB", (void (*)(void))glUniformMatrix3x2fvARB},
+  {"glUniformMatrix3x4fvARB", (void (*)(void))glUniformMatrix3x4fvARB},
   {"glUniformMatrix4fvARB", (void (*)(void))glUniformMatrix4fvARB},
+  {"glUniformMatrix4x2fvARB", (void (*)(void))glUniformMatrix4x2fvARB},
+  {"glUniformMatrix4x3fvARB", (void (*)(void))glUniformMatrix4x3fvARB},
   {"glUnmapBufferARB", (void (*)(void))glUnmapBufferARB},
   {"glUseProgramObjectARB", (void (*)(void))glUseProgramObjectARB},
   {"glValidateProgramARB", (void (*)(void))glValidateProgramARB},

@@ -699,6 +699,12 @@ struct sgl_dispatch {
   void (APIENTRY *UniformMatrix2fv)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
   void (APIENTRY *UniformMatrix3fv)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
   void (APIENTRY *UniformMatrix4fv)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+  void (APIENTRY *UniformMatrix2x3fv)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+  void (APIENTRY *UniformMatrix3x2fv)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+  void (APIENTRY *UniformMatrix2x4fv)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+  void (APIENTRY *UniformMatrix4x2fv)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+  void (APIENTRY *UniformMatrix3x4fv)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+  void (APIENTRY *UniformMatrix4x3fv)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
   void (APIENTRY *BindAttribLocation)(GLuint program, GLuint index, const GLchar *name);
   void (APIENTRY *GetActiveAttrib)(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name);
   GLint (APIENTRY *GetAttribLocation)(GLuint program, const GLchar *name);
@@ -871,6 +877,12 @@ enum sgl_op {
   SGL_OP_UniformMatrix2fv,
   SGL_OP_UniformMatrix3fv,
   SGL_OP_UniformMatrix4fv,
+  SGL_OP_UniformMatrix2x3fv,
+  SGL_OP_UniformMatrix3x2fv,
+  SGL_OP_UniformMatrix2x4fv,
+  SGL_OP_UniformMatrix4x2fv,
+  SGL_OP_UniformMatrix3x4fv,
+  SGL_OP_UniformMatrix4x3fv,
   SGL_OP_COUNT
 };
 
@@ -1283,6 +1295,12 @@ void APIENTRY sgl_Uniform4iv(GLint location, GLsizei count, const GLint *value);
 void APIENTRY sgl_UniformMatrix2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
 void APIENTRY sgl_UniformMatrix3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
 void APIENTRY sgl_UniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+void APIENTRY sgl_UniformMatrix2x3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+void APIENTRY sgl_UniformMatrix3x2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+void APIENTRY sgl_UniformMatrix2x4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+void APIENTRY sgl_UniformMatrix4x2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+void APIENTRY sgl_UniformMatrix3x4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+void APIENTRY sgl_UniformMatrix4x3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
 void APIENTRY sgl_BindAttribLocation(GLuint program, GLuint index, const GLchar *name);
 void APIENTRY sgl_GetActiveAttrib(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name);
 GLint APIENTRY sgl_GetAttribLocation(GLuint program, const GLchar *name);
