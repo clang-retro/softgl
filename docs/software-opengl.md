@@ -28,12 +28,12 @@ To remove the generic implementation, compile with
 
 ## What the renderer does
 
-The renderer gives all of OpenGL 2.0, with the imaging subset of
-OpenGL 1.2 and GLSL 1.10. It exports the OpenGL 1.1 functions, as
+The renderer gives all of OpenGL 2.1, with the imaging subset of
+OpenGL 1.2 and GLSL 1.20. It exports the OpenGL 1.1 functions, as
 `opengl32.dll` of Windows NT 4.0 exports them:
 
-- `glGetString(GL_VERSION)` gives `2.0.0`.
-  `glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.10`.
+- `glGetString(GL_VERSION)` gives `2.1.0`.
+  `glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.20`.
   `glGetString(GL_RENDERER)` gives `clang-retro Generic`.
 - These extensions are available. `wglGetProcAddress` gives their
   functions:
@@ -475,7 +475,8 @@ The fragment shaders of ATI (`GL_ATI_fragment_shader`):
 
 ### GLSL
 
-softgl has GLSL 1.10 and the shader and program objects of OpenGL 2.0.
+softgl has GLSL 1.20 and the shader and program objects of OpenGL 2.0
+and 2.1.
 It also has the same functions with the names of
 `GL_ARB_shader_objects`, `GL_ARB_vertex_shader`,
 `GL_ARB_fragment_shader` and `GL_ARB_shading_language_100`. The files
@@ -564,6 +565,34 @@ The pipeline:
 - `glUseProgram` and `glUniform*` go into display lists. The other
   functions of the objects run at once.
 
+GLSL 1.20:
+
+- `#version 110` and `#version 120` are accepted. `__VERSION__` gives
+  the version, 110 when there is no `#version`. softgl accepts the
+  GLSL 1.20 features in a shader of each version.
+- The matrices that are not square: `mat2x3`, `mat2x4`, `mat3x2`,
+  `mat3x4`, `mat4x2`, `mat4x3`, and `matCxR` for the square ones.
+  `matCxR` has C columns of R rows. The products, the constructors
+  (also a matrix from a matrix: the identity fills the rest),
+  `matrixCompMult`, `transpose` and `outerProduct` accept all the
+  sizes. `glUniformMatrix2x3fv` to `glUniformMatrix4x3fv` set these
+  uniforms, and `glGetActiveUniform` gives `GL_FLOAT_MAT2x3` to
+  `GL_FLOAT_MAT4x3`.
+- Arrays: constructors (`float[3](a, b, c)` and `float[](a, b, c)`),
+  the size of a declaration from its initializer (`float a[] = ...`),
+  `a.length()`, assignment, `==` and `!=`, and constant arrays.
+- Implicit conversions from `int`, `ivec2`, `ivec3` and `ivec4` to
+  the float types of the same size: in an operation, an assignment,
+  an initializer, a `return`, `?:` and the `in` arguments of a
+  function. A function with the exact types comes first.
+- A uniform can have a constant initializer. The uniform has this
+  value after `glLinkProgram`, until `glUniform*` changes it. An array,
+  a structure or a sampler cannot have an initializer.
+- `invariant` and `centroid` before `varying`, and
+  `invariant name;` for a varying or a built-in output. They change
+  nothing: softgl always gives the same result for the same
+  computation, and it samples each varying at the center of the pixel.
+
 Limits:
 
 - A shader with derivatives takes approximately 4 times the time of
@@ -571,6 +600,8 @@ Limits:
   For example, a 256 x 256 frame of `texture2D * gl_Color` takes 6 ms,
   and with `fwidth` added it takes 27 ms.
 - A structure cannot have a sampler.
+- A function cannot give an array. An array has no size from its
+  largest index: a declaration needs a size or an initializer.
 - An array of samplers needs a constant index.
 - Each shader can use 128 temporary registers and 512 uniform
   registers (2048 uniform components).
@@ -784,6 +815,31 @@ precision than the 8-bit sRGB pixel. `glClear` does not change the
 clear color. `GL_FRAMEBUFFER_SRGB_CAPABLE_EXT` is always 1, also for a
 framebuffer object. The Glide and Warp3D back ends use the software
 renderer while sRGB is on.
+
+### sRGB textures
+
+`GL_EXT_texture_sRGB` (OpenGL 2.1) adds the internal formats
+`GL_SRGB_EXT`, `GL_SRGB8_EXT`, `GL_SRGB_ALPHA_EXT`,
+`GL_SRGB8_ALPHA8_EXT`, `GL_SLUMINANCE_EXT`, `GL_SLUMINANCE8_EXT`,
+`GL_SLUMINANCE_ALPHA_EXT`, `GL_SLUMINANCE8_ALPHA8_EXT`, the generic
+compressed sRGB formats and the four sRGB S3TC formats. Direct3D 9
+`D3DSAMP_SRGBTEXTURE` maps to these formats.
+
+- The texture keeps the sRGB texels. `glGetTexImage` and
+  `glGetCompressedTexImage` give them back with no change.
+- The renderer changes each texel from sRGB to linear before the
+  filter. Thus the linear filter and the mipmap filter mix linear
+  values. Alpha does not change.
+- The border color is linear.
+- The generic compressed sRGB formats keep the texels with no
+  compression, as the other generic compressed formats do.
+- `GL_GENERATE_MIPMAP` and `gluBuild2DMipmaps` average the sRGB values
+  as they are. The mipmaps are thus a little dark.
+- The Glide and Warp3D back ends do not use an sRGB texture: the
+  software renderer draws the primitive.
+
+The renderer uses the table of the sRGB framebuffer. Thus dark texels
+have less precision after the change than the 8-bit sRGB texel.
 
 ### Depth textures and shadows
 
@@ -1130,6 +1186,9 @@ values that OpenGL gives back:
   `GL_ATI_texture_env_combine3`, the mirror clamp modes, the sRGB
   framebuffer and the limits of cube maps and 3D textures. The output is
   `PASS softgl d3d`.
+- `tests/gl21.c`: the OpenGL 2.1 features that are not GLSL: the sRGB
+  texture formats, the linear filter of sRGB texels and the sRGB S3TC
+  formats. The output is `PASS softgl gl21`.
 - `tests/msaa.c`: multisample: the queries, the samples at the edges
   of triangles, lines and points, the depth test of each sample,
   `GL_SAMPLE_COVERAGE`, alpha to coverage, a fragment program, a

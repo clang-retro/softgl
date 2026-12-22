@@ -484,6 +484,7 @@ typedef struct sgl_attrib {
   GLfloat tex[SGL_MAX_TEXTURE_UNITS][4];
   GLfloat vattrib[SGL_MAX_VERTEX_ATTRIBS][4]; /* the generic attributes of the programs */
   GLfloat raster_pos[4], raster_color[4];
+  GLfloat raster_sec[4];   /* OpenGL 2.1: GL_CURRENT_RASTER_SECONDARY_COLOR */
   GLfloat raster_tex[SGL_MAX_TEXTURE_UNITS][4];
   GLfloat raster_distance, raster_index;
   GLboolean raster_valid, edge;
@@ -905,6 +906,9 @@ void sgl_free_window_depth(sgl_context *c);
  * color buffer in [x0, x1) x [y0, y1) to the average of their samples,
  * and sgl_ms_load sets the samples to the pixels. They do nothing
  * without samples or with a framebuffer object. */
+/* Tells if an internal format of a texture is an sRGB format
+ * (GL_EXT_texture_sRGB): its color texels are sRGB values. */
+int sgl_is_srgb(GLenum internal);
 void sgl_ms_resolve(sgl_context *c, int x0, int y0, int x1, int y1);
 void sgl_ms_load(sgl_context *c, int x0, int y0, int x1, int y1);
 uint32_t *sgl_read_color(sgl_context *c, long *rowpixels);

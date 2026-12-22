@@ -50,6 +50,10 @@ The status words are:
 | 1.5 | Buffer objects, occlusion queries, shadow functions | Done | `tests/gl15.c` |
 | 2.0 | Separate blend equations, `glDrawBuffers`, separate stencil, point sprites, any texture size | Done | `tests/gl20.c`, `tests/fbo.c`. `GL_MAX_DRAW_BUFFERS` is 4 (in a framebuffer object). |
 | 2.0 | GLSL 1.10, shader and program objects | Done | `tests/glsl.c`. Derivatives, noise and vertex textures. Refer to "GLSL" in `software-opengl.md`. |
+| 2.1 | GLSL 1.20, matrices that are not square, `glUniformMatrix2x3fv` and the others | Done | `tests/glsl.c`. Arrays, implicit conversions, uniform initializers. `invariant` and `centroid` change nothing. |
+| 2.1 | Pixel buffer objects | Done | `tests/pbo.c` (`GL_ARB_pixel_buffer_object`). |
+| 2.1 | sRGB textures | Done | `tests/gl21.c` (`GL_EXT_texture_sRGB`). |
+| 2.1 | `GL_CURRENT_RASTER_SECONDARY_COLOR` | Done | |
 
 ## GLU
 
@@ -95,6 +99,7 @@ These extensions are in the extension string.
 | `GL_EXT_texture_mirror_clamp`, `GL_ATI_texture_mirror_once` | Done | `tests/d3d.c`. |
 | `GL_ATI_texture_env_combine3` | Done | `tests/d3d.c`. |
 | `GL_EXT_framebuffer_sRGB` | Done | `tests/d3d.c`. Blending is linear. 8-bit tables. |
+| `GL_EXT_texture_sRGB` | Done | `tests/gl21.c`. Texels become linear before the filter. Also the sRGB S3TC formats. |
 | `GL_SGIS_texture_lod`, `GL_EXT_texture_lod_bias`, `GL_SGIS_generate_mipmap` | Done | |
 | `GL_EXT_packed_pixels`, `GL_EXT_texture3D`, `GL_EXT_draw_range_elements` | Done | |
 | `GL_EXT_separate_specular_color`, `GL_EXT_rescale_normal` | Done | |

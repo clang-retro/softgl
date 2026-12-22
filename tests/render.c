@@ -201,8 +201,8 @@ int main(int argc, char **argv) {
     printf("FAIL: no context\n");
     return 1;
   }
-  if (strncmp((const char *)glGetString(GL_VERSION), "2.0", 3) != 0) {
-    printf("FAIL: the version is not 2.0\n");
+  if (strncmp((const char *)glGetString(GL_VERSION), "2.1", 3) != 0) {
+    printf("FAIL: the version is not 2.1\n");
     failures++;
   }
   if (!sgl_get_proc("glAddSwapHintRectWIN") || !sgl_get_proc("glColorTableEXT")) {

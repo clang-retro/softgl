@@ -633,6 +633,12 @@ static opnd uniform_storage(gen *g, const glsl_symbol *s) {
     sgl_param p;
     memset(&p, 0, sizeof p);
     p.kind = P_UNIFORM;
+    if (s->init) {
+      /* GLSL 1.20: the initializer. A matrix has a column in each
+       * register. */
+      int rows = s->type.rows, k;
+      for (k = 0; k < rows; k++) p.v[k] = s->init[i * rows + k];
+    }
     add_param(g, &p);
   }
   g->uniform_regs += n;
@@ -1166,6 +1172,17 @@ static opnd construct(gen *g, glsl_node *n) {
   glsl_node *x;
   int nargs = 0, rows = comps(&t), total = rows * t.cols, k = 0;
   for (x = n->list; x; x = x->next) nargs++;
+  if (t.array) {
+    /* GLSL 1.20: an array constructor, one element for each argument. */
+    int i = 0;
+    for (x = n->list; x; x = x->next, i++) {
+      opnd p = r;
+      p.index += i * glsl_elem_regs(&t);
+      p.type.array = 0;
+      store(g, p, value(g, x));
+    }
+    return r;
+  }
   if (t.base == B_STRUCT) {
     int i = 0;
     for (x = n->list; x; x = x->next, i++) {
@@ -1183,11 +1200,26 @@ static opnd construct(gen *g, glsl_node *n) {
       int c;
       for (c = 0; c < t.cols; c++) {
         emit1(g, OP_MOV, dst(RF_TEMP, r.index + c, mask_n(rows)), sk(0));
-        emit1(g, OP_MOV, dst(RF_TEMP, r.index + c, 1 << c), sc(&a, 0));
+        if (c < rows) emit1(g, OP_MOV, dst(RF_TEMP, r.index + c, 1 << c), sc(&a, 0));
       }
     } else {
       emit1(g, OP_MOV, dst(RF_TEMP, r.index, mask_n(rows)), sc(&a, 0));
       convert(g, n->list->type.base, t.base, r.index, mask_n(rows));
+    }
+    return r;
+  }
+  if (nargs == 1 && n->list->type.cols > 1 && t.cols > 1) {
+    /* GLSL 1.20: a matrix from a matrix. The rows and columns that the
+     * argument does not have come from the identity. */
+    const glsl_type *at = &n->list->type;
+    int c, m = rows < at->rows ? rows : at->rows;
+    a = value(g, n->list);
+    for (c = 0; c < t.cols; c++) {
+      if (c >= at->cols || m < rows) {
+        emit1(g, OP_MOV, dst(RF_TEMP, r.index + c, mask_n(rows)), sk(0));
+        if (c < rows) emit1(g, OP_MOV, dst(RF_TEMP, r.index + c, 1 << c), sk(1));
+      }
+      if (c < at->cols) emit1(g, OP_MOV, dst(RF_TEMP, r.index + c, mask_n(m)), sreg(&a, c));
     }
     return r;
   }
@@ -1573,6 +1605,26 @@ static opnd builtin(gen *g, glsl_node *n) {
         break;
       }
       case BF_MATRIXCOMPMULT: return per_comp(g, OP_MUL, a[0], a[1], n->type);
+      case BF_TRANSPOSE: {
+        /* Row k of column c of the result is row c of column k of the
+         * argument: one component at a time. */
+        int c, k;
+        for (c = 0; c < n->type.cols; c++)
+          for (k = 0; k < n->type.rows; k++) {
+            src_op s = sreg(&a[0], k);
+            s.swz[k] = (uint8_t)c;
+            emit1(g, OP_MOV, dst(RF_TEMP, r.index + c, 1 << k), s);
+          }
+        return r;
+      }
+      case BF_OUTERPRODUCT: {
+        /* Column c of the result is the first vector times component c
+         * of the second. */
+        int c;
+        for (c = 0; c < n->type.cols; c++)
+          emit2(g, OP_MUL, dst(RF_TEMP, r.index + c, mask_n(n->type.rows)), sv(&a[0], n->type.rows), sc(&a[1], c));
+        return r;
+      }
       case BF_LESSTHAN: emit2(g, OP_SLT, d, sv(&a[0], rows), sv(&a[1], rows)); break;
       case BF_LESSTHANEQUAL: emit2(g, OP_SLE, d, sv(&a[0], rows), sv(&a[1], rows)); break;
       case BF_GREATERTHAN: emit2(g, OP_SGT, d, sv(&a[0], rows), sv(&a[1], rows)); break;

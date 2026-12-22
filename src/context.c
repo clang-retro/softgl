@@ -16,8 +16,8 @@ SGL_THREAD const struct sgl_dispatch *sgl_cur = &sgl_nop_table;
  * minor numbers ("2.0"); programs compare them. */
 static const char kVendor[] = "clang-retro";
 static const char kRenderer[] = "clang-retro Generic";
-static const char kVersion[] = "2.0.0";
-static const char kShadingLanguageVersion[] = "1.10";
+static const char kVersion[] = "2.1.0";
+static const char kShadingLanguageVersion[] = "1.20";
 static const char kExtensions[] =
     "GL_WIN_swap_hint GL_EXT_bgra GL_EXT_paletted_texture GL_EXT_vertex_array "
     "GL_ARB_multitexture GL_ARB_transpose_matrix GL_ARB_texture_env_add GL_EXT_texture_env_add "
@@ -43,7 +43,7 @@ static const char kExtensions[] =
     "GL_NV_register_combiners GL_NV_register_combiners2 GL_NV_vertex_program GL_NV_vertex_program1_1 "
     "GL_ATI_fragment_shader GL_ARB_shader_objects GL_ARB_vertex_shader GL_ARB_fragment_shader "
     "GL_ARB_shading_language_100 GL_ATI_texture_env_combine3 GL_EXT_texture_mirror_clamp "
-    "GL_ATI_texture_mirror_once GL_EXT_framebuffer_sRGB";
+    "GL_ATI_texture_mirror_once GL_EXT_framebuffer_sRGB GL_EXT_texture_sRGB";
 
 /* Records error e, if no error is recorded yet. */
 void sgl_error(GLenum e) {
@@ -194,6 +194,7 @@ static void init_attrib(sgl_attrib *a) {
   a->raster_pos[3] = 1.0f;
   for (i = 0; i < SGL_MAX_VERTEX_ATTRIBS; i++) a->vattrib[i][3] = 1.0f;
   a->raster_color[0] = a->raster_color[1] = a->raster_color[2] = a->raster_color[3] = 1.0f;
+  a->raster_sec[3] = 1.0f;
   for (i = 0; i < SGL_MAX_TEXTURE_UNITS; i++) {
     sgl_unit_attrib *u = &a->unit[i];
     int k;
@@ -1495,6 +1496,7 @@ void APIENTRY sgl_PopAttrib(void) {
   RESTORE(GL_CURRENT_BIT, index);
   RESTORE_ARRAY(GL_CURRENT_BIT, raster_pos);
   RESTORE_ARRAY(GL_CURRENT_BIT, raster_color);
+  RESTORE_ARRAY(GL_CURRENT_BIT, raster_sec);
   RESTORE_ARRAY(GL_CURRENT_BIT, raster_tex);
   RESTORE(GL_CURRENT_BIT, raster_distance);
   RESTORE(GL_CURRENT_BIT, raster_index);
@@ -1742,6 +1744,10 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
       return 4;
     case GL_CURRENT_RASTER_COLOR:
       for (i = 0; i < 4; i++) v[i] = a->raster_color[i];
+      *kind = Q_COLOR;
+      return 4;
+    case GL_CURRENT_RASTER_SECONDARY_COLOR:
+      for (i = 0; i < 4; i++) v[i] = a->raster_sec[i];
       *kind = Q_COLOR;
       return 4;
     case GL_CURRENT_RASTER_POSITION_VALID: v[0] = a->raster_valid; *kind = Q_BOOL; return 1;

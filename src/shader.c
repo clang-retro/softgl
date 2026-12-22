@@ -621,7 +621,10 @@ static GLenum type_enum(const glsl_type *t) {
   static const GLenum floats[4] = {GL_FLOAT, GL_FLOAT_VEC2, GL_FLOAT_VEC3, GL_FLOAT_VEC4};
   static const GLenum ints[4] = {GL_INT, GL_INT_VEC2, GL_INT_VEC3, GL_INT_VEC4};
   static const GLenum bools[4] = {GL_BOOL, GL_BOOL_VEC2, GL_BOOL_VEC3, GL_BOOL_VEC4};
-  static const GLenum mats[3] = {GL_FLOAT_MAT2, GL_FLOAT_MAT3, GL_FLOAT_MAT4};
+  /* The matrices by columns and rows (2 to 4). */
+  static const GLenum mats[3][3] = {{GL_FLOAT_MAT2, GL_FLOAT_MAT2x3, GL_FLOAT_MAT2x4},
+                                    {GL_FLOAT_MAT3x2, GL_FLOAT_MAT3, GL_FLOAT_MAT3x4},
+                                    {GL_FLOAT_MAT4x2, GL_FLOAT_MAT4x3, GL_FLOAT_MAT4}};
   if (t->base == B_SAMPLER) {
     switch (t->sampler) {
       case SGL_TT_1D: return t->shadow ? GL_SAMPLER_1D_SHADOW : GL_SAMPLER_1D;
@@ -630,7 +633,7 @@ static GLenum type_enum(const glsl_type *t) {
       default: return GL_SAMPLER_CUBE;
     }
   }
-  if (t->cols > 1) return mats[t->cols - 2];
+  if (t->cols > 1) return mats[t->cols - 2][t->rows - 2];
   if (t->base == B_INT) return ints[t->rows - 1];
   if (t->base == B_BOOL) return bools[t->rows - 1];
   return floats[t->rows - 1];
@@ -663,8 +666,9 @@ static const glsl_uniform *at_location(obj *p, GLint loc, int *e) {
 /* Writes count elements of a uniform at loc in the current program from
  * the values v: comps values for each element (rows * cols for a
  * matrix). is_int tells that the values come from glUniform*i (they
- * are then GLint), transpose that a matrix has rows in v. */
-static void set_uniform(GLint loc, GLsizei count, int comps, int is_int, int is_matrix, int transpose,
+ * are then GLint). mcols is the columns of a matrix, or 0 for a value
+ * that is not a matrix; transpose tells that a matrix has rows in v. */
+static void set_uniform(GLint loc, GLsizei count, int comps, int is_int, int mcols, int transpose,
                         const void *v) {
   sgl_context *c = outside();
   obj *p;
@@ -683,7 +687,7 @@ static void set_uniform(GLint loc, GLsizei count, int comps, int is_int, int is_
   rows = u->type.rows;
   cols = u->type.cols;
   /* The call must agree with the type of the uniform. */
-  if (rows * cols != comps || (cols > 1) != is_matrix || (count > 1 && u->size == 1) ||
+  if (rows * cols != comps || (mcols ? cols != mcols : cols > 1) || (count > 1 && u->size == 1) ||
       (u->type.base == B_FLOAT && is_int) || (u->type.base == B_INT && !is_int) ||
       (u->type.base == B_SAMPLER && (!is_int || comps != 1))) {
     sgl_error(GL_INVALID_OPERATION);
@@ -695,7 +699,7 @@ static void set_uniform(GLint loc, GLsizei count, int comps, int is_int, int is_
     int i;
     for (i = 0; i < comps; i++) {
       int src = i;
-      if (is_matrix && transpose) src = (i % rows) * cols + i / rows;
+      if (mcols && transpose) src = (i % rows) * cols + i / rows;
       f[i] = is_int ? (GLfloat)((const GLint *)v)[k * comps + src] : ((const GLfloat *)v)[k * comps + src];
       if (u->type.base == B_BOOL) f[i] = f[i] != 0.0f ? 1.0f : 0.0f;
     }
@@ -790,17 +794,24 @@ void APIENTRY sgl_Uniform4iv(GLint location, GLsizei count, const GLint *value) 
   set_uniform(location, count, 4, 1, 0, 0, value);
 }
 
-/* glUniformMatrix2fv to glUniformMatrix4fv: set a matrix uniform. The
- * values have columns, or rows with transpose. */
-void APIENTRY sgl_UniformMatrix2fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
-  set_uniform(location, count, 4, 0, 1, transpose, value);
-}
-void APIENTRY sgl_UniformMatrix3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
-  set_uniform(location, count, 9, 0, 1, transpose, value);
-}
-void APIENTRY sgl_UniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value) {
-  set_uniform(location, count, 16, 0, 1, transpose, value);
-}
+/* glUniformMatrix2fv to glUniformMatrix4fv, and glUniformMatrix2x3fv
+ * to glUniformMatrix4x3fv (OpenGL 2.1, columns x rows): set a matrix
+ * uniform. The values have columns, or rows with transpose. */
+#define UNIFORM_MATRIX(name, cols, rows)                                                              \
+  void APIENTRY sgl_UniformMatrix##name##fv(GLint location, GLsizei count, GLboolean transpose,       \
+                                            const GLfloat *value) {                                   \
+    set_uniform(location, count, (cols) * (rows), 0, cols, transpose, value);                         \
+  }
+UNIFORM_MATRIX(2, 2, 2)
+UNIFORM_MATRIX(3, 3, 3)
+UNIFORM_MATRIX(4, 4, 4)
+UNIFORM_MATRIX(2x3, 2, 3)
+UNIFORM_MATRIX(3x2, 3, 2)
+UNIFORM_MATRIX(2x4, 2, 4)
+UNIFORM_MATRIX(4x2, 4, 2)
+UNIFORM_MATRIX(3x4, 3, 4)
+UNIFORM_MATRIX(4x3, 4, 3)
+#undef UNIFORM_MATRIX
 
 /* Gives the linked program with name for a query, or records an error
  * and gives NULL. */
