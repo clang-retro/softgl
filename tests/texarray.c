@@ -13,29 +13,7 @@
 #include <GL/glext.h>
 
 #include "harness.h"
-
-/* Gives a linked program of the fragment shader src (fixed vertex
- * processing), or 0 with a failure. */
-static GLuint frag_program(const char *src) {
-  GLuint s = glCreateShader(GL_FRAGMENT_SHADER), p = glCreateProgram();
-  GLint ok = 0;
-  char log[512];
-  glShaderSource(s, 1, &src, NULL);
-  glCompileShader(s);
-  glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-  if (!ok) {
-    glGetShaderInfoLog(s, sizeof log, NULL, log);
-    printf("FAIL the shader does not compile: %s\n", log);
-    failures++;
-    return 0;
-  }
-  glAttachShader(p, s);
-  glDeleteShader(s);
-  glLinkProgram(p);
-  glGetProgramiv(p, GL_LINK_STATUS, &ok);
-  check("the program links", ok);
-  return ok ? p : 0;
-}
+#include "shaders.h"
 
 /* Draws a quad that covers the window with texture coordinates from 0
  * to 1, with program p and the uniform "layer" set to layer. */
@@ -99,7 +77,7 @@ static void test_2d_array(void) {
   check("GL_TEXTURE_BINDING_2D_ARRAY", v == (GLint)tex);
   glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS, &v);
   check("GL_MAX_ARRAY_TEXTURE_LAYERS", v >= 256);
-  p = frag_program(fs);
+  p = program(NULL, fs);
   if (!p) return;
   glGetActiveUniform(p, 0, sizeof name, &len, &size, &type, name);
   check("the type of a sampler2DArray", type == GL_SAMPLER_2D_ARRAY || strcmp(name, "layer") == 0);
@@ -167,7 +145,7 @@ static void test_1d_array(void) {
   nearest(GL_TEXTURE_1D_ARRAY);
   glTexImage2D(GL_TEXTURE_1D_ARRAY, 0, GL_RGBA8, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, img);
   check("glTexImage2D of GL_TEXTURE_1D_ARRAY", glGetError() == GL_NO_ERROR);
-  p = frag_program(fs);
+  p = program(NULL, fs);
   if (!p) return;
   draw_layer(p, 0.0f);
   expect("1D array layer 0, texel 0", 8, 32, 0xFF0000, 0);

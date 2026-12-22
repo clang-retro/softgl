@@ -467,7 +467,7 @@ static void clamp_color(GLfloat *out, const GLfloat *v, int n) {
  * program replaces the transformation, the lighting, the texture
  * coordinate generation and the texture matrices. */
 static void program_vertex(sgl_context *c, const GLfloat obj[4], sgl_vertex *v) {
-  GLfloat in[SGL_MAX_VERTEX_ATTRIBS][4], out[SGL_VP_OUTPUTS][4];
+  GLfloat in[SGL_VP_INPUTS][4], out[SGL_VP_OUTPUTS][4];
   int i;
   sgl_program_inputs(c, obj, in);
   memset(out, 0, sizeof out);
@@ -745,6 +745,7 @@ void sgl_draw_polygon(sgl_context *c, sgl_vertex **v, int n, int provoking) {
     if (!front && c->a.cull_face == GL_BACK) goto done;
   }
   side = (!front && c->two_sided) ? 1 : 0;
+  c->prov_vertex = prov;
   if (c->a.shade_model == GL_FLAT) {
     flat = prov->color[side];
     c->flat_spec = prov->spec[side];
@@ -775,6 +776,7 @@ void sgl_draw_line(sgl_context *c, sgl_vertex *a, sgl_vertex *b, int provoking) 
   GLfloat t0 = 0.0f, t1 = 1.0f;
   unsigned m = a->clipmask | b->clipmask, bit;
   if (a->clipmask & b->clipmask) return;
+  c->prov_vertex = provoking ? b : a;
   if (c->a.shade_model == GL_FLAT) {
     flat = (provoking ? b : a)->color[0];
     c->flat_spec = (provoking ? b : a)->spec[0];

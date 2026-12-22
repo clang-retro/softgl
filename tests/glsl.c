@@ -12,52 +12,7 @@
 #include <GL/glext.h>
 
 #include "harness.h"
-
-/* The info log of the last shader or program that failed. */
-static char info[4096];
-
-/* Compiles a shader of type from src. Gives its name, or 0 (and writes
- * the log in info) when it does not compile. */
-static GLuint shader(GLenum type, const char *src) {
-  GLuint s = glCreateShader(type);
-  GLint ok = 0;
-  glShaderSource(s, 1, &src, NULL);
-  glCompileShader(s);
-  glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-  if (!ok) {
-    glGetShaderInfoLog(s, sizeof info, NULL, info);
-    glDeleteShader(s);
-    return 0;
-  }
-  return s;
-}
-
-/* Links a program from a vertex shader and a fragment shader (either
- * can be NULL). Gives its name, or 0 when it does not link; with quiet
- * 0, a failure is a test failure. */
-static GLuint program_q(const char *vs, const char *fs, int quiet) {
-  GLuint p = glCreateProgram(), v = 0, f = 0;
-  GLint ok = 0;
-  if (vs && !(v = shader(GL_VERTEX_SHADER, vs))) goto fail;
-  if (fs && !(f = shader(GL_FRAGMENT_SHADER, fs))) goto fail;
-  if (v) glAttachShader(p, v);
-  if (f) glAttachShader(p, f);
-  /* The shaders go with the program. */
-  if (v) glDeleteShader(v);
-  if (f) glDeleteShader(f);
-  glLinkProgram(p);
-  glGetProgramiv(p, GL_LINK_STATUS, &ok);
-  if (ok) return p;
-  glGetProgramInfoLog(p, sizeof info, NULL, info);
-fail:
-  if (!quiet) printf("FAIL: shader or program: %s\n", info);
-  if (!quiet) failures++;
-  glDeleteProgram(p);
-  return 0;
-}
-
-/* Links a program; a failure is a test failure. */
-static GLuint program(const char *vs, const char *fs) { return program_q(vs, fs, 0); }
+#include "shaders.h"
 
 /* Sets a window projection and fills the window with a rectangle. */
 static void fill(void) {
@@ -125,7 +80,7 @@ static void test_errors(void) {
       "void main() { vec2 v; v.xx = vec2(1.0); }",                /* swizzle written two times */
       "uniform float u; void main() { u = 1.0; }",                /* a uniform cannot change */
       "void main() { int i = 1 % 2; }",                           /* reserved operator */
-      "#version 130\nvoid main() {}",                             /* version */
+      "#version 140\nvoid main() {}",                             /* version */
       "void main() { for (;;) { } break; }",                      /* break outside a loop */
       "struct S { float a; }; void main() { S s; s.b = 1.0; }",   /* no member */
       "void main() { gl_FragColor = vec4(1.0) }",                 /* syntax */

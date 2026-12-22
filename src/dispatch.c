@@ -5527,6 +5527,74 @@ static void APIENTRY nop_GetTransformFeedbackVarying(GLuint program, GLuint inde
   (void)type;
   (void)name;
 }
+/* Does nothing: no context is current (glBindFragDataLocation). */
+static void APIENTRY nop_BindFragDataLocation(GLuint program, GLuint color, const GLchar *name) {
+  (void)program;
+  (void)color;
+  (void)name;
+}
+/* Does nothing: no context is current (glGetFragDataLocation). */
+static GLint APIENTRY nop_GetFragDataLocation(GLuint program, const GLchar *name) {
+  (void)program;
+  (void)name;
+  return (GLint)0;
+}
+/* Does nothing: no context is current (glUniform1ui). */
+static void APIENTRY nop_Uniform1ui(GLint location, GLuint v0) {
+  (void)location;
+  (void)v0;
+}
+/* Does nothing: no context is current (glUniform2ui). */
+static void APIENTRY nop_Uniform2ui(GLint location, GLuint v0, GLuint v1) {
+  (void)location;
+  (void)v0;
+  (void)v1;
+}
+/* Does nothing: no context is current (glUniform3ui). */
+static void APIENTRY nop_Uniform3ui(GLint location, GLuint v0, GLuint v1, GLuint v2) {
+  (void)location;
+  (void)v0;
+  (void)v1;
+  (void)v2;
+}
+/* Does nothing: no context is current (glUniform4ui). */
+static void APIENTRY nop_Uniform4ui(GLint location, GLuint v0, GLuint v1, GLuint v2, GLuint v3) {
+  (void)location;
+  (void)v0;
+  (void)v1;
+  (void)v2;
+  (void)v3;
+}
+/* Does nothing: no context is current (glUniform1uiv). */
+static void APIENTRY nop_Uniform1uiv(GLint location, GLsizei count, const GLuint *value) {
+  (void)location;
+  (void)count;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniform2uiv). */
+static void APIENTRY nop_Uniform2uiv(GLint location, GLsizei count, const GLuint *value) {
+  (void)location;
+  (void)count;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniform3uiv). */
+static void APIENTRY nop_Uniform3uiv(GLint location, GLsizei count, const GLuint *value) {
+  (void)location;
+  (void)count;
+  (void)value;
+}
+/* Does nothing: no context is current (glUniform4uiv). */
+static void APIENTRY nop_Uniform4uiv(GLint location, GLsizei count, const GLuint *value) {
+  (void)location;
+  (void)count;
+  (void)value;
+}
+/* Does nothing: no context is current (glGetUniformuiv). */
+static void APIENTRY nop_GetUniformuiv(GLuint program, GLint location, GLuint *params) {
+  (void)program;
+  (void)location;
+  (void)params;
+}
 /* Does nothing: no context is current (glAlphaFuncx). */
 static void APIENTRY nop_AlphaFuncx(GLenum func, GLfixed ref) {
   (void)func;
@@ -7284,6 +7352,72 @@ static void APIENTRY save_EndTransformFeedback(void) {
   (void)sgl_list_add(SGL_OP_EndTransformFeedback, 0);
   if (sgl_list_executes()) sgl_EndTransformFeedback();
 }
+/* Records glUniform1ui in the display list that is compiled. */
+static void APIENTRY save_Uniform1ui(GLint location, GLuint v0) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform1ui, 2);
+  if (a) a[0].i = location;
+  if (a) a[1].u = v0;
+  if (sgl_list_executes()) sgl_Uniform1ui(location, v0);
+}
+/* Records glUniform2ui in the display list that is compiled. */
+static void APIENTRY save_Uniform2ui(GLint location, GLuint v0, GLuint v1) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform2ui, 3);
+  if (a) a[0].i = location;
+  if (a) a[1].u = v0;
+  if (a) a[2].u = v1;
+  if (sgl_list_executes()) sgl_Uniform2ui(location, v0, v1);
+}
+/* Records glUniform3ui in the display list that is compiled. */
+static void APIENTRY save_Uniform3ui(GLint location, GLuint v0, GLuint v1, GLuint v2) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform3ui, 4);
+  if (a) a[0].i = location;
+  if (a) a[1].u = v0;
+  if (a) a[2].u = v1;
+  if (a) a[3].u = v2;
+  if (sgl_list_executes()) sgl_Uniform3ui(location, v0, v1, v2);
+}
+/* Records glUniform4ui in the display list that is compiled. */
+static void APIENTRY save_Uniform4ui(GLint location, GLuint v0, GLuint v1, GLuint v2, GLuint v3) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform4ui, 5);
+  if (a) a[0].i = location;
+  if (a) a[1].u = v0;
+  if (a) a[2].u = v1;
+  if (a) a[3].u = v2;
+  if (a) a[4].u = v3;
+  if (sgl_list_executes()) sgl_Uniform4ui(location, v0, v1, v2, v3);
+}
+/* Records glUniform1uiv in the display list that is compiled. */
+static void APIENTRY save_Uniform1uiv(GLint location, GLsizei count, const GLuint *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform1uiv, 3);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].p = sgl_list_copy(value, (size_t)(count > 0 ? 1 * count : 0) * sizeof(GLuint));
+  if (sgl_list_executes()) sgl_Uniform1uiv(location, count, value);
+}
+/* Records glUniform2uiv in the display list that is compiled. */
+static void APIENTRY save_Uniform2uiv(GLint location, GLsizei count, const GLuint *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform2uiv, 3);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].p = sgl_list_copy(value, (size_t)(count > 0 ? 2 * count : 0) * sizeof(GLuint));
+  if (sgl_list_executes()) sgl_Uniform2uiv(location, count, value);
+}
+/* Records glUniform3uiv in the display list that is compiled. */
+static void APIENTRY save_Uniform3uiv(GLint location, GLsizei count, const GLuint *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform3uiv, 3);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].p = sgl_list_copy(value, (size_t)(count > 0 ? 3 * count : 0) * sizeof(GLuint));
+  if (sgl_list_executes()) sgl_Uniform3uiv(location, count, value);
+}
+/* Records glUniform4uiv in the display list that is compiled. */
+static void APIENTRY save_Uniform4uiv(GLint location, GLsizei count, const GLuint *value) {
+  sgl_cell *a = sgl_list_add(SGL_OP_Uniform4uiv, 3);
+  if (a) a[0].i = location;
+  if (a) a[1].i = count;
+  if (a) a[2].p = sgl_list_copy(value, (size_t)(count > 0 ? 4 * count : 0) * sizeof(GLuint));
+  if (sgl_list_executes()) sgl_Uniform4uiv(location, count, value);
+}
 
 /* The table when no context is current. */
 const struct sgl_dispatch sgl_nop_table = {
@@ -8021,6 +8155,17 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_EndTransformFeedback,
   nop_TransformFeedbackVaryings,
   nop_GetTransformFeedbackVarying,
+  nop_BindFragDataLocation,
+  nop_GetFragDataLocation,
+  nop_Uniform1ui,
+  nop_Uniform2ui,
+  nop_Uniform3ui,
+  nop_Uniform4ui,
+  nop_Uniform1uiv,
+  nop_Uniform2uiv,
+  nop_Uniform3uiv,
+  nop_Uniform4uiv,
+  nop_GetUniformuiv,
   nop_AlphaFuncx,
   nop_ClearColorx,
   nop_ClearDepthx,
@@ -8824,6 +8969,17 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_EndTransformFeedback,
   sgl_TransformFeedbackVaryings,
   sgl_GetTransformFeedbackVarying,
+  sgl_BindFragDataLocation,
+  sgl_GetFragDataLocation,
+  sgl_Uniform1ui,
+  sgl_Uniform2ui,
+  sgl_Uniform3ui,
+  sgl_Uniform4ui,
+  sgl_Uniform1uiv,
+  sgl_Uniform2uiv,
+  sgl_Uniform3uiv,
+  sgl_Uniform4uiv,
+  sgl_GetUniformuiv,
   sgl_AlphaFuncx,
   sgl_ClearColorx,
   sgl_ClearDepthx,
@@ -9627,6 +9783,17 @@ const struct sgl_dispatch sgl_save_table = {
   save_EndTransformFeedback,
   sgl_TransformFeedbackVaryings,
   sgl_GetTransformFeedbackVarying,
+  sgl_BindFragDataLocation,
+  sgl_GetFragDataLocation,
+  save_Uniform1ui,
+  save_Uniform2ui,
+  save_Uniform3ui,
+  save_Uniform4ui,
+  save_Uniform1uiv,
+  save_Uniform2uiv,
+  save_Uniform3uiv,
+  save_Uniform4uiv,
+  sgl_GetUniformuiv,
   sgl_AlphaFuncx,
   sgl_ClearColorx,
   sgl_ClearDepthx,
@@ -10224,6 +10391,30 @@ void sgl_play_generated(int op, const sgl_cell *a) {
       break;
     case SGL_OP_EndTransformFeedback:
       sgl_EndTransformFeedback();
+      break;
+    case SGL_OP_Uniform1ui:
+      sgl_Uniform1ui((GLint)a[0].i, (GLuint)a[1].u);
+      break;
+    case SGL_OP_Uniform2ui:
+      sgl_Uniform2ui((GLint)a[0].i, (GLuint)a[1].u, (GLuint)a[2].u);
+      break;
+    case SGL_OP_Uniform3ui:
+      sgl_Uniform3ui((GLint)a[0].i, (GLuint)a[1].u, (GLuint)a[2].u, (GLuint)a[3].u);
+      break;
+    case SGL_OP_Uniform4ui:
+      sgl_Uniform4ui((GLint)a[0].i, (GLuint)a[1].u, (GLuint)a[2].u, (GLuint)a[3].u, (GLuint)a[4].u);
+      break;
+    case SGL_OP_Uniform1uiv:
+      sgl_Uniform1uiv((GLint)a[0].i, (GLsizei)a[1].i, (const GLuint *)a[2].p);
+      break;
+    case SGL_OP_Uniform2uiv:
+      sgl_Uniform2uiv((GLint)a[0].i, (GLsizei)a[1].i, (const GLuint *)a[2].p);
+      break;
+    case SGL_OP_Uniform3uiv:
+      sgl_Uniform3uiv((GLint)a[0].i, (GLsizei)a[1].i, (const GLuint *)a[2].p);
+      break;
+    case SGL_OP_Uniform4uiv:
+      sgl_Uniform4uiv((GLint)a[0].i, (GLsizei)a[1].i, (const GLuint *)a[2].p);
       break;
     default:
       (void)a;
@@ -13570,6 +13761,61 @@ void APIENTRY glGetTransformFeedbackVarying(GLuint program, GLuint index, GLsize
 void APIENTRY glGetTransformFeedbackVarying(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLsizei *size, GLenum *type, GLchar *name) {
   SGL_DISPATCH->GetTransformFeedbackVarying(program, index, bufSize, length, size, type, name);
 }
+void APIENTRY glBindFragDataLocation(GLuint program, GLuint color, const GLchar *name);
+/* glBindFragDataLocation: an extension, which wglGetProcAddress gives. */
+void APIENTRY glBindFragDataLocation(GLuint program, GLuint color, const GLchar *name) {
+  SGL_DISPATCH->BindFragDataLocation(program, color, name);
+}
+GLint APIENTRY glGetFragDataLocation(GLuint program, const GLchar *name);
+/* glGetFragDataLocation: an extension, which wglGetProcAddress gives. */
+GLint APIENTRY glGetFragDataLocation(GLuint program, const GLchar *name) {
+  return SGL_DISPATCH->GetFragDataLocation(program, name);
+}
+void APIENTRY glUniform1ui(GLint location, GLuint v0);
+/* glUniform1ui: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform1ui(GLint location, GLuint v0) {
+  SGL_DISPATCH->Uniform1ui(location, v0);
+}
+void APIENTRY glUniform2ui(GLint location, GLuint v0, GLuint v1);
+/* glUniform2ui: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform2ui(GLint location, GLuint v0, GLuint v1) {
+  SGL_DISPATCH->Uniform2ui(location, v0, v1);
+}
+void APIENTRY glUniform3ui(GLint location, GLuint v0, GLuint v1, GLuint v2);
+/* glUniform3ui: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform3ui(GLint location, GLuint v0, GLuint v1, GLuint v2) {
+  SGL_DISPATCH->Uniform3ui(location, v0, v1, v2);
+}
+void APIENTRY glUniform4ui(GLint location, GLuint v0, GLuint v1, GLuint v2, GLuint v3);
+/* glUniform4ui: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform4ui(GLint location, GLuint v0, GLuint v1, GLuint v2, GLuint v3) {
+  SGL_DISPATCH->Uniform4ui(location, v0, v1, v2, v3);
+}
+void APIENTRY glUniform1uiv(GLint location, GLsizei count, const GLuint *value);
+/* glUniform1uiv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform1uiv(GLint location, GLsizei count, const GLuint *value) {
+  SGL_DISPATCH->Uniform1uiv(location, count, value);
+}
+void APIENTRY glUniform2uiv(GLint location, GLsizei count, const GLuint *value);
+/* glUniform2uiv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform2uiv(GLint location, GLsizei count, const GLuint *value) {
+  SGL_DISPATCH->Uniform2uiv(location, count, value);
+}
+void APIENTRY glUniform3uiv(GLint location, GLsizei count, const GLuint *value);
+/* glUniform3uiv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform3uiv(GLint location, GLsizei count, const GLuint *value) {
+  SGL_DISPATCH->Uniform3uiv(location, count, value);
+}
+void APIENTRY glUniform4uiv(GLint location, GLsizei count, const GLuint *value);
+/* glUniform4uiv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glUniform4uiv(GLint location, GLsizei count, const GLuint *value) {
+  SGL_DISPATCH->Uniform4uiv(location, count, value);
+}
+void APIENTRY glGetUniformuiv(GLuint program, GLint location, GLuint *params);
+/* glGetUniformuiv: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetUniformuiv(GLuint program, GLint location, GLuint *params) {
+  SGL_DISPATCH->GetUniformuiv(program, location, params);
+}
 void APIENTRY glAlphaFuncx(GLenum func, GLfixed ref);
 /* glAlphaFuncx: an extension, which wglGetProcAddress gives. */
 void APIENTRY glAlphaFuncx(GLenum func, GLfixed ref) {
@@ -13949,6 +14195,11 @@ void APIENTRY glBindBufferRangeEXT(GLenum target, GLuint index, GLuint buffer, G
 /* glBindBufferRangeEXT: the name of glBindBufferRange in an extension. */
 void APIENTRY glBindBufferRangeEXT(GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size) {
   SGL_DISPATCH->BindBufferRange(target, index, buffer, offset, size);
+}
+void APIENTRY glBindFragDataLocationEXT(GLuint program, GLuint color, const GLchar *name);
+/* glBindFragDataLocationEXT: the name of glBindFragDataLocation in an extension. */
+void APIENTRY glBindFragDataLocationEXT(GLuint program, GLuint color, const GLchar *name) {
+  SGL_DISPATCH->BindFragDataLocation(program, color, name);
 }
 void APIENTRY glBindFramebuffer(GLenum target, GLuint framebuffer);
 /* glBindFramebuffer: the name of glBindFramebufferEXT in an extension. */
@@ -14575,6 +14826,11 @@ void APIENTRY glGetFixedvOES(GLenum pname, GLfixed *params);
 void APIENTRY glGetFixedvOES(GLenum pname, GLfixed *params) {
   SGL_DISPATCH->GetFixedv(pname, params);
 }
+GLint APIENTRY glGetFragDataLocationEXT(GLuint program, const GLchar *name);
+/* glGetFragDataLocationEXT: the name of glGetFragDataLocation in an extension. */
+GLint APIENTRY glGetFragDataLocationEXT(GLuint program, const GLchar *name) {
+  return SGL_DISPATCH->GetFragDataLocation(program, name);
+}
 void APIENTRY glGetFramebufferAttachmentParameteriv(GLenum target, GLenum attachment, GLenum pname, GLint *params);
 /* glGetFramebufferAttachmentParameteriv: the name of glGetFramebufferAttachmentParameterivEXT in an extension. */
 void APIENTRY glGetFramebufferAttachmentParameteriv(GLenum target, GLenum attachment, GLenum pname, GLint *params) {
@@ -14709,6 +14965,11 @@ void APIENTRY glGetUniformivARB(GLuint program, GLint location, GLint *params);
 /* glGetUniformivARB: the name of glGetUniformiv in an extension. */
 void APIENTRY glGetUniformivARB(GLuint program, GLint location, GLint *params) {
   SGL_DISPATCH->GetUniformiv(program, location, params);
+}
+void APIENTRY glGetUniformuivEXT(GLuint program, GLint location, GLuint *params);
+/* glGetUniformuivEXT: the name of glGetUniformuiv in an extension. */
+void APIENTRY glGetUniformuivEXT(GLuint program, GLint location, GLuint *params) {
+  SGL_DISPATCH->GetUniformuiv(program, location, params);
 }
 void APIENTRY glGetVertexAttribPointerv(GLuint index, GLenum pname, void **pointer);
 /* glGetVertexAttribPointerv: the name of glGetVertexAttribPointervARB in an extension. */
@@ -15395,6 +15656,16 @@ void APIENTRY glUniform1ivARB(GLint location, GLsizei count, const GLint *value)
 void APIENTRY glUniform1ivARB(GLint location, GLsizei count, const GLint *value) {
   SGL_DISPATCH->Uniform1iv(location, count, value);
 }
+void APIENTRY glUniform1uiEXT(GLint location, GLuint v0);
+/* glUniform1uiEXT: the name of glUniform1ui in an extension. */
+void APIENTRY glUniform1uiEXT(GLint location, GLuint v0) {
+  SGL_DISPATCH->Uniform1ui(location, v0);
+}
+void APIENTRY glUniform1uivEXT(GLint location, GLsizei count, const GLuint *value);
+/* glUniform1uivEXT: the name of glUniform1uiv in an extension. */
+void APIENTRY glUniform1uivEXT(GLint location, GLsizei count, const GLuint *value) {
+  SGL_DISPATCH->Uniform1uiv(location, count, value);
+}
 void APIENTRY glUniform2fARB(GLint location, GLfloat v0, GLfloat v1);
 /* glUniform2fARB: the name of glUniform2f in an extension. */
 void APIENTRY glUniform2fARB(GLint location, GLfloat v0, GLfloat v1) {
@@ -15414,6 +15685,16 @@ void APIENTRY glUniform2ivARB(GLint location, GLsizei count, const GLint *value)
 /* glUniform2ivARB: the name of glUniform2iv in an extension. */
 void APIENTRY glUniform2ivARB(GLint location, GLsizei count, const GLint *value) {
   SGL_DISPATCH->Uniform2iv(location, count, value);
+}
+void APIENTRY glUniform2uiEXT(GLint location, GLuint v0, GLuint v1);
+/* glUniform2uiEXT: the name of glUniform2ui in an extension. */
+void APIENTRY glUniform2uiEXT(GLint location, GLuint v0, GLuint v1) {
+  SGL_DISPATCH->Uniform2ui(location, v0, v1);
+}
+void APIENTRY glUniform2uivEXT(GLint location, GLsizei count, const GLuint *value);
+/* glUniform2uivEXT: the name of glUniform2uiv in an extension. */
+void APIENTRY glUniform2uivEXT(GLint location, GLsizei count, const GLuint *value) {
+  SGL_DISPATCH->Uniform2uiv(location, count, value);
 }
 void APIENTRY glUniform3fARB(GLint location, GLfloat v0, GLfloat v1, GLfloat v2);
 /* glUniform3fARB: the name of glUniform3f in an extension. */
@@ -15435,6 +15716,16 @@ void APIENTRY glUniform3ivARB(GLint location, GLsizei count, const GLint *value)
 void APIENTRY glUniform3ivARB(GLint location, GLsizei count, const GLint *value) {
   SGL_DISPATCH->Uniform3iv(location, count, value);
 }
+void APIENTRY glUniform3uiEXT(GLint location, GLuint v0, GLuint v1, GLuint v2);
+/* glUniform3uiEXT: the name of glUniform3ui in an extension. */
+void APIENTRY glUniform3uiEXT(GLint location, GLuint v0, GLuint v1, GLuint v2) {
+  SGL_DISPATCH->Uniform3ui(location, v0, v1, v2);
+}
+void APIENTRY glUniform3uivEXT(GLint location, GLsizei count, const GLuint *value);
+/* glUniform3uivEXT: the name of glUniform3uiv in an extension. */
+void APIENTRY glUniform3uivEXT(GLint location, GLsizei count, const GLuint *value) {
+  SGL_DISPATCH->Uniform3uiv(location, count, value);
+}
 void APIENTRY glUniform4fARB(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3);
 /* glUniform4fARB: the name of glUniform4f in an extension. */
 void APIENTRY glUniform4fARB(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3) {
@@ -15454,6 +15745,16 @@ void APIENTRY glUniform4ivARB(GLint location, GLsizei count, const GLint *value)
 /* glUniform4ivARB: the name of glUniform4iv in an extension. */
 void APIENTRY glUniform4ivARB(GLint location, GLsizei count, const GLint *value) {
   SGL_DISPATCH->Uniform4iv(location, count, value);
+}
+void APIENTRY glUniform4uiEXT(GLint location, GLuint v0, GLuint v1, GLuint v2, GLuint v3);
+/* glUniform4uiEXT: the name of glUniform4ui in an extension. */
+void APIENTRY glUniform4uiEXT(GLint location, GLuint v0, GLuint v1, GLuint v2, GLuint v3) {
+  SGL_DISPATCH->Uniform4ui(location, v0, v1, v2, v3);
+}
+void APIENTRY glUniform4uivEXT(GLint location, GLsizei count, const GLuint *value);
+/* glUniform4uivEXT: the name of glUniform4uiv in an extension. */
+void APIENTRY glUniform4uivEXT(GLint location, GLsizei count, const GLuint *value) {
+  SGL_DISPATCH->Uniform4uiv(location, count, value);
 }
 void APIENTRY glUniformMatrix2fvARB(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
 /* glUniformMatrix2fvARB: the name of glUniformMatrix2fv in an extension. */
@@ -16316,6 +16617,17 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glEndTransformFeedback", (void (*)(void))glEndTransformFeedback},
   {"glTransformFeedbackVaryings", (void (*)(void))glTransformFeedbackVaryings},
   {"glGetTransformFeedbackVarying", (void (*)(void))glGetTransformFeedbackVarying},
+  {"glBindFragDataLocation", (void (*)(void))glBindFragDataLocation},
+  {"glGetFragDataLocation", (void (*)(void))glGetFragDataLocation},
+  {"glUniform1ui", (void (*)(void))glUniform1ui},
+  {"glUniform2ui", (void (*)(void))glUniform2ui},
+  {"glUniform3ui", (void (*)(void))glUniform3ui},
+  {"glUniform4ui", (void (*)(void))glUniform4ui},
+  {"glUniform1uiv", (void (*)(void))glUniform1uiv},
+  {"glUniform2uiv", (void (*)(void))glUniform2uiv},
+  {"glUniform3uiv", (void (*)(void))glUniform3uiv},
+  {"glUniform4uiv", (void (*)(void))glUniform4uiv},
+  {"glGetUniformuiv", (void (*)(void))glGetUniformuiv},
   {"glAlphaFuncx", (void (*)(void))glAlphaFuncx},
   {"glClearColorx", (void (*)(void))glClearColorx},
   {"glClearDepthx", (void (*)(void))glClearDepthx},
@@ -16392,6 +16704,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glBindBufferARB", (void (*)(void))glBindBufferARB},
   {"glBindBufferBaseEXT", (void (*)(void))glBindBufferBaseEXT},
   {"glBindBufferRangeEXT", (void (*)(void))glBindBufferRangeEXT},
+  {"glBindFragDataLocationEXT", (void (*)(void))glBindFragDataLocationEXT},
   {"glBindFramebuffer", (void (*)(void))glBindFramebuffer},
   {"glBindFramebufferOES", (void (*)(void))glBindFramebufferOES},
   {"glBindProgramNV", (void (*)(void))glBindProgramNV},
@@ -16517,6 +16830,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetConvolutionParameterfvEXT", (void (*)(void))glGetConvolutionParameterfvEXT},
   {"glGetConvolutionParameterivEXT", (void (*)(void))glGetConvolutionParameterivEXT},
   {"glGetFixedvOES", (void (*)(void))glGetFixedvOES},
+  {"glGetFragDataLocationEXT", (void (*)(void))glGetFragDataLocationEXT},
   {"glGetFramebufferAttachmentParameteriv", (void (*)(void))glGetFramebufferAttachmentParameteriv},
   {"glGetFramebufferAttachmentParameterivOES", (void (*)(void))glGetFramebufferAttachmentParameterivOES},
   {"glGetGraphicsResetStatusEXT", (void (*)(void))glGetGraphicsResetStatusEXT},
@@ -16544,6 +16858,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetUniformLocationARB", (void (*)(void))glGetUniformLocationARB},
   {"glGetUniformfvARB", (void (*)(void))glGetUniformfvARB},
   {"glGetUniformivARB", (void (*)(void))glGetUniformivARB},
+  {"glGetUniformuivEXT", (void (*)(void))glGetUniformuivEXT},
   {"glGetVertexAttribPointerv", (void (*)(void))glGetVertexAttribPointerv},
   {"glGetVertexAttribPointervNV", (void (*)(void))glGetVertexAttribPointervNV},
   {"glGetVertexAttribdv", (void (*)(void))glGetVertexAttribdv},
@@ -16681,18 +16996,26 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glUniform1fvARB", (void (*)(void))glUniform1fvARB},
   {"glUniform1iARB", (void (*)(void))glUniform1iARB},
   {"glUniform1ivARB", (void (*)(void))glUniform1ivARB},
+  {"glUniform1uiEXT", (void (*)(void))glUniform1uiEXT},
+  {"glUniform1uivEXT", (void (*)(void))glUniform1uivEXT},
   {"glUniform2fARB", (void (*)(void))glUniform2fARB},
   {"glUniform2fvARB", (void (*)(void))glUniform2fvARB},
   {"glUniform2iARB", (void (*)(void))glUniform2iARB},
   {"glUniform2ivARB", (void (*)(void))glUniform2ivARB},
+  {"glUniform2uiEXT", (void (*)(void))glUniform2uiEXT},
+  {"glUniform2uivEXT", (void (*)(void))glUniform2uivEXT},
   {"glUniform3fARB", (void (*)(void))glUniform3fARB},
   {"glUniform3fvARB", (void (*)(void))glUniform3fvARB},
   {"glUniform3iARB", (void (*)(void))glUniform3iARB},
   {"glUniform3ivARB", (void (*)(void))glUniform3ivARB},
+  {"glUniform3uiEXT", (void (*)(void))glUniform3uiEXT},
+  {"glUniform3uivEXT", (void (*)(void))glUniform3uivEXT},
   {"glUniform4fARB", (void (*)(void))glUniform4fARB},
   {"glUniform4fvARB", (void (*)(void))glUniform4fvARB},
   {"glUniform4iARB", (void (*)(void))glUniform4iARB},
   {"glUniform4ivARB", (void (*)(void))glUniform4ivARB},
+  {"glUniform4uiEXT", (void (*)(void))glUniform4uiEXT},
+  {"glUniform4uivEXT", (void (*)(void))glUniform4uivEXT},
   {"glUniformMatrix2fvARB", (void (*)(void))glUniformMatrix2fvARB},
   {"glUniformMatrix2x3fvARB", (void (*)(void))glUniformMatrix2x3fvARB},
   {"glUniformMatrix2x4fvARB", (void (*)(void))glUniformMatrix2x4fvARB},

@@ -37,8 +37,22 @@ enum {
 enum {
   FN_TAN, FN_ASIN, FN_ACOS, FN_ATAN, FN_EXP, FN_LOG, FN_EXP2, FN_LOG2, FN_SQRT, FN_RSQ, FN_SIGN,
   FN_CEIL, FN_TRUNC, FN_SIN, FN_COS, FN_RCP,
-  FN_ATAN2, FN_POW, FN_MOD
+  /* GLSL 1.30: the functions of one value. The integer functions take
+   * and give the values of int (FN_NOT) or uint (FN_UNOT) as floats. */
+  FN_SINH, FN_COSH, FN_TANH, FN_ASINH, FN_ACOSH, FN_ATANH, FN_ROUND, FN_ROUNDEVEN, FN_ISNAN, FN_ISINF,
+  FN_NOT, FN_UNOT,
+  FN_UWRAP,  /* a value of uint: the value modulo 2^32 */
+  FN_ITOU,   /* an int as the uint of the same bits */
+  FN_UTOI,   /* a uint as the int of the same bits */
+  FN_ATAN2, FN_POW, FN_MOD,
+  /* GLSL 1.30: the integer functions of two values, of int then of
+   * uint (FN_UAND - FN_AND is FN_UNOT - FN_NOT). */
+  FN_AND, FN_OR, FN_XOR, FN_SHL, FN_SHR, FN_REM,
+  FN_UAND, FN_UOR, FN_UXOR, FN_USHL, FN_USHR, FN_UREM
 };
+
+/* Gives function fn (FN_) of a and b (program.c). */
+GLfloat sgl_fn_eval(int fn, GLfloat a, GLfloat b);
 
 /* The values of a swizzle component that are not a component. */
 #define SWZ_ZERO 4
@@ -120,6 +134,9 @@ struct sgl_program {
   GLfloat local[SGL_MAX_PROGRAM_LOCAL][4];
   int ntemps, naddr, nattribs, nalu, ntex, nindirect;
   unsigned inputs, outputs;  /* the input and output registers that the program uses */
+  /* GLSL 1.30: the varying slots (bits from slot 0) of a fragment
+   * program that are flat or noperspective. */
+  unsigned var_flat, var_noperspective;
   int position_invariant;    /* OPTION ARB_position_invariant */
   GLenum fog;                /* OPTION ARB_fog_*: GL_LINEAR, GL_EXP, GL_EXP2 or 0 */
   /* GLSL: the unit of each sampler. With samplers set, the unit of a

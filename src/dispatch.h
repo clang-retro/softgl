@@ -744,6 +744,17 @@ struct sgl_dispatch {
   void (APIENTRY *EndTransformFeedback)(void);
   void (APIENTRY *TransformFeedbackVaryings)(GLuint program, GLsizei count, const GLchar *const *varyings, GLenum bufferMode);
   void (APIENTRY *GetTransformFeedbackVarying)(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLsizei *size, GLenum *type, GLchar *name);
+  void (APIENTRY *BindFragDataLocation)(GLuint program, GLuint color, const GLchar *name);
+  GLint (APIENTRY *GetFragDataLocation)(GLuint program, const GLchar *name);
+  void (APIENTRY *Uniform1ui)(GLint location, GLuint v0);
+  void (APIENTRY *Uniform2ui)(GLint location, GLuint v0, GLuint v1);
+  void (APIENTRY *Uniform3ui)(GLint location, GLuint v0, GLuint v1, GLuint v2);
+  void (APIENTRY *Uniform4ui)(GLint location, GLuint v0, GLuint v1, GLuint v2, GLuint v3);
+  void (APIENTRY *Uniform1uiv)(GLint location, GLsizei count, const GLuint *value);
+  void (APIENTRY *Uniform2uiv)(GLint location, GLsizei count, const GLuint *value);
+  void (APIENTRY *Uniform3uiv)(GLint location, GLsizei count, const GLuint *value);
+  void (APIENTRY *Uniform4uiv)(GLint location, GLsizei count, const GLuint *value);
+  void (APIENTRY *GetUniformuiv)(GLuint program, GLint location, GLuint *params);
   void (APIENTRY *AlphaFuncx)(GLenum func, GLfixed ref);
   void (APIENTRY *ClearColorx)(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha);
   void (APIENTRY *ClearDepthx)(GLfixed depth);
@@ -991,6 +1002,14 @@ enum sgl_op {
   SGL_OP_TexParameterIuiv,
   SGL_OP_BeginTransformFeedback,
   SGL_OP_EndTransformFeedback,
+  SGL_OP_Uniform1ui,
+  SGL_OP_Uniform2ui,
+  SGL_OP_Uniform3ui,
+  SGL_OP_Uniform4ui,
+  SGL_OP_Uniform1uiv,
+  SGL_OP_Uniform2uiv,
+  SGL_OP_Uniform3uiv,
+  SGL_OP_Uniform4uiv,
   SGL_OP_COUNT
 };
 
@@ -1448,6 +1467,17 @@ void APIENTRY sgl_BeginTransformFeedback(GLenum primitiveMode);
 void APIENTRY sgl_EndTransformFeedback(void);
 void APIENTRY sgl_TransformFeedbackVaryings(GLuint program, GLsizei count, const GLchar *const *varyings, GLenum bufferMode);
 void APIENTRY sgl_GetTransformFeedbackVarying(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLsizei *size, GLenum *type, GLchar *name);
+void APIENTRY sgl_BindFragDataLocation(GLuint program, GLuint color, const GLchar *name);
+GLint APIENTRY sgl_GetFragDataLocation(GLuint program, const GLchar *name);
+void APIENTRY sgl_Uniform1ui(GLint location, GLuint v0);
+void APIENTRY sgl_Uniform2ui(GLint location, GLuint v0, GLuint v1);
+void APIENTRY sgl_Uniform3ui(GLint location, GLuint v0, GLuint v1, GLuint v2);
+void APIENTRY sgl_Uniform4ui(GLint location, GLuint v0, GLuint v1, GLuint v2, GLuint v3);
+void APIENTRY sgl_Uniform1uiv(GLint location, GLsizei count, const GLuint *value);
+void APIENTRY sgl_Uniform2uiv(GLint location, GLsizei count, const GLuint *value);
+void APIENTRY sgl_Uniform3uiv(GLint location, GLsizei count, const GLuint *value);
+void APIENTRY sgl_Uniform4uiv(GLint location, GLsizei count, const GLuint *value);
+void APIENTRY sgl_GetUniformuiv(GLuint program, GLint location, GLuint *params);
 void APIENTRY sgl_AlphaFuncx(GLenum func, GLfixed ref);
 void APIENTRY sgl_ClearColorx(GLfixed red, GLfixed green, GLfixed blue, GLfixed alpha);
 void APIENTRY sgl_ClearDepthx(GLfixed depth);

@@ -265,6 +265,7 @@ void APIENTRY sgl_ArrayElement(GLint i) {
   const struct sgl_dispatch *d = SGL_DISPATCH;
   GLfloat v[4];
   int u;
+  c->vertex_id = i;
   if (c->c.edge.enabled && sgl_array_base(&c->c.edge))
     d->EdgeFlag(sgl_array_base(&c->c.edge)[(c->c.edge.stride ? c->c.edge.stride : 1) * i]);
   for (u = 0; u < SGL_MAX_TEXTURE_UNITS; u++) {
@@ -321,6 +322,8 @@ void APIENTRY sgl_ArrayElement(GLint i) {
     fetch(&c->c.vertex, i, c->c.vertex.size, 0, v);
     d->Vertex4f(v[0], v[1], v[2], v[3]);
   }
+  /* gl_VertexID is 0 for a vertex that is not from the arrays. */
+  c->vertex_id = 0;
 }
 
 /* glArrayElementEXT: as glArrayElement. */

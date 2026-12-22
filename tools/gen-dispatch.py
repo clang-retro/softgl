@@ -490,6 +490,18 @@ GL30 = [
     ("void", "EndTransformFeedback", ""),
     ("void", "TransformFeedbackVaryings", "GLuint program, GLsizei count, const GLchar *const *varyings, GLenum bufferMode"),
     ("void", "GetTransformFeedbackVarying", "GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLsizei *size, GLenum *type, GLchar *name"),
+    # GLSL 1.30 (shader.c).
+    ("void", "BindFragDataLocation", "GLuint program, GLuint color, const GLchar *name"),
+    ("GLint", "GetFragDataLocation", "GLuint program, const GLchar *name"),
+    ("void", "Uniform1ui", "GLint location, GLuint v0"),
+    ("void", "Uniform2ui", "GLint location, GLuint v0, GLuint v1"),
+    ("void", "Uniform3ui", "GLint location, GLuint v0, GLuint v1, GLuint v2"),
+    ("void", "Uniform4ui", "GLint location, GLuint v0, GLuint v1, GLuint v2, GLuint v3"),
+    ("void", "Uniform1uiv", "GLint location, GLsizei count, const GLuint *value"),
+    ("void", "Uniform2uiv", "GLint location, GLsizei count, const GLuint *value"),
+    ("void", "Uniform3uiv", "GLint location, GLsizei count, const GLuint *value"),
+    ("void", "Uniform4uiv", "GLint location, GLsizei count, const GLuint *value"),
+    ("void", "GetUniformuiv", "GLuint program, GLint location, GLuint *params"),
 ]
 EXTENSIONS += GL30
 
@@ -585,6 +597,11 @@ ALIASES = dict(
      ("BeginTransformFeedbackEXT", "BeginTransformFeedback"), ("EndTransformFeedbackEXT", "EndTransformFeedback"),
      ("TransformFeedbackVaryingsEXT", "TransformFeedbackVaryings"),
      ("GetTransformFeedbackVaryingEXT", "GetTransformFeedbackVarying"),
+     ("BindFragDataLocationEXT", "BindFragDataLocation"), ("GetFragDataLocationEXT", "GetFragDataLocation"),
+     ("GetUniformuivEXT", "GetUniformuiv")]
+    + [("Uniform%suiEXT" % n, "Uniform%sui" % n) for n in "1234"]
+    + [("Uniform%suivEXT" % n, "Uniform%suiv" % n) for n in "1234"]
+    + [
      ("TexSubImage3DEXT", "TexSubImage3D"), ("CopyTexSubImage3DEXT", "CopyTexSubImage3D"),("ActiveTextureARB", "ActiveTexture"), ("ClientActiveTextureARB", "ClientActiveTexture")]
     + [(name + "ARB", name) for _, name, _ in multitexcoord()]
     + [(n + "ARB", n) for n in ("LoadTransposeMatrixf", "LoadTransposeMatrixd",
@@ -737,6 +754,7 @@ PassTexCoordATI SampleMapATI ColorFragmentOp1ATI ColorFragmentOp2ATI ColorFragme
 AlphaFragmentOp1ATI AlphaFragmentOp2ATI AlphaFragmentOp3ATI
 MapBufferRange FlushMappedBufferRange BindVertexArray DeleteVertexArrays GenVertexArrays
 FramebufferTextureLayer BindBufferRange BindBufferBase TransformFeedbackVaryings
+BindFragDataLocation
 PointSizePointerOES DrawTexsOES DrawTexiOES DrawTexxOES DrawTexfOES DrawTexsvOES DrawTexivOES
 DrawTexxvOES DrawTexfvOES QueryMatrixxOES ReleaseShaderCompiler ShaderBinary ProgramBinary TexStorage2D ReadnPixels
 """.split()) | set(n for _, n, _ in FBO) | set(
@@ -803,7 +821,7 @@ POINTER_COUNTS = {
 }
 # glUniform*v and glUniformMatrix*fv: count elements of n values.
 for _n in "1234":
-    for _t in "fi":
+    for _t in ("f", "i", "ui"):
         POINTER_COUNTS[("Uniform%s%sv" % (_n, _t), "value")] = "count > 0 ? %s * count : 0" % _n
 for _n in "234":
     POINTER_COUNTS[("UniformMatrix%sfv" % _n, "value")] = "count > 0 ? %d * count : 0" % (int(_n) ** 2)

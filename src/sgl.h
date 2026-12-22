@@ -774,6 +774,7 @@ struct sgl_context {
   int point_atten;         /* the point size changes with the distance */
   int two_sided;           /* the vertices have a back color */
   const GLfloat *flat_spec;/* the secondary color of flat shading */
+  const struct sgl_vertex *prov_vertex; /* the provoking vertex of the primitive (GLSL 1.30 flat) */
   sgl_vertex *clipverts;   /* the vertices that clipping makes */
   int nclip, maxclip;
 
@@ -881,6 +882,8 @@ struct sgl_context {
    * arrays are not locked. */
   GLint lock_first;
   GLsizei lock_count;
+  /* GLSL 1.30: gl_VertexID, the index of the element of the arrays. */
+  GLint vertex_id;
 
   /* The ARB programs (program.c): their state, made at the first use,
    * the programs of the primitive (NULL when off) and the matrices
@@ -1182,7 +1185,10 @@ typedef struct sgl_program sgl_program;
 /* The registers of the inputs and outputs of the programs. */
 enum {
   SGL_VP_IN_POS = 0, SGL_VP_IN_WEIGHT = 1, SGL_VP_IN_NORMAL = 2, SGL_VP_IN_COLOR0 = 3,
-  SGL_VP_IN_COLOR1 = 4, SGL_VP_IN_FOG = 5, SGL_VP_IN_TEX0 = 8
+  SGL_VP_IN_COLOR1 = 4, SGL_VP_IN_FOG = 5, SGL_VP_IN_TEX0 = 8,
+  /* GLSL 1.30: gl_VertexID, after the generic attributes. */
+  SGL_VP_IN_VERTEXID = SGL_MAX_VERTEX_ATTRIBS,
+  SGL_VP_INPUTS
 };
 enum {
   SGL_VP_OUT_HPOS, SGL_VP_OUT_COL0, SGL_VP_OUT_COL1, SGL_VP_OUT_BFC0, SGL_VP_OUT_BFC1,
@@ -1231,6 +1237,7 @@ GLenum sgl_program_fog(const sgl_program *p);
 int sgl_program_writes(const sgl_program *p, int r);
 int sgl_program_reads(const sgl_program *p, int r);
 int sgl_program_varyings(const sgl_program *p);
+void sgl_program_interp(const sgl_program *p, unsigned *flat, unsigned *noperspective);
 sgl_program *sgl_program_bound(const sgl_context *c, int t);
 int sgl_program_get(sgl_context *c, GLenum pname, GLfloat *v);
 const char *sgl_program_error_string(sgl_context *c);
