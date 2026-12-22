@@ -64,16 +64,24 @@ void sgl_be_free(sgl_context *c, void *p) {
     free(p);
 }
 
+/* Frees the window depth and stencil buffers of c, but not the memory
+ * of the caller (sgl_set_depth_buffer). c must not have a framebuffer
+ * object bound (see sgl_fb_suspend). */
+void sgl_free_window_depth(sgl_context *c) {
+  if (!c->ext_depth) sgl_be_free(c, c->depth);
+  if (!c->ext_stencil) sgl_be_free(c, c->stencil);
+  c->depth = NULL;
+  c->stencil = NULL;
+  c->ext_depth = c->ext_stencil = 0;
+  c->depth_size = 0;
+}
+
 /* Gives a context a back end (see softgl.h). The depth and stencil
  * buffers are freed: sgl_set_buffer makes them again through the new
  * back end. */
 static int set_backend(sgl_context *c, const sgl_backend *be, void *user) {
   sgl_be_wait(c);
-  sgl_be_free(c, c->depth);
-  sgl_be_free(c, c->stencil);
-  c->depth = NULL;
-  c->stencil = NULL;
-  c->depth_size = 0;
+  sgl_free_window_depth(c);
   if (c->be && c->be->detach) c->be->detach(c->be_user, c);
   c->be = be;
   c->be_user = user;

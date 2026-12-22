@@ -369,7 +369,10 @@ static void test_paletted(void) {
   glGenTextures(1, &t);
   glBindTexture(GL_TEXTURE_2D, t);
   glColorTableEXT(GL_TEXTURE_2D, GL_RGB, 2, GL_RGB, GL_UNSIGNED_BYTE, red_green);
+  /* The rows of index are 2 bytes: no alignment to 4. */
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT, 2, 2, 0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE, index);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
   glEnable(GL_TEXTURE_2D);
   triangle();

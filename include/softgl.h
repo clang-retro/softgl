@@ -62,6 +62,25 @@ sgl_context *sgl_get_current(void);
  * sufficient memory. */
 int sgl_set_buffer(sgl_context *ctx, int width, int height, void *pixels, long rowpixels);
 
+/* Gives the bits of each element of a depth buffer: 16 (uint16_t) or 32
+ * (uint32_t). The build sets it (SGL_DEPTH_BITS). The far value (1.0)
+ * is 0xFFFF for 16 bits and 0x7FFFFFFF or more for 32 bits. Values go
+ * up linearly from 0 (the near value). */
+int sgl_depth_bits(void);
+
+/* Points the window depth and stencil buffers of ctx at memory of the
+ * caller, so that each of several depth surfaces keeps its contents.
+ * Call it after sgl_set_buffer. depth holds width x height elements of
+ * sgl_depth_bits() bits, and stencil holds width x height bytes. Both
+ * have the top row first, with no gap between rows. The memory must
+ * stay valid while ctx uses it, and softgl does not free it. NULL gives
+ * the buffer back to softgl: a new depth buffer is cleared to the far
+ * value, and a new stencil buffer is cleared to 0. A call to
+ * sgl_set_buffer with a different size, or to sgl_set_backend, also
+ * gives both buffers back to softgl. Gives 1 on success, and 0 when ctx
+ * has no buffer or when there is not sufficient memory. */
+int sgl_set_depth_buffer(sgl_context *ctx, void *depth, void *stencil);
+
 /* Copies the state groups in mask (the GL_..._BIT values of
  * glPushAttrib) from one context to another. Gives 1 on success. */
 int sgl_copy_context(sgl_context *from, sgl_context *to, unsigned long mask);

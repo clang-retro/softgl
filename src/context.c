@@ -472,8 +472,8 @@ static int set_buffer(sgl_context *c, int w, int h, void *pixels, long rowpixels
     sgl_be_wait(c);
     d = (sgl_depth_t *)sgl_be_alloc(c, (n ? n : 1) * sizeof *d, 0);
     if (!d) return 0;
-    sgl_be_free(c, c->depth);
-    sgl_be_free(c, c->stencil);
+    /* A new size also stops the use of the memory of the caller. */
+    sgl_free_window_depth(c);
     c->depth = d;
     c->stencil = NULL; /* made on first use */
     free(c->accum);
@@ -503,6 +503,56 @@ int sgl_set_buffer(sgl_context *c, int w, int h, void *pixels, long rowpixels) {
   if (!c) return 0;
   f = sgl_fb_suspend(c);
   ok = set_buffer(c, w, h, pixels, rowpixels);
+  sgl_fb_resume(c, f);
+  return ok;
+}
+
+/* Gives the bits of each element of a depth buffer (see softgl.h). */
+int sgl_depth_bits(void) { return SGL_DEPTH_BITS; }
+
+/* Points the window stencil buffer of c at stencil, memory of the
+ * caller, or at a buffer of softgl for NULL. */
+static void set_stencil(sgl_context *c, void *stencil) {
+  if (stencil && stencil == (void *)c->stencil) {
+    c->ext_stencil = 1;
+    return;
+  }
+  if (!stencil && !c->ext_stencil) return;
+  if (!c->ext_stencil) sgl_be_free(c, c->stencil);
+  /* NULL: softgl makes a buffer on first use (sgl_need_stencil). */
+  c->stencil = (uint8_t *)stencil;
+  c->ext_stencil = stencil != NULL;
+}
+
+/* Points the window buffers of c at depth and stencil memory of the
+ * caller. NULL gives back a buffer of softgl (see softgl.h). */
+static int set_depth_buffer(sgl_context *c, void *depth, void *stencil) {
+  if (!c->depth_size) return 0;
+  sgl_be_wait(c);
+  if (depth) {
+    if (!c->ext_depth && depth != (void *)c->depth) sgl_be_free(c, c->depth);
+    c->depth = (sgl_depth_t *)depth;
+    c->ext_depth = 1;
+  } else if (c->ext_depth) {
+    /* A buffer of softgl again, cleared to the far value. */
+    sgl_depth_t *d = (sgl_depth_t *)sgl_be_alloc(c, c->depth_size * sizeof *d, 0);
+    if (!d) return 0;
+    memset(d, 0xFF, c->depth_size * sizeof *d);
+    c->depth = d;
+    c->ext_depth = 0;
+  }
+  set_stencil(c, stencil);
+  return 1;
+}
+
+/* Points the window buffers of a context at depth and stencil memory
+ * of the caller (see softgl.h). */
+int sgl_set_depth_buffer(sgl_context *c, void *depth, void *stencil) {
+  sgl_framebuffer *f;
+  int ok;
+  if (!c) return 0;
+  f = sgl_fb_suspend(c);
+  ok = set_depth_buffer(c, depth, stencil);
   sgl_fb_resume(c, f);
   return ok;
 }

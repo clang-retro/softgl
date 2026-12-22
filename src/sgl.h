@@ -139,7 +139,7 @@ typedef uint32_t sgl_depth_t;
  * each vertex and time in each textured pixel: a build for a small
  * machine can set 1. */
 #ifndef SGL_MAX_TEXTURE_UNITS
-#define SGL_MAX_TEXTURE_UNITS 2
+#define SGL_MAX_TEXTURE_UNITS 8
 #endif
 #if SGL_MAX_TEXTURE_UNITS < 1 || SGL_MAX_TEXTURE_UNITS > 32
 #error "SGL_MAX_TEXTURE_UNITS must be 1 to 32"
@@ -737,6 +737,9 @@ struct sgl_context {
   const sgl_backend *be;
   void *be_user;
   unsigned be_pending;
+  /* The window depth and stencil buffers are memory of the caller
+   * (sgl_set_depth_buffer): softgl does not free them. */
+  int ext_depth, ext_stencil;
 
   /* GL_EXT_framebuffer_object (fbo.c): the bound framebuffer (NULL for
    * the window) and renderbuffer, the framebuffers by name, the buffers
@@ -852,6 +855,7 @@ static inline void sgl_be_wait(sgl_context *c) {
 }
 void *sgl_be_alloc(sgl_context *c, size_t bytes, int zero);
 void sgl_be_free(sgl_context *c, void *p);
+void sgl_free_window_depth(sgl_context *c);
 int sgl_be_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, const sgl_vertex *d,
                     int side, const GLfloat *flat, GLfloat zoffset);
 int sgl_be_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, int side,
