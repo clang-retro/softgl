@@ -39,13 +39,22 @@ static void test_defaults(void) {
   check("getsize", x == W && y == H);
   color(RED);
   clear();
-  expect("clear in color map mode", 32, 32, C_RED, 0);
+  check("clear in color map mode gives the index", px(32, 32) == RED);
   mapcolor(100, 0, 0, 255);
   color(100);
   check("getcolor", getcolor() == 100);
   rectfi(0, 0, 9, 9);
-  expect("mapcolor", 5, 5, C_BLUE, 0);
-  expect("rectfi stays in its rectangle", 10, 10, C_RED, 0);
+  check("rectfi draws the index", px(5, 5) == 100);
+  check("rectfi stays in its rectangle", px(10, 10) == RED);
+  /* The window shows the colors of the color map. A change of the map
+   * changes the pixels that are already drawn. */
+  gflush();
+  check("the color map color in the window", frame_px(gid, 5, 5) == C_BLUE);
+  mapcolor(100, 0, 255, 0);
+  gflush();
+  check("mapcolor changes drawn pixels", frame_px(gid, 5, 5) == C_GREEN);
+  check("named color", frame_px(gid, 32, 32) == C_RED);
+  mapcolor(100, 0, 0, 255);
   winclose(gid);
   check("winclose", winget() == 0);
 }

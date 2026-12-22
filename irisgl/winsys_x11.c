@@ -16,6 +16,8 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 #include <stdlib.h>
+#include <string.h>
+#include <sys/time.h>
 
 #include <GL/glx.h>
 #include <X11/Xutil.h>
@@ -27,6 +29,7 @@ typedef struct x11_window {
   Window win;
   GLXContext ctx;
   int width, height;
+  Cursor cursor;     /* the cursor of setcursor, or None */
 } x11_window;
 
 static Display *dpy;
@@ -111,7 +114,7 @@ static void *x11_open(const irisgl_wincfg *cfg) {
   XSizeHints hints;
   long y;
   if (!open_display() || !(w = (x11_window *)calloc(1, sizeof *w))) return NULL;
-  w->ctx = make_context(cfg, NULL, &vis);
+  w->ctx = make_context(cfg, cfg->share ? ((x11_window *)cfg->share)->ctx : NULL, &vis);
   if (!w->ctx) {
     free(w);
     return NULL;
@@ -143,6 +146,7 @@ static void *x11_open(const irisgl_wincfg *cfg) {
 
 static void x11_close(void *p) {
   x11_window *w = (x11_window *)p;
+  if (w->cursor) XFreeCursor(dpy, w->cursor);
   if (glXGetCurrentContext() == w->ctx) glXMakeCurrent(dpy, None, NULL);
   glXDestroyContext(dpy, w->ctx);
   XDestroyWindow(dpy, w->win);
@@ -268,7 +272,58 @@ static void x11_screen_size(long *width, long *height) {
   *height = DisplayHeight(dpy, DefaultScreen(dpy));
 }
 
+static unsigned long x11_milliseconds(void) {
+  struct timeval tv;
+  gettimeofday(&tv, NULL);
+  return (unsigned long)tv.tv_sec * 1000UL + (unsigned long)tv.tv_usec / 1000UL;
+}
+
+/* Makes an X cursor from the IRIS GL glyph: rows bottom first, 16 bits
+ * for each row part, the leftmost pixel in the top bit. X wants rows top
+ * first, the leftmost pixel in the low bit. */
+static void x11_set_cursor(void *p, const unsigned short *bits, int width, int height, int xorig, int yorig, int r,
+                           int g, int b, int visible) {
+  x11_window *w = (x11_window *)p;
+  unsigned char data[32 * 4], mask[32 * 4];
+  int words = width / 16, row_bytes = width / 8, y, x;
+  Pixmap src, msk;
+  XColor fg, bg;
+  if (w->cursor) {
+    XFreeCursor(dpy, w->cursor);
+    w->cursor = None;
+  }
+  if (visible && !bits) {
+    XUndefineCursor(dpy, w->win);
+    return;
+  }
+  memset(data, 0, sizeof data);
+  memset(mask, 0, sizeof mask);
+  if (visible) {
+    for (y = 0; y < height; y++)
+      for (x = 0; x < width; x++) {
+        unsigned short word = bits[(height - 1 - y) * words + x / 16];
+        if (word & (0x8000 >> (x & 15))) {
+          data[y * row_bytes + x / 8] |= (unsigned char)(1 << (x & 7));
+          mask[y * row_bytes + x / 8] |= (unsigned char)(1 << (x & 7));
+        }
+      }
+  }
+  src = XCreateBitmapFromData(dpy, w->win, (const char *)data, (unsigned)width ? (unsigned)width : 16,
+                              (unsigned)height ? (unsigned)height : 16);
+  msk = XCreateBitmapFromData(dpy, w->win, (const char *)mask, (unsigned)width ? (unsigned)width : 16,
+                              (unsigned)height ? (unsigned)height : 16);
+  fg.red = (unsigned short)(r * 257);
+  fg.green = (unsigned short)(g * 257);
+  fg.blue = (unsigned short)(b * 257);
+  bg.red = bg.green = bg.blue = 0;
+  w->cursor = XCreatePixmapCursor(dpy, src, msk, &fg, &bg, (unsigned)xorig, (unsigned)(height - 1 - yorig));
+  XFreePixmap(dpy, src);
+  XFreePixmap(dpy, msk);
+  XDefineCursor(dpy, w->win, w->cursor);
+}
+
 const irisgl_winsys irisgl_winsys_default = {
     "x11",     x11_open,     x11_close,     x11_make_current, x11_reconfigure, x11_swap,
     x11_flush, x11_geometry, x11_set_title, x11_next_event,   x11_screen_size,
+    x11_milliseconds, x11_set_cursor,
 };

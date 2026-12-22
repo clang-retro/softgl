@@ -18,6 +18,7 @@ typedef struct iris_material {
   int defined;
   float emission[4], ambient[4], diffuse[4], specular[4];
   float shininess;
+  float cindexes[3];   /* the ambient, diffuse and specular indices (color map mode) */
 } iris_material;
 
 typedef struct iris_light {
@@ -109,6 +110,7 @@ static void set_prop(short deftype, void *def, int token, const float *v) {
     case SPECULAR: set4(m->specular, v[0], v[1], v[2], 1.0f); break;
     case SHININESS: m->shininess = v[0]; break;
     case ALPHA: m->diffuse[3] = v[0]; break;
+    case COLORINDEXES: memcpy(m->cindexes, v, sizeof m->cindexes); break;
     }
   } else if (deftype == DEFLIGHT) {
     iris_light *l = (iris_light *)def;
@@ -169,6 +171,7 @@ static void send_material(GLenum face, const iris_material *m) {
   glMaterialfv(face, GL_DIFFUSE, m->diffuse);
   glMaterialfv(face, GL_SPECULAR, m->specular);
   glMaterialf(face, GL_SHININESS, m->shininess > 128.0f ? 128.0f : m->shininess);
+  if (iris_cur && iris_index_target(iris_cur)) glMaterialfv(face, GL_COLOR_INDEXES, m->cindexes);
 }
 
 /* Gives light i (0 to 7) to OpenGL, with the attenuation of the lighting
@@ -254,6 +257,7 @@ void lmdef(short deftype, short index, short np, const float props[]) {
 }
 
 void lmbind(short target, short index) {
+  IRIS_ITEM();
   iris_window *w = iris_cur;
   if (!w) return;
   switch (target) {
@@ -277,6 +281,7 @@ void iris_apply_lighting(iris_window *w) {
 }
 
 void lmcolor(long mode) {
+  IRIS_ITEM();
   GLenum m;
   if (iris_cur) iris_cur->lmc = mode;
   switch (mode) {

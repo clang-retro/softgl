@@ -65,10 +65,20 @@ void iris_reset_state(iris_window *w) {
   }
 }
 
-void iris_apply_color(iris_window *w) { glColor4fv(w->color); }
+/* In color map mode and in the other planes, the color is an index.
+ * While depthcue is on, the color of each primitive is the near color
+ * of the depthcue range, and the color calls have no effect. */
+void iris_apply_color(iris_window *w) {
+  if (w->depthcue) return;
+  if (iris_index_target(w))
+    glIndexi(w->index);
+  else
+    glColor4fv(w->color);
+}
 
 /* Sets the current color from r, g, b and a (0 to 1). */
 static void set_color(float r, float g, float b, float a) {
+  IRIS_ITEM();
   if (!iris_cur) return;
   iris_cur->color[0] = r;
   iris_cur->color[1] = g;
@@ -90,9 +100,16 @@ double iris_depth01(long z) {
 
 /* Colors. */
 
+/* In RGB mode, color gives the RGB color of the color map entry. */
 void color(Colorindex c) {
+  IRIS_ITEM();
+  if (!iris_cur) return;
+  iris_cur->index = c;
+  if (iris_index_target(iris_cur)) {
+    iris_apply_color(iris_cur);
+    return;
+  }
   c %= IRIS_COLORMAP_SIZE;
-  if (iris_cur) iris_cur->index = c;
   set_color255(iris_colormap[c][0], iris_colormap[c][1], iris_colormap[c][2], 255);
 }
 
@@ -100,18 +117,39 @@ void colorf(float c) { color((Colorindex)(c + 0.5f)); }
 
 long getcolor(void) { return iris_cur ? iris_cur->index : 0; }
 
+/* Gives the color map entry i of the current drawmode. */
+static unsigned char *map_entry(Colorindex i) {
+  switch (iris_cur ? iris_cur->drawmode : NORMALDRAW) {
+  case OVERDRAW:
+  case PUPDRAW: return iris_overmap[i & 255];
+  case UNDERDRAW: return iris_undermap[i & 255];
+  case CURSORDRAW: return iris_cursormap[i & 3];
+  default: return iris_colormap[i % IRIS_COLORMAP_SIZE];
+  }
+}
+
 void mapcolor(Colorindex i, short r, short g, short b) {
-  i %= IRIS_COLORMAP_SIZE;
-  iris_colormap[i][0] = (unsigned char)r;
-  iris_colormap[i][1] = (unsigned char)g;
-  iris_colormap[i][2] = (unsigned char)b;
+  unsigned char *m = map_entry(i);
+  m[0] = (unsigned char)r;
+  m[1] = (unsigned char)g;
+  m[2] = (unsigned char)b;
 }
 
 void getmcolor(Colorindex i, short *r, short *g, short *b) {
-  i %= IRIS_COLORMAP_SIZE;
-  *r = iris_colormap[i][0];
-  *g = iris_colormap[i][1];
-  *b = iris_colormap[i][2];
+  const unsigned char *m = map_entry(i);
+  *r = m[0];
+  *g = m[1];
+  *b = m[2];
+}
+
+void getmcolors(Colorindex first, Colorindex last, short *r, short *g, short *b) {
+  Colorindex i;
+  for (i = first; i <= last; i++) getmcolor(i, r + (i - first), g + (i - first), b + (i - first));
+}
+
+void mapcolors(Colorindex first, Colorindex last, const short *r, const short *g, const short *b) {
+  Colorindex i;
+  for (i = first; i <= last; i++) mapcolor(i, r[i - first], g[i - first], b[i - first]);
 }
 
 void RGBcolor(short r, short g, short b) { set_color255(r, g, b, 255); }
@@ -136,36 +174,47 @@ void c4s(const short c[4]) { set_color255(c[0], c[1], c[2], c[3]); }
 void c4i(const long c[4]) { set_color255(c[0], c[1], c[2], c[3]); }
 void c4f(const float c[4]) { set_color(c[0], c[1], c[2], c[3]); }
 
-/* A color map write mask cannot apply to RGBA pixels: all bits or none. */
 void writemask(Colorindex mask) {
-  GLboolean on = mask ? GL_TRUE : GL_FALSE;
-  glColorMask(on, on, on, on);
+  IRIS_ITEM();
+  glIndexMask(mask);
 }
 
-void RGBwritemask(short r, short g, short b) { glColorMask(r != 0, g != 0, b != 0, GL_TRUE); }
+void RGBwritemask(short r, short g, short b) {
+  IRIS_ITEM();
+  glColorMask(r != 0, g != 0, b != 0, GL_TRUE);
+}
 
 void wmpack(unsigned long abgr) {
+  IRIS_ITEM();
   glColorMask((abgr & 0xFF) != 0, (abgr & 0xFF00) != 0, (abgr & 0xFF0000) != 0, (abgr & 0xFF000000) != 0);
 }
 
 /* Clears and the depth buffer. */
 
 void clear(void) {
+  IRIS_ITEM();
   if (!iris_cur) return;
-  glClearColor(iris_cur->color[0], iris_cur->color[1], iris_cur->color[2], iris_cur->color[3]);
+  if (iris_index_target(iris_cur))
+    glClearIndex((GLfloat)iris_cur->index);
+  else
+    glClearColor(iris_cur->color[0], iris_cur->color[1], iris_cur->color[2], iris_cur->color[3]);
   glClear(GL_COLOR_BUFFER_BIT);
 }
 
 /* zclear sets each depth value to the largest value (GD_ZMAX). */
 void zclear(void) {
+  IRIS_ITEM();
   if (!iris_cur) return;
   glClearDepth(1.0);
   glClear(GL_DEPTH_BUFFER_BIT);
 }
 
 void czclear(unsigned long cval, long zval) {
+  IRIS_ITEM();
   if (!iris_cur) return;
-  if (iris_cur->rgb) {
+  if (iris_index_target(iris_cur)) {
+    glClearIndex((GLfloat)cval);
+  } else if (iris_cur->rgb) {
     glClearColor((float)(cval & 0xFF) / 255.0f, (float)((cval >> 8) & 0xFF) / 255.0f,
                  (float)((cval >> 16) & 0xFF) / 255.0f, (float)((cval >> 24) & 0xFF) / 255.0f);
   } else {
@@ -177,6 +226,7 @@ void czclear(unsigned long cval, long zval) {
 }
 
 void zbuffer(Boolean b) {
+  IRIS_ITEM();
   if (b)
     glEnable(GL_DEPTH_TEST);
   else
@@ -186,6 +236,7 @@ void zbuffer(Boolean b) {
 Boolean getzbuffer(void) { return glIsEnabled(GL_DEPTH_TEST) != GL_FALSE; }
 
 void lsetdepth(long near_, long far_) {
+  IRIS_ITEM();
   if (!iris_cur) return;
   iris_cur->znear = near_;
   iris_cur->zfar = far_;
@@ -194,15 +245,20 @@ void lsetdepth(long near_, long far_) {
 
 /* The ZF_, AF_ and SF_ values are in the order of GL_NEVER to GL_ALWAYS. */
 void zfunction(long func) {
+  IRIS_ITEM();
   if (iris_cur) iris_cur->zfunc = func;
   glDepthFunc(GL_NEVER + (GLenum)(func & 7));
 }
 
-void zwritemask(unsigned long mask) { glDepthMask(mask ? GL_TRUE : GL_FALSE); }
+void zwritemask(unsigned long mask) {
+  IRIS_ITEM();
+  glDepthMask(mask ? GL_TRUE : GL_FALSE);
+}
 
 /* Rendering modes. */
 
 void shademodel(long model) {
+  IRIS_ITEM();
   if (iris_cur) iris_cur->shade = model;
   glShadeModel(model == FLAT ? GL_FLAT : GL_SMOOTH);
 }
@@ -210,6 +266,7 @@ void shademodel(long model) {
 long getsm(void) { return iris_cur ? iris_cur->shade : GOURAUD; }
 
 void backface(Boolean b) {
+  IRIS_ITEM();
   if (b) {
     glCullFace(GL_BACK);
     glEnable(GL_CULL_FACE);
@@ -219,6 +276,7 @@ void backface(Boolean b) {
 }
 
 void frontface(Boolean b) {
+  IRIS_ITEM();
   if (b) {
     glCullFace(GL_FRONT);
     glEnable(GL_CULL_FACE);
@@ -245,6 +303,7 @@ static GLenum blend_factor(long f, int src) {
 }
 
 void blendfunction(long sfactor, long dfactor) {
+  IRIS_ITEM();
   glBlendFunc(blend_factor(sfactor, 1), blend_factor(dfactor, 0));
   if (sfactor == BF_ONE && dfactor == BF_ZERO)
     glDisable(GL_BLEND);
@@ -253,6 +312,7 @@ void blendfunction(long sfactor, long dfactor) {
 }
 
 void afunction(long ref, long func) {
+  IRIS_ITEM();
   glAlphaFunc(GL_NEVER + (GLenum)(func & 7), (float)ref / 255.0f);
   if (func == AF_ALWAYS)
     glDisable(GL_ALPHA_TEST);
@@ -262,6 +322,7 @@ void afunction(long ref, long func) {
 
 /* The LO_ values are in the order of GL_CLEAR to GL_SET. */
 void logicop(long op) {
+  IRIS_ITEM();
   glLogicOp(GL_CLEAR + (GLenum)(op & 15));
   if (op == LO_SRC)
     glDisable(GL_COLOR_LOGIC_OP);
@@ -269,8 +330,14 @@ void logicop(long op) {
     glEnable(GL_COLOR_LOGIC_OP);
 }
 
-void linewidth(short w) { glLineWidth((float)w); }
-void linewidthf(float w) { glLineWidth(w); }
+void linewidth(short w) {
+  IRIS_ITEM();
+  glLineWidth((float)w);
+}
+void linewidthf(float w) {
+  IRIS_ITEM();
+  glLineWidth(w);
+}
 
 long getlwidth(void) {
   GLfloat w = 1.0f;
@@ -278,8 +345,14 @@ long getlwidth(void) {
   return (long)(w + 0.5f);
 }
 
-void pntsize(short n) { glPointSize((float)n); }
-void pntsizef(float n) { glPointSize(n); }
+void pntsize(short n) {
+  IRIS_ITEM();
+  glPointSize((float)n);
+}
+void pntsizef(float n) {
+  IRIS_ITEM();
+  glPointSize(n);
+}
 
 void deflinestyle(short n, unsigned short ls) {
   if (n > 0 && n < MAX_STYLES) linestyles[n] = ls;
@@ -300,12 +373,14 @@ static void apply_linestyle(void) {
 }
 
 void setlinestyle(short n) {
+  IRIS_ITEM();
   if (!iris_cur || n < 0 || n >= MAX_STYLES) return;
   iris_cur->linestyle = (unsigned short)n;
   apply_linestyle();
 }
 
 void lsrepeat(long factor) {
+  IRIS_ITEM();
   if (!iris_cur) return;
   iris_cur->lsrepeat = factor < 1 ? 1 : factor > 255 ? 255 : factor;
   apply_linestyle();
@@ -337,6 +412,7 @@ void defpattern(short n, short size, const unsigned short *mask) {
 }
 
 void setpattern(short n) {
+  IRIS_ITEM();
   if (!iris_cur || n < 0 || n >= MAX_STYLES) return;
   iris_cur->pattern = n;
   if (n == 0 || !pattern_defined[n]) {
@@ -348,6 +424,7 @@ void setpattern(short n) {
 }
 
 void pntsmooth(unsigned long mode) {
+  IRIS_ITEM();
   if (mode & SMP_ON)
     glEnable(GL_POINT_SMOOTH);
   else
@@ -355,6 +432,7 @@ void pntsmooth(unsigned long mode) {
 }
 
 void linesmooth(unsigned long mode) {
+  IRIS_ITEM();
   if (mode & SML_ON)
     glEnable(GL_LINE_SMOOTH);
   else
@@ -362,11 +440,13 @@ void linesmooth(unsigned long mode) {
 }
 
 void polymode(long mode) {
+  IRIS_ITEM();
   GLenum m = mode == PYM_POINT ? GL_POINT : (mode == PYM_LINE || mode == PYM_HOLLOW || mode == PYM_LINE_FAST) ? GL_LINE : GL_FILL;
   glPolygonMode(GL_FRONT_AND_BACK, m);
 }
 
 void nmode(long mode) {
+  IRIS_ITEM();
   if (mode == NNORMALIZE)
     glEnable(GL_NORMALIZE);
   else
@@ -376,6 +456,7 @@ void nmode(long mode) {
 void subpixel(Boolean b) { (void)b; }
 
 void dither(long mode) {
+  IRIS_ITEM();
   if (mode)
     glEnable(GL_DITHER);
   else

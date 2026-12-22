@@ -34,6 +34,8 @@ typedef struct irisgl_wincfg {
   int has_position;   /* 1: prefposition gave x and y */
   int doublebuffer;   /* 1: double buffered */
   int depth_bits;     /* the bits of the depth buffer, 0 for none */
+  void *share;        /* a window whose display lists and textures the new
+                       * context must share, or NULL */
 } irisgl_wincfg;
 
 /* An event of the window system. dev is a device number of
@@ -74,6 +76,16 @@ typedef struct irisgl_winsys {
   int (*next_event)(int wait, irisgl_event *ev);
   /* Gives the size of the screen in pixels. */
   void (*screen_size)(long *width, long *height);
+  /* Gives a time in milliseconds, for the timer devices. Can be NULL:
+   * then the timers give no events. */
+  unsigned long (*milliseconds)(void);
+  /* Sets the cursor of win to a glyph of width x height pixels (bits:
+   * one bit for each pixel, rows bottom first, each row a multiple of
+   * 16 bits) with its hot spot at xorig, yorig, in the color r, g, b.
+   * bits NULL gives the default cursor; visible 0 hides the cursor. Can
+   * be NULL. */
+  void (*set_cursor)(void *win, const unsigned short *bits, int width, int height, int xorig, int yorig,
+                     int r, int g, int b, int visible);
 } irisgl_winsys;
 
 /* The window system of the program. The window system library gives
@@ -92,6 +104,10 @@ const uint32_t *irisgl_mem_frame(long gid, int *width, int *height);
  * person pressed a key or moved the mouse. gid is the window number,
  * or 0 for no window. */
 void irisgl_mem_post(long gid, unsigned short dev, short val);
+
+/* Moves the clock of the memory window system forward, for the timer
+ * devices. */
+void irisgl_mem_advance(unsigned long milliseconds);
 
 #ifdef __cplusplus
 }

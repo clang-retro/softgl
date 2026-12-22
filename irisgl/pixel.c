@@ -26,7 +26,17 @@ static long rect_size(Screencoord x1, Screencoord y1, Screencoord x2, Screencoor
 long lrectread(Screencoord x1, Screencoord y1, Screencoord x2, Screencoord y2, unsigned long *parray) {
   int x, y, w, h;
   long n = rect_size(x1, y1, x2, y2, &x, &y, &w, &h), i;
-  unsigned char *rgba = (unsigned char *)malloc((size_t)n * 4);
+  unsigned char *rgba;
+  if (iris_cur && iris_index_target(iris_cur)) {
+    /* Color map mode and the other planes: one index in each long. */
+    GLuint *idx = (GLuint *)malloc((size_t)n * sizeof *idx);
+    if (!idx) return 0;
+    glReadPixels(x, y, w, h, GL_COLOR_INDEX, GL_UNSIGNED_INT, idx);
+    for (i = 0; i < n; i++) parray[i] = idx[i];
+    free(idx);
+    return n;
+  }
+  rgba = (unsigned char *)malloc((size_t)n * 4);
   if (!rgba) return 0;
   glReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
   for (i = 0; i < n; i++)
@@ -37,8 +47,20 @@ long lrectread(Screencoord x1, Screencoord y1, Screencoord x2, Screencoord y2, u
 
 void lrectwrite(Screencoord x1, Screencoord y1, Screencoord x2, Screencoord y2, const unsigned long *parray) {
   int x, y, w, h;
-  long n = rect_size(x1, y1, x2, y2, &x, &y, &w, &h), i;
-  unsigned char *rgba = (unsigned char *)malloc((size_t)n * 4);
+  long n, i;
+  unsigned char *rgba;
+  IRIS_ITEM();
+  n = rect_size(x1, y1, x2, y2, &x, &y, &w, &h);
+  glWindowPos2i(x, y);
+  if (iris_cur && iris_index_target(iris_cur)) {
+    GLuint *idx = (GLuint *)malloc((size_t)n * sizeof *idx);
+    if (!idx) return;
+    for (i = 0; i < n; i++) idx[i] = (GLuint)parray[i];
+    glDrawPixels(w, h, GL_COLOR_INDEX, GL_UNSIGNED_INT, idx);
+    free(idx);
+    return;
+  }
+  rgba = (unsigned char *)malloc((size_t)n * 4);
   if (!rgba) return;
   for (i = 0; i < n; i++) {
     rgba[i * 4 + 0] = (unsigned char)(parray[i] & 0xFF);
@@ -46,12 +68,35 @@ void lrectwrite(Screencoord x1, Screencoord y1, Screencoord x2, Screencoord y2, 
     rgba[i * 4 + 2] = (unsigned char)((parray[i] >> 16) & 0xFF);
     rgba[i * 4 + 3] = (unsigned char)((parray[i] >> 24) & 0xFF);
   }
-  glWindowPos2i(x, y);
   glDrawPixels(w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
   free(rgba);
 }
 
+/* rectread and rectwrite take one Colorindex for each pixel: the index
+ * in color map mode, else the red component. */
+long rectread(Screencoord x1, Screencoord y1, Screencoord x2, Screencoord y2, Colorindex *parray) {
+  int x, y, w, h;
+  long n = rect_size(x1, y1, x2, y2, &x, &y, &w, &h);
+  int index = iris_cur && iris_index_target(iris_cur);
+  glReadPixels(x, y, w, h, index ? GL_COLOR_INDEX : GL_RED, GL_UNSIGNED_SHORT, parray);
+  if (!index) {
+    long i;
+    for (i = 0; i < n; i++) parray[i] = (Colorindex)(parray[i] >> 8);
+  }
+  return n;
+}
+
+void rectwrite(Screencoord x1, Screencoord y1, Screencoord x2, Screencoord y2, const Colorindex *parray) {
+  int x, y, w, h;
+  IRIS_ITEM();
+  rect_size(x1, y1, x2, y2, &x, &y, &w, &h);
+  glWindowPos2i(x, y);
+  glDrawPixels(w, h, iris_cur && iris_index_target(iris_cur) ? GL_COLOR_INDEX : GL_LUMINANCE, GL_UNSIGNED_SHORT,
+               parray);
+}
+
 void rectcopy(Screencoord x1, Screencoord y1, Screencoord x2, Screencoord y2, Screencoord newx, Screencoord newy) {
+  IRIS_ITEM();
   int x, y, w, h;
   rect_size(x1, y1, x2, y2, &x, &y, &w, &h);
   glWindowPos2i(newx, newy);
@@ -63,4 +108,7 @@ void rectcopy(Screencoord x1, Screencoord y1, Screencoord x2, Screencoord y2, Sc
  * available. */
 void readsource(long src) { (void)src; }
 
-void rectzoom(float xfactor, float yfactor) { glPixelZoom(xfactor, yfactor); }
+void rectzoom(float xfactor, float yfactor) {
+  IRIS_ITEM();
+  glPixelZoom(xfactor, yfactor);
+}

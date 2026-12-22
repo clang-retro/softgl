@@ -118,6 +118,7 @@ static void apply_texturing(iris_window *w) {
 }
 
 void texbind(long target, long index) {
+  IRIS_ITEM();
   const GLuint *name;
   if (!iris_cur || target != TX_TEXTURE_0) return;
   name = (const GLuint *)iris_table_find(&iris_cur->textures, (int)index);
@@ -154,6 +155,7 @@ void tevdef(long index, long np, const float props[]) {
 }
 
 void tevbind(long target, long index) {
+  IRIS_ITEM();
   const iris_tev *t;
   if (!iris_cur || target != TV_ENV0) return;
   t = (const iris_tev *)iris_table_find(&tevs, (int)index);
