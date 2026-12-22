@@ -1,20 +1,30 @@
 /* glide_nv20.c - the Glide 2 functions of the Glide back end, on the 3D
  * engine ("Kelvin") of an NVIDIA GeForce3 card (NV20: the GeForce3, the
- * GeForce3 Ti 200, the GeForce3 Ti 500 and the Quadro DCC) or GeForce4
- * Ti card (NV25 and NV28, with the Quadro4 XGL cards), for 32-bit DOS. sgl_glide_nv20 fills an sgl_glide_api, and the Glide back end
- * (glide.c) uses it as it uses a Voodoo2 with two TMUs.
+ * GeForce3 Ti 200, the GeForce3 Ti 500 and the Quadro DCC), GeForce4
+ * Ti card (NV25 and NV28, with the Quadro4 XGL cards) or GeForce FX
+ * card (NV30, NV31, NV34, NV35, NV36 and NV38, with the Quadro FX
+ * cards), for 32-bit DOS. sgl_glide_nv20 fills an sgl_glide_api, and
+ * the Glide back end (glide.c) uses it as it uses a Voodoo2 with two
+ * TMUs.
+ *
+ * The 3D engine of the GeForce FX ("Rankine") also has the Kelvin
+ * class of the NV25 (0x597): the nouveau driver lists it for the NV30,
+ * the NV34 and the NV35 PGRAPH. Thus the driver uses the Kelvin class
+ * of the NV25 on the GeForce FX too, with the register combiners and
+ * the fixed function, and the PGRAPH and context setup of the GeForce
+ * FX (nvkm/engine/gr/nv30.c, nv34.c and nv35.c).
  *
  * The driver writes the methods of the graphics objects directly to
  * the FIFO of channel 0 (the PIO mode of the riva drivers). It sets the
  * PFIFO as the riva drivers do, and the PGRAPH as the Linux nouveau
- * driver does (nvkm/engine/gr/nv20.c and nv25.c). The PGRAPH of the
+ * driver does (nvkm/engine/gr/nv20.c, nv25.c and nv30.c). The PGRAPH of the
  * NV20 keeps the state of a channel in a context in instance memory:
  * the driver makes the context of channel 0 with the default values of
  * the nouveau driver, and the PGRAPH loads it at the first method. The
  * driver adds a Kelvin object (class 0x97 on the NV20, 0x597 on the
- * NV25 and the NV28) and a DMA object of video memory, and binds the
- * Kelvin object to subchannel 7. The NV25 and the NV28 also need a
- * hierarchical Z buffer.
+ * NV25, the NV28 and the GeForce FX) and a DMA object of video memory,
+ * and binds the Kelvin object to subchannel 7. The cards with the class
+ * 0x597 also need a hierarchical Z buffer.
  *
  * For each triangle, the driver writes the vertices with the immediate
  * methods of the Kelvin object: the color, the texture coordinates of
@@ -29,8 +39,9 @@
  * driver (riva_tbl.h), the XFree86 nv driver (nv_hw.c), the Mesa
  * nouveau classic driver (nv20_3d.xml.h, nv20_context.c,
  * nv20_state_*.c, nouveau_texture.c) and the Linux nouveau driver
- * (nvkm/engine/gr/nv20.c, nv25.c). No emulator has these cards, and the driver
- * is not tested.
+ * (nvkm/engine/gr/nv20.c, nv25.c, nv30.c, nv34.c, nv35.c, and
+ * subdev/fb/nv30.c). No emulator has these cards, and the driver is not
+ * tested.
  *
  * Part of clang-retro softgl, a software implementation of OpenGL.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -108,13 +119,13 @@ static const fixed table_pgraph_end[] = {
  * - 0x12210: the Kelvin object (instance 0x1221).
  * - 0x12300: the context table of the PGRAPH (32 channels).
  * - 0x13000: the PGRAPH context of channel 0 (0x37F0 bytes on the
- *   NV20, 0x3724 bytes on the NV25 and the NV28). */
+ *   NV20, 0x3724 bytes on the NV25 and the NV28, 0x5F48 bytes on the
+ *   NV30 and the NV31, 0x46DC bytes on the NV34, 0x577C bytes on the
+ *   NV35, the NV36 and the NV38). */
 #define RAMIN_DMA 0x12200u
 #define RAMIN_KELVIN 0x12210u
 #define RAMIN_CTXTAB 0x12300u
 #define RAMIN_GRCTX 0x13000u
-#define GRCTX_SIZE_NV20 0x37F0u
-#define GRCTX_SIZE_NV25 0x3724u
 
 /* The handles of the objects. The hash of handle h is the XOR of its
  * 9-bit pieces; an entry has 8 bytes: the handle, then the context
@@ -127,9 +138,15 @@ static const fixed table_pgraph_end[] = {
 /* The subchannel of the Kelvin object. */
 #define SUB_3D 7
 
-/* The classes of the Kelvin object. */
+/* The classes of the Kelvin object: the NV20, and the NV25 and later
+ * (the GeForce FX too). */
 #define CLASS_NV20 0x97u
 #define CLASS_NV25 0x597u
+
+/* The PGRAPH families of the chips (the chipset numbers of nouveau):
+ * the NV20, the NV25 (and the NV28), the NV30 (and the NV31), the NV34,
+ * and the NV35 (and the NV36 and the NV38). */
+enum { GR_NV20, GR_NV25, GR_NV30, GR_NV34, GR_NV35 };
 
 /* The methods of the Kelvin object (the Mesa nv20_3d.xml.h names). */
 enum {
@@ -325,7 +342,9 @@ static struct {
   volatile uint8_t *lfb;  /* video memory (region 1) */
   volatile uint8_t *regs; /* the registers (region 0, 16 MB) */
   uint32_t lfb_phys, memory;
-  int nv25; /* 1 on the NV25 and the NV28 */
+  int nv25; /* 1 on the NV25 and later: the Kelvin class 0x597 */
+  int gr;       /* the PGRAPH family: GR_NV20 to GR_NV35 */
+  int chipset;  /* 0x20, 0x25, 0x30, 0x31, 0x34, 0x35 or 0x36 */
   unsigned fifo_free;  /* the free FIFO entries that the driver knows of */
   unsigned fifo_empty; /* the free FIFO entries of an empty FIFO */
   int open, width, height, stride, origin;
@@ -350,13 +369,47 @@ static struct {
 
 /* The PCI IDs of the NV20 (the GeForce3, the GeForce3 Ti 200, the
  * GeForce3 Ti 500 and the Quadro DCC), the NV25 (the GeForce4 Ti 4200,
- * 4400 and 4600, the Quadro4 700, 750 and 900 XGL) and the NV28 (the
+ * 4400 and 4600, the Quadro4 700, 750 and 900 XGL), the NV28 (the
  * GeForce4 Ti 4800, 4800 SE and 4200 with AGP 8X, the GeForce4 Ti 4200
- * Go, the Quadro4 780 and 980 XGL and the Quadro4 700 GoGL). */
+ * Go, the Quadro4 780 and 980 XGL and the Quadro4 700 GoGL), and the
+ * AGP and PCI GeForce FX cards: the NV30 (030xh: the GeForce FX 5800
+ * and the Quadro FX 1000 and 2000), the NV31 (031xh: the GeForce FX
+ * 5600), the NV34 (032xh: the GeForce FX 5100, 5200 and 5500), the NV35
+ * and the NV38 (033xh: the GeForce FX 5900 and 5950, the Quadro FX 700
+ * and 3000) and the NV36 (034xh: the GeForce FX 5700). The IDs come
+ * from the PCI ID database (pci.ids). */
 static const sgl_pci_id nv20_ids[] = {
     {0x10DE, 0x0200}, {0x10DE, 0x0201}, {0x10DE, 0x0202}, {0x10DE, 0x0203}, {0x10DE, 0x0250}, {0x10DE, 0x0251},
     {0x10DE, 0x0253}, {0x10DE, 0x0258}, {0x10DE, 0x0259}, {0x10DE, 0x025B}, {0x10DE, 0x0280}, {0x10DE, 0x0281},
-    {0x10DE, 0x0282}, {0x10DE, 0x0286}, {0x10DE, 0x0288}, {0x10DE, 0x0289}, {0x10DE, 0x028C}, {0, 0}};
+    {0x10DE, 0x0282}, {0x10DE, 0x0286}, {0x10DE, 0x0288}, {0x10DE, 0x0289}, {0x10DE, 0x028C}, {0x10DE, 0x0300},
+    {0x10DE, 0x0301}, {0x10DE, 0x0302}, {0x10DE, 0x0308}, {0x10DE, 0x0309}, {0x10DE, 0x0311}, {0x10DE, 0x0312},
+    {0x10DE, 0x0314}, {0x10DE, 0x0316}, {0x10DE, 0x0318}, {0x10DE, 0x031A}, {0x10DE, 0x031B}, {0x10DE, 0x031C},
+    {0x10DE, 0x0320}, {0x10DE, 0x0321}, {0x10DE, 0x0322}, {0x10DE, 0x0323}, {0x10DE, 0x0324}, {0x10DE, 0x0325},
+    {0x10DE, 0x0326}, {0x10DE, 0x0327}, {0x10DE, 0x0328}, {0x10DE, 0x0329}, {0x10DE, 0x032A}, {0x10DE, 0x032B},
+    {0x10DE, 0x032C}, {0x10DE, 0x032D}, {0x10DE, 0x032E}, {0x10DE, 0x032F}, {0x10DE, 0x0330}, {0x10DE, 0x0331},
+    {0x10DE, 0x0332}, {0x10DE, 0x0333}, {0x10DE, 0x0334}, {0x10DE, 0x0338}, {0x10DE, 0x033F}, {0x10DE, 0x0341},
+    {0x10DE, 0x0342}, {0x10DE, 0x0343}, {0x10DE, 0x0344}, {0x10DE, 0x0347}, {0x10DE, 0x0348}, {0x10DE, 0x034C},
+    {0x10DE, 0x034D}, {0x10DE, 0x034E}, {0, 0}};
+
+/* Gives the chipset number of a PCI device ID of nv20_ids: the third
+ * hex digit tells the chip of the GeForce FX. */
+static int chipset_of(uint16_t device) {
+  static const uint8_t fx[5] = {0x30, 0x31, 0x34, 0x35, 0x36};
+  if (device >= 0x0300 && device < 0x0350) return fx[(device >> 4) & 0xF];
+  return device >= 0x0250 ? 0x25 : 0x20;
+}
+
+/* Gives the PGRAPH family of a chipset (the gr of each chipset in
+ * nvkm/engine/device/base.c). */
+static int gr_of(int chipset) {
+  switch (chipset) {
+    case 0x20: return GR_NV20;
+    case 0x25: return GR_NV25;
+    case 0x30: case 0x31: return GR_NV30;
+    case 0x34: return GR_NV34;
+    default: return GR_NV35;
+  }
+}
 
 /* Reads a 32-bit register. */
 static uint32_t rd(uint32_t reg) { return *(volatile uint32_t *)(gf.regs + reg); }
@@ -434,8 +487,7 @@ static float screen_y(float y) { return gf.origin == GR_ORIGIN_LOWER_LEFT ? (flo
 
 
 /* grGlideInit: finds the card, enables its memory space and maps the
- * registers (region 0, 16 MB). The NV25 and the NV28 have device IDs
- * from 0x0250. */
+ * registers (region 0, 16 MB). The device ID tells the chip. */
 static void SGL_GLIDE_CALL gr_glide_init(void) {
   uint32_t regs_phys;
   memset(&gf, 0, sizeof gf);
@@ -443,7 +495,9 @@ static void SGL_GLIDE_CALL gr_glide_init(void) {
   regs_phys = sgl_pci_bar(&gf.pci, 0);
   gf.lfb_phys = sgl_pci_bar(&gf.pci, 1);
   if (!regs_phys || !gf.lfb_phys) return;
-  gf.nv25 = gf.pci.device >= 0x0250;
+  gf.chipset = chipset_of(gf.pci.device);
+  gf.gr = gr_of(gf.chipset);
+  gf.nv25 = gf.gr != GR_NV20;
   sgl_pci_write16(&gf.pci, 0x04, (uint16_t)(sgl_pci_read16(&gf.pci, 0x04) | 0x0002));
   gf.regs = (volatile uint8_t *)sgl_map_physical(regs_phys, 0x1000000ul);
 }
@@ -512,107 +566,211 @@ static void context_fill(uint32_t first, uint32_t last, uint32_t step, uint32_t 
   for (i = first; i <= last; i += step) ramin(RAMIN_GRCTX + i, value);
 }
 
-/* Makes the PGRAPH context of channel 0 of the NV20 with the default
- * values of the nouveau driver (nv20_gr_chan_new). */
-static void make_context_nv20(void) {
-  context_fill(0x0000, 0x0000, 4, 0x00000001); /* valid, channel 0 */
-  context_fill(0x033C, 0x033C, 4, 0xFFFF0000);
-  context_fill(0x03A0, 0x03A4, 4, 0x0FFF0000);
-  context_fill(0x047C, 0x047C, 4, 0x00000101);
-  context_fill(0x0490, 0x0490, 4, 0x00000111);
-  context_fill(0x04A8, 0x04A8, 4, 0x44400000);
-  context_fill(0x04D4, 0x04E0, 4, 0x00030303);
-  context_fill(0x04F4, 0x0500, 4, 0x00080000);
-  context_fill(0x050C, 0x0518, 4, 0x01012000);
-  context_fill(0x051C, 0x0528, 4, 0x000105B8);
-  context_fill(0x052C, 0x0538, 4, 0x00080008);
-  context_fill(0x055C, 0x0598, 4, 0x07FF0000);
-  context_fill(0x05A4, 0x05A4, 4, 0x4B7FFFFF);
-  context_fill(0x05FC, 0x05FC, 4, 0x00000001);
-  context_fill(0x0604, 0x0604, 4, 0x00004000);
-  context_fill(0x0610, 0x0610, 4, 0x00000001);
-  context_fill(0x0618, 0x0618, 4, 0x00040000);
-  context_fill(0x061C, 0x061C, 4, 0x00010000);
-  context_fill(0x1C1C, 0x248C, 16, 0x10700FF9);
-  context_fill(0x1C20, 0x2490, 16, 0x0436086C);
-  context_fill(0x1C24, 0x2494, 16, 0x000C001B);
-  context_fill(0x281C, 0x281C, 4, 0x3F800000);
-  context_fill(0x2830, 0x2830, 4, 0x3F800000);
-  context_fill(0x285C, 0x285C, 4, 0x40000000);
-  context_fill(0x2860, 0x2860, 4, 0x3F800000);
-  context_fill(0x2864, 0x2864, 4, 0x3F000000);
-  context_fill(0x286C, 0x286C, 4, 0x40000000);
-  context_fill(0x2870, 0x2870, 4, 0x3F800000);
-  context_fill(0x2878, 0x2878, 4, 0xBF800000);
-  context_fill(0x2880, 0x2880, 4, 0xBF800000);
-  context_fill(0x34A4, 0x34A4, 4, 0x000FE000);
-  context_fill(0x3530, 0x3530, 4, 0x000003F8);
-  context_fill(0x3540, 0x3540, 4, 0x002FE000);
-  context_fill(0x355C, 0x3578, 4, 0x001C527C);
-}
+/* A part of the default PGRAPH context: value in the words from first
+ * to last (byte offsets), with a step of step bytes. */
+typedef struct {
+  uint16_t first, last, step;
+  uint32_t value;
+} ctx_fill;
 
-/* Makes the PGRAPH context of channel 0 of the NV25 and the NV28 with
- * the default values of the nouveau driver (nv25_gr_chan_new). */
-static void make_context_nv25(void) {
-  context_fill(0x0028, 0x0028, 4, 0x00000001); /* valid, channel 0 */
-  context_fill(0x035C, 0x035C, 4, 0xFFFF0000);
-  context_fill(0x03C0, 0x03C4, 4, 0x0FFF0000);
-  context_fill(0x049C, 0x049C, 4, 0x00000101);
-  context_fill(0x04B0, 0x04B0, 4, 0x00000111);
-  context_fill(0x04C8, 0x04C8, 4, 0x00000080);
-  context_fill(0x04CC, 0x04CC, 4, 0xFFFF0000);
-  context_fill(0x04D0, 0x04D0, 4, 0x00000001);
-  context_fill(0x04E4, 0x04E4, 4, 0x44400000);
-  context_fill(0x04FC, 0x04FC, 4, 0x4B800000);
-  context_fill(0x0510, 0x051C, 4, 0x00030303);
-  context_fill(0x0530, 0x053C, 4, 0x00080000);
-  context_fill(0x0548, 0x0554, 4, 0x01012000);
-  context_fill(0x0558, 0x0564, 4, 0x000105B8);
-  context_fill(0x0568, 0x0574, 4, 0x00080008);
-  context_fill(0x0598, 0x05D4, 4, 0x07FF0000);
-  context_fill(0x05E0, 0x05E0, 4, 0x4B7FFFFF);
-  context_fill(0x0620, 0x0620, 4, 0x00000080);
-  context_fill(0x0624, 0x0624, 4, 0x30201000);
-  context_fill(0x0628, 0x0628, 4, 0x70605040);
-  context_fill(0x062C, 0x062C, 4, 0xB0A09080);
-  context_fill(0x0630, 0x0630, 4, 0xF0E0D0C0);
-  context_fill(0x0664, 0x0664, 4, 0x00000001);
-  context_fill(0x066C, 0x066C, 4, 0x00004000);
-  context_fill(0x0678, 0x0678, 4, 0x00000001);
-  context_fill(0x0680, 0x0680, 4, 0x00040000);
-  context_fill(0x0684, 0x0684, 4, 0x00010000);
-  context_fill(0x1B04, 0x2374, 16, 0x10700FF9);
-  context_fill(0x1B08, 0x2378, 16, 0x0436086C);
-  context_fill(0x1B0C, 0x237C, 16, 0x000C001B);
-  context_fill(0x2704, 0x2704, 4, 0x3F800000);
-  context_fill(0x2718, 0x2718, 4, 0x3F800000);
-  context_fill(0x2744, 0x2744, 4, 0x40000000);
-  context_fill(0x2748, 0x2748, 4, 0x3F800000);
-  context_fill(0x274C, 0x274C, 4, 0x3F000000);
-  context_fill(0x2754, 0x2754, 4, 0x40000000);
-  context_fill(0x2758, 0x2758, 4, 0x3F800000);
-  context_fill(0x2760, 0x2760, 4, 0xBF800000);
-  context_fill(0x2768, 0x2768, 4, 0xBF800000);
-  context_fill(0x308C, 0x308C, 4, 0x000FE000);
-  context_fill(0x3108, 0x3108, 4, 0x000003F8);
-  context_fill(0x3468, 0x3468, 4, 0x002FE000);
-  context_fill(0x3484, 0x34A0, 4, 0x001C527C);
-}
+/* The default PGRAPH contexts of channel 0 of the nouveau driver (the
+ * chan_new functions of nvkm/engine/gr): the NV20 (nv20.c), the NV25
+ * and the NV28 (nv25.c), the NV30 and the NV31 (nv30.c), the NV34
+ * (nv34.c), and the NV35, the NV36 and the NV38 (nv35.c). The first
+ * word of each table makes the context valid for channel 0. */
+static const ctx_fill ctx_nv20[] = {
+    {0x0000, 0x0000, 4, 0x00000001}, {0x033C, 0x033C, 4, 0xFFFF0000}, {0x03A0, 0x03A4, 4, 0x0FFF0000},
+    {0x047C, 0x047C, 4, 0x00000101}, {0x0490, 0x0490, 4, 0x00000111}, {0x04A8, 0x04A8, 4, 0x44400000},
+    {0x04D4, 0x04E0, 4, 0x00030303}, {0x04F4, 0x0500, 4, 0x00080000}, {0x050C, 0x0518, 4, 0x01012000},
+    {0x051C, 0x0528, 4, 0x000105B8}, {0x052C, 0x0538, 4, 0x00080008}, {0x055C, 0x0598, 4, 0x07FF0000},
+    {0x05A4, 0x05A4, 4, 0x4B7FFFFF}, {0x05FC, 0x05FC, 4, 0x00000001}, {0x0604, 0x0604, 4, 0x00004000},
+    {0x0610, 0x0610, 4, 0x00000001}, {0x0618, 0x0618, 4, 0x00040000}, {0x061C, 0x061C, 4, 0x00010000},
+    {0x1C1C, 0x248C, 16, 0x10700FF9}, {0x1C20, 0x2490, 16, 0x0436086C}, {0x1C24, 0x2494, 16, 0x000C001B},
+    {0x281C, 0x281C, 4, 0x3F800000}, {0x2830, 0x2830, 4, 0x3F800000}, {0x285C, 0x285C, 4, 0x40000000},
+    {0x2860, 0x2860, 4, 0x3F800000}, {0x2864, 0x2864, 4, 0x3F000000}, {0x286C, 0x286C, 4, 0x40000000},
+    {0x2870, 0x2870, 4, 0x3F800000}, {0x2878, 0x2878, 4, 0xBF800000}, {0x2880, 0x2880, 4, 0xBF800000},
+    {0x34A4, 0x34A4, 4, 0x000FE000}, {0x3530, 0x3530, 4, 0x000003F8}, {0x3540, 0x3540, 4, 0x002FE000},
+    {0x355C, 0x3578, 4, 0x001C527C}};
+
+static const ctx_fill ctx_nv25[] = {
+    {0x0028, 0x0028, 4, 0x00000001}, {0x035C, 0x035C, 4, 0xFFFF0000}, {0x03C0, 0x03C4, 4, 0x0FFF0000},
+    {0x049C, 0x049C, 4, 0x00000101}, {0x04B0, 0x04B0, 4, 0x00000111}, {0x04C8, 0x04C8, 4, 0x00000080},
+    {0x04CC, 0x04CC, 4, 0xFFFF0000}, {0x04D0, 0x04D0, 4, 0x00000001}, {0x04E4, 0x04E4, 4, 0x44400000},
+    {0x04FC, 0x04FC, 4, 0x4B800000}, {0x0510, 0x051C, 4, 0x00030303}, {0x0530, 0x053C, 4, 0x00080000},
+    {0x0548, 0x0554, 4, 0x01012000}, {0x0558, 0x0564, 4, 0x000105B8}, {0x0568, 0x0574, 4, 0x00080008},
+    {0x0598, 0x05D4, 4, 0x07FF0000}, {0x05E0, 0x05E0, 4, 0x4B7FFFFF}, {0x0620, 0x0620, 4, 0x00000080},
+    {0x0624, 0x0624, 4, 0x30201000}, {0x0628, 0x0628, 4, 0x70605040}, {0x062C, 0x062C, 4, 0xB0A09080},
+    {0x0630, 0x0630, 4, 0xF0E0D0C0}, {0x0664, 0x0664, 4, 0x00000001}, {0x066C, 0x066C, 4, 0x00004000},
+    {0x0678, 0x0678, 4, 0x00000001}, {0x0680, 0x0680, 4, 0x00040000}, {0x0684, 0x0684, 4, 0x00010000},
+    {0x1B04, 0x2374, 16, 0x10700FF9}, {0x1B08, 0x2378, 16, 0x0436086C}, {0x1B0C, 0x237C, 16, 0x000C001B},
+    {0x2704, 0x2704, 4, 0x3F800000}, {0x2718, 0x2718, 4, 0x3F800000}, {0x2744, 0x2744, 4, 0x40000000},
+    {0x2748, 0x2748, 4, 0x3F800000}, {0x274C, 0x274C, 4, 0x3F000000}, {0x2754, 0x2754, 4, 0x40000000},
+    {0x2758, 0x2758, 4, 0x3F800000}, {0x2760, 0x2760, 4, 0xBF800000}, {0x2768, 0x2768, 4, 0xBF800000},
+    {0x308C, 0x308C, 4, 0x000FE000}, {0x3108, 0x3108, 4, 0x000003F8}, {0x3468, 0x3468, 4, 0x002FE000},
+    {0x3484, 0x34A0, 4, 0x001C527C}};
+
+static const ctx_fill ctx_nv30[] = {
+    {0x0028, 0x0028, 4, 0x00000001}, {0x0410, 0x0410, 4, 0x00000101}, {0x0424, 0x0424, 4, 0x00000111},
+    {0x0428, 0x0428, 4, 0x00000060}, {0x0444, 0x0444, 4, 0x00000080}, {0x0448, 0x0448, 4, 0xFFFF0000},
+    {0x044C, 0x044C, 4, 0x00000001}, {0x0460, 0x0460, 4, 0x44400000}, {0x048C, 0x048C, 4, 0xFFFF0000},
+    {0x04E0, 0x04E4, 4, 0x0FFF0000}, {0x04EC, 0x04EC, 4, 0x00011100}, {0x0508, 0x0544, 4, 0x07FF0000},
+    {0x0550, 0x0550, 4, 0x4B7FFFFF}, {0x058C, 0x058C, 4, 0x00000080}, {0x0590, 0x0590, 4, 0x30201000},
+    {0x0594, 0x0594, 4, 0x70605040}, {0x0598, 0x0598, 4, 0xB8A89888}, {0x059C, 0x059C, 4, 0xF8E8D8C8},
+    {0x05B0, 0x05B0, 4, 0xB0000000}, {0x0600, 0x063C, 4, 0x00010588}, {0x0640, 0x067C, 4, 0x00030303},
+    {0x06C0, 0x06FC, 4, 0x0008AAE4}, {0x0700, 0x073C, 4, 0x01012000}, {0x0740, 0x077C, 4, 0x00080008},
+    {0x085C, 0x085C, 4, 0x00040000}, {0x0860, 0x0860, 4, 0x00010000}, {0x0864, 0x0870, 4, 0x00040004},
+    {0x1F18, 0x3088, 16, 0x10700FF9}, {0x1F1C, 0x308C, 16, 0x0436086C}, {0x1F20, 0x3090, 16, 0x000C001B},
+    {0x30B8, 0x30C4, 4, 0x0000FFFF}, {0x344C, 0x344C, 4, 0x3F800000}, {0x3808, 0x3808, 4, 0x3F800000},
+    {0x381C, 0x381C, 4, 0x3F800000}, {0x3848, 0x3848, 4, 0x40000000}, {0x384C, 0x384C, 4, 0x3F800000},
+    {0x3850, 0x3850, 4, 0x3F000000}, {0x3858, 0x3858, 4, 0x40000000}, {0x385C, 0x385C, 4, 0x3F800000},
+    {0x3864, 0x3864, 4, 0xBF800000}, {0x386C, 0x386C, 4, 0xBF800000}};
+
+static const ctx_fill ctx_nv34[] = {
+    {0x0028, 0x0028, 4, 0x00000001}, {0x040C, 0x040C, 4, 0x01000101}, {0x0420, 0x0420, 4, 0x00000111},
+    {0x0424, 0x0424, 4, 0x00000060}, {0x0440, 0x0440, 4, 0x00000080}, {0x0444, 0x0444, 4, 0xFFFF0000},
+    {0x0448, 0x0448, 4, 0x00000001}, {0x045C, 0x045C, 4, 0x44400000}, {0x0480, 0x0480, 4, 0xFFFF0000},
+    {0x04D4, 0x04D8, 4, 0x0FFF0000}, {0x04E0, 0x04E0, 4, 0x00011100}, {0x04FC, 0x0538, 4, 0x07FF0000},
+    {0x0544, 0x0544, 4, 0x4B7FFFFF}, {0x057C, 0x057C, 4, 0x00000080}, {0x0580, 0x0580, 4, 0x30201000},
+    {0x0584, 0x0584, 4, 0x70605040}, {0x0588, 0x0588, 4, 0xB8A89888}, {0x058C, 0x058C, 4, 0xF8E8D8C8},
+    {0x05A0, 0x05A0, 4, 0xB0000000}, {0x05F0, 0x062C, 4, 0x00010588}, {0x0630, 0x066C, 4, 0x00030303},
+    {0x06B0, 0x06EC, 4, 0x0008AAE4}, {0x06F0, 0x072C, 4, 0x01012000}, {0x0730, 0x076C, 4, 0x00080008},
+    {0x0850, 0x0850, 4, 0x00040000}, {0x0854, 0x0854, 4, 0x00010000}, {0x0858, 0x0864, 4, 0x00040004},
+    {0x15AC, 0x271C, 16, 0x10700FF9}, {0x15B0, 0x2720, 16, 0x0436086C}, {0x15B4, 0x2724, 16, 0x000C001B},
+    {0x274C, 0x2758, 4, 0x0000FFFF}, {0x2AE0, 0x2AE0, 4, 0x3F800000}, {0x2E9C, 0x2E9C, 4, 0x3F800000},
+    {0x2EB0, 0x2EB0, 4, 0x3F800000}, {0x2EDC, 0x2EDC, 4, 0x40000000}, {0x2EE0, 0x2EE0, 4, 0x3F800000},
+    {0x2EE4, 0x2EE4, 4, 0x3F000000}, {0x2EEC, 0x2EEC, 4, 0x40000000}, {0x2EF0, 0x2EF0, 4, 0x3F800000},
+    {0x2EF8, 0x2EF8, 4, 0xBF800000}, {0x2F00, 0x2F00, 4, 0xBF800000}};
+
+static const ctx_fill ctx_nv35[] = {
+    {0x0028, 0x0028, 4, 0x00000001}, {0x040C, 0x040C, 4, 0x00000101}, {0x0420, 0x0420, 4, 0x00000111},
+    {0x0424, 0x0424, 4, 0x00000060}, {0x0440, 0x0440, 4, 0x00000080}, {0x0444, 0x0444, 4, 0xFFFF0000},
+    {0x0448, 0x0448, 4, 0x00000001}, {0x045C, 0x045C, 4, 0x44400000}, {0x0488, 0x0488, 4, 0xFFFF0000},
+    {0x04DC, 0x04E0, 4, 0x0FFF0000}, {0x04E8, 0x04E8, 4, 0x00011100}, {0x0504, 0x0540, 4, 0x07FF0000},
+    {0x054C, 0x054C, 4, 0x4B7FFFFF}, {0x0588, 0x0588, 4, 0x00000080}, {0x058C, 0x058C, 4, 0x30201000},
+    {0x0590, 0x0590, 4, 0x70605040}, {0x0594, 0x0594, 4, 0xB8A89888}, {0x0598, 0x0598, 4, 0xF8E8D8C8},
+    {0x05AC, 0x05AC, 4, 0xB0000000}, {0x0604, 0x0640, 4, 0x00010588}, {0x0644, 0x0680, 4, 0x00030303},
+    {0x06C4, 0x0700, 4, 0x0008AAE4}, {0x0704, 0x0740, 4, 0x01012000}, {0x0744, 0x0780, 4, 0x00080008},
+    {0x0860, 0x0860, 4, 0x00040000}, {0x0864, 0x0864, 4, 0x00010000}, {0x0868, 0x0874, 4, 0x00040004},
+    {0x1F1C, 0x308C, 16, 0x10700FF9}, {0x1F20, 0x3090, 16, 0x0436086C}, {0x1F24, 0x3094, 16, 0x000C001B},
+    {0x30BC, 0x30C8, 4, 0x0000FFFF}, {0x3450, 0x3450, 4, 0x3F800000}, {0x380C, 0x380C, 4, 0x3F800000},
+    {0x3820, 0x3820, 4, 0x3F800000}, {0x384C, 0x384C, 4, 0x40000000}, {0x3850, 0x3850, 4, 0x3F800000},
+    {0x3854, 0x3854, 4, 0x3F000000}, {0x385C, 0x385C, 4, 0x40000000}, {0x3860, 0x3860, 4, 0x3F800000},
+    {0x3868, 0x3868, 4, 0xBF800000}, {0x3870, 0x3870, 4, 0xBF800000}};
+
+/* The default context and the size of the context of each PGRAPH
+ * family (GR_NV20 to GR_NV35). */
+static const struct {
+  const ctx_fill *fill;
+  size_t count;
+  uint32_t size;
+} contexts[5] = {{ctx_nv20, sizeof ctx_nv20 / sizeof ctx_nv20[0], 0x37F0u},
+                 {ctx_nv25, sizeof ctx_nv25 / sizeof ctx_nv25[0], 0x3724u},
+                 {ctx_nv30, sizeof ctx_nv30 / sizeof ctx_nv30[0], 0x5F48u},
+                 {ctx_nv34, sizeof ctx_nv34 / sizeof ctx_nv34[0], 0x46DCu},
+                 {ctx_nv35, sizeof ctx_nv35 / sizeof ctx_nv35[0], 0x577Cu}};
 
 /* Makes the PGRAPH context of channel 0 at RAMIN_GRCTX: zeros, then the
  * default values of the chip. */
 static void make_context(void) {
-  context_fill(0, (gf.nv25 ? GRCTX_SIZE_NV25 : GRCTX_SIZE_NV20) - 4u, 4, 0);
-  if (gf.nv25)
-    make_context_nv25();
-  else
-    make_context_nv20();
+  size_t i;
+  context_fill(0, contexts[gf.gr].size - 4u, 4, 0);
+  for (i = 0; i < contexts[gf.gr].count; i++) {
+    const ctx_fill *f = &contexts[gf.gr].fill[i];
+    context_fill(f->first, f->last, f->step, f->value);
+  }
 }
 
 /* Writes a value through the RDI window of the PGRAPH. */
 static void rdi(uint32_t index, uint32_t value) {
   wr(U_PGRAPH + 0x750, index);
   wr(U_PGRAPH + 0x754, value);
+}
+
+/* Sets the PGRAPH of the NV20, the NV25 and the NV28 as the init
+ * function of the nouveau driver does (nv20_gr_init), without the
+ * tiled regions. */
+static void pgraph_init_nv20(void) {
+  uint32_t i;
+  wr(U_PGRAPH + 0x780, RAMIN_CTXTAB >> 4);
+  wr(U_PGRAPH + 0x750, gf.nv25 ? 0x02C80000u : 0x003D0000u);
+  for (i = 0; i < (gf.nv25 ? 32u : 15u); i++) wr(U_PGRAPH + 0x754, 0);
+  load(U_PGRAPH, table_pgraph, sizeof table_pgraph / sizeof table_pgraph[0]);
+  if (gf.nv25)
+    load(U_PGRAPH, table_pgraph_nv25, sizeof table_pgraph_nv25 / sizeof table_pgraph_nv25[0]);
+  else
+    load(U_PGRAPH, table_pgraph_nv20, sizeof table_pgraph_nv20 / sizeof table_pgraph_nv20[0]);
+  load(U_PGRAPH, table_pgraph_end, sizeof table_pgraph_end / sizeof table_pgraph_end[0]);
+  wr(U_PGRAPH + 0x9A0, rd(U_PFB + 0x324));
+  rdi(0x00EA000C, rd(U_PFB + 0x324));
+  wr(U_PGRAPH + 0x710, (rd(U_PGRAPH + 0x710) & 0x0007FF00u) | 0x00020100u);
+  wr(U_PGRAPH + 0x9A4, rd(U_PFB + 0x200));
+  wr(U_PGRAPH + 0x9A8, rd(U_PFB + 0x204));
+  rdi(0x00EA0000, rd(U_PFB + 0x200));
+  rdi(0x00EA0004, rd(U_PFB + 0x204));
+  wr(U_PGRAPH + 0x864, gf.memory - 2u);
+  wr(U_PGRAPH + 0x868, gf.memory - 2u);
+}
+
+/* The PGRAPH of the GeForce FX, as nv30_gr_init of the nouveau driver
+ * sets it (the indices of 32-bit registers in the PGRAPH). */
+static const fixed table_pgraph_nv30[] = {
+    {0x0040, 0xFFFFFFFF}, {0x0050, 0xFFFFFFFF}, {0x0020, 0xFFFFFFFF}, {0x0020, 0x00000000}, {0x0021, 0x401287C0},
+    {0x0224, 0x01B463FF}, {0x0023, 0xF2DE0475}, {0x0024, 0x00008000}, {0x0184, 0xF04BDFF6}, {0x02E0, 0x1003D888},
+    {0x02E1, 0x0C000000}, {0x0026, 0x00000000}, {0x0027, 0x0005AD00}, {0x02E2, 0x62FF00FF}, {0x0028, 0x00000000},
+    {0x0029, 0x00000008}, {0x022A, 0xB784A400}, {0x02E8, 0x002F8685}, {0x02E9, 0x00231F3F}, {0x0229, 0x40000020}};
+
+/* Sets the PGRAPH of the GeForce FX as nv30_gr_init of the nouveau
+ * driver does: the context table, the debug registers, the RDI values
+ * of the NV34, the context control and the memory configuration. */
+static void pgraph_init_nv30(void) {
+  wr(U_PGRAPH + 0x780, RAMIN_CTXTAB >> 4);
+  load(U_PGRAPH, table_pgraph_nv30, sizeof table_pgraph_nv30 / sizeof table_pgraph_nv30[0]);
+  if (gf.chipset == 0x34) {
+    rdi(0x00EA0004, 0x00200201);
+    rdi(0x00EA0008, 0x00000008);
+    rdi(0x00EA0000, 0x00000032);
+    rdi(0x00E00004, 0x00000002);
+  }
+  wr(U_PGRAPH + 0x0C0, 0x00000016);
+  wr(U_PGRAPH + 0x144, 0x10000100);
+  wr(U_PGRAPH + 0x714, 0xFFFFFFFFu);
+  wr(U_PGRAPH + 0x75C, 0x00000001);
+  wr(U_PGRAPH + 0x9A4, rd(U_PFB + 0x200));
+  wr(U_PGRAPH + 0x9A8, rd(U_PFB + 0x204));
+  if (gf.chipset != 0x34) {
+    rdi(0x00EA0000, rd(U_PFB + 0x200));
+    rdi(0x00EA0004, rd(U_PFB + 0x204));
+  }
+}
+
+/* Gives a memory refresh value of the GeForce FX (calc_ref of the
+ * nouveau driver, subdev/fb/nv30.c): four bytes from the byte i of l,
+ * each with the bias of the chip for k and j. */
+static uint32_t fb_ref(uint32_t l, int k, int i) {
+  uint32_t x = 0;
+  int j;
+  for (j = 0; j < 4; j++) {
+    int b = 0, m;
+    /* The NV30 has no bias; the later chips have it at 0x122C. */
+    if (gf.chipset > 0x30) b = (int)((rd(0x122Cu + 0x10u * (uint32_t)k + 4u * (uint32_t)j) >> (4 * (i ^ 1))) & 0xFu);
+    m = (int)((l >> (8 * i)) & 0xFFu) + 2 * (b & 8 ? b - 16 : b);
+    m = m < 0 ? 0 : m > 0x1F ? 0x1F : m;
+    x |= (0x80u | (uint32_t)m) << (8 * j);
+  }
+  return x;
+}
+
+/* Sets the memory timing registers of the NV30, the NV31 and the NV35
+ * as nv30_fb_init of the nouveau driver does (the count is the number
+ * of ROP units: 2 on the NV31, 4 on the others). */
+static void fb_init_nv30(void) {
+  uint32_t l = rd(U_PFB + 0x3D0);
+  int n = gf.chipset == 0x31 ? 2 : 4, i, j;
+  if (gf.chipset != 0x30 && gf.chipset != 0x31 && gf.chipset != 0x35) return;
+  for (i = 0; i < n; i++) {
+    for (j = 0; j < 3; j++) wr(U_PFB + 0x37C + 0xCu * (uint32_t)i + 4u * (uint32_t)j, fb_ref(l, 0, j));
+    for (j = 0; j < 2; j++) wr(U_PFB + 0x3AC + 8u * (uint32_t)i + 4u * (uint32_t)j, fb_ref(l, 1, j));
+  }
 }
 
 /* Loads the fixed state: the PMC, the PTIMER and the PFIFO of the riva
@@ -648,25 +806,12 @@ static void load_fixed(void) {
   make_context();
   ramin(RAMIN_CTXTAB, RAMIN_GRCTX >> 4);
   for (i = 1; i < 32; i++) ramin(RAMIN_CTXTAB + 4u * i, 0);
-  /* The PGRAPH (nv20_gr_init of the nouveau driver). */
-  wr(U_PGRAPH + 0x780, RAMIN_CTXTAB >> 4);
-  wr(U_PGRAPH + 0x750, gf.nv25 ? 0x02C80000u : 0x003D0000u);
-  for (i = 0; i < (gf.nv25 ? 32u : 15u); i++) wr(U_PGRAPH + 0x754, 0);
-  load(U_PGRAPH, table_pgraph, sizeof table_pgraph / sizeof table_pgraph[0]);
-  if (gf.nv25)
-    load(U_PGRAPH, table_pgraph_nv25, sizeof table_pgraph_nv25 / sizeof table_pgraph_nv25[0]);
-  else
-    load(U_PGRAPH, table_pgraph_nv20, sizeof table_pgraph_nv20 / sizeof table_pgraph_nv20[0]);
-  load(U_PGRAPH, table_pgraph_end, sizeof table_pgraph_end / sizeof table_pgraph_end[0]);
-  wr(U_PGRAPH + 0x9A0, rd(U_PFB + 0x324));
-  rdi(0x00EA000C, rd(U_PFB + 0x324));
-  wr(U_PGRAPH + 0x710, (rd(U_PGRAPH + 0x710) & 0x0007FF00u) | 0x00020100u);
-  wr(U_PGRAPH + 0x9A4, rd(U_PFB + 0x200));
-  wr(U_PGRAPH + 0x9A8, rd(U_PFB + 0x204));
-  rdi(0x00EA0000, rd(U_PFB + 0x200));
-  rdi(0x00EA0004, rd(U_PFB + 0x204));
-  wr(U_PGRAPH + 0x864, gf.memory - 2u);
-  wr(U_PGRAPH + 0x868, gf.memory - 2u);
+  if (gf.gr >= GR_NV30) {
+    fb_init_nv30();
+    pgraph_init_nv30();
+  } else {
+    pgraph_init_nv20();
+  }
   for (i = 0; i < 32; i++) {
     wr(U_PGRAPH + 0x900 + 4u * i, rd(U_PFB + 0x240 + 4u * i));
     wr(U_PGRAPH + 0x6900 + 4u * i, rd(U_PFB + 0x240 + 4u * i));
@@ -835,8 +980,8 @@ static int SGL_GLIDE_CALL gr_sst_win_open(unsigned long hwnd, int resolution, in
   if (!gf.memory) gf.memory = 0x2000000ul;
   /* The top 1 MB of video memory holds the instance memory. */
   top = gf.memory - 0x100000ul;
-  /* The NV25 and the NV28 have a hierarchical Z buffer after the Z
-   * buffer: the width aligned to 128, times the height aligned to 2. */
+  /* The cards with the class 0x597 have a hierarchical Z buffer after
+   * the Z buffer: the width aligned to 128, times the height aligned to 2. */
   gf.hierz_pitch = gf.nv25 ? ((uint32_t)w + 127u) & ~127u : 0u;
   hierz_size = (gf.hierz_pitch * (((uint32_t)h + 1u) & ~1u) + 0xFFFu) & ~0xFFFu;
   if (3 * frame + hierz_size + 0x40000ul > top || info.stride & 63) return 0;
@@ -1412,7 +1557,8 @@ static int SGL_GLIDE_CALL gr_lfb_unlock(int type, int buffer) {
   return 1;
 }
 
-/* Fills api with the GeForce3 driver (see softgl_glide.h). The card
+/* Fills api with the GeForce3, GeForce4 Ti and GeForce FX driver (see
+ * softgl_glide.h). The card
  * does all that glide.c asks, thus the driver sets no limits. */
 int sgl_glide_nv20(sgl_glide_api *api) {
   memset(api, 0, sizeof *api);
