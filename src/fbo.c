@@ -18,7 +18,8 @@
  * - Renderbuffers have the layout of the window buffers.
  *
  * Renderbuffers are shared objects. Framebuffers are objects of one
- * context. There is one color attachment.
+ * context. There are SGL_MAX_DRAW_BUFFERS color attachments. Draw
+ * buffer 0 is c->color, and the other draw buffers are c->mrt_color.
  *
  * Part of clang-retro softgl, a software implementation of OpenGL.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -28,8 +29,17 @@
 
 #include "sgl.h"
 
-/* The attachment points of a framebuffer. */
-enum { ATT_COLOR, ATT_DEPTH, ATT_STENCIL, ATT_COUNT };
+/* The attachment points of a framebuffer: the color attachments, then
+ * the depth and the stencil. */
+enum { ATT_COLOR, ATT_DEPTH = ATT_COLOR + SGL_MAX_DRAW_BUFFERS, ATT_STENCIL, ATT_COUNT };
+
+/* Gives the attachment index of the color buffer mode
+ * (GL_COLOR_ATTACHMENTi_EXT), or -1 for another value. */
+static int color_index(GLenum mode) {
+  return mode >= GL_COLOR_ATTACHMENT0_EXT && mode < GL_COLOR_ATTACHMENT0_EXT + SGL_MAX_DRAW_BUFFERS
+             ? ATT_COLOR + (int)(mode - GL_COLOR_ATTACHMENT0_EXT)
+             : -1;
+}
 
 /* A renderbuffer. The name table and each attachment hold a reference. */
 struct sgl_renderbuffer {
@@ -58,7 +68,7 @@ typedef struct sgl_attach {
 struct sgl_framebuffer {
   GLuint name;
   sgl_attach att[ATT_COUNT];
-  GLenum draw_buffer, read_buffer;
+  GLenum draw_buffers[SGL_MAX_DRAW_BUFFERS], read_buffer;
   sgl_depth_t *tdepth;       /* the depth buffer of a depth texture */
   size_t tdepth_size;
   int tdepth_loaded;         /* tdepth has the depths of the texture */
@@ -354,13 +364,14 @@ static int image_of(const sgl_attach *a, att_image *im) {
  * *h. */
 static GLenum fb_status(const sgl_context *c, int *w, int *h) {
   const sgl_framebuffer *f = c->fbo;
-  static const GLenum want[ATT_COUNT] = {GL_RGBA, GL_DEPTH_COMPONENT, GL_STENCIL_INDEX};
-  int i, n = 0;
+  int i, n = 0, k;
   *w = *h = 0;
   for (i = 0; i < ATT_COUNT; i++) {
     att_image im;
     if (f->att[i].type == GL_NONE) continue;
-    if (!image_of(&f->att[i], &im) || im.base != want[i]) return GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT_EXT;
+    if (!image_of(&f->att[i], &im) ||
+        im.base != (i == ATT_DEPTH ? GL_DEPTH_COMPONENT : i == ATT_STENCIL ? GL_STENCIL_INDEX : GL_RGBA))
+      return GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT_EXT;
     if (n == 0) {
       *w = im.width;
       *h = im.height;
@@ -371,9 +382,13 @@ static GLenum fb_status(const sgl_context *c, int *w, int *h) {
   }
   if (n == 0) return GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT_EXT;
   /* The buffers of the bound framebuffer are in the attribute state. */
-  if (c->a.draw_buffer != GL_NONE && f->att[ATT_COLOR].type == GL_NONE)
-    return GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER_EXT;
-  if (c->a.read_buffer != GL_NONE && f->att[ATT_COLOR].type == GL_NONE)
+  for (k = 0; k < SGL_MAX_DRAW_BUFFERS; k++) {
+    int a = color_index(c->a.draw_buffers[k]);
+    if (c->a.draw_buffers[k] != GL_NONE && (a < 0 || f->att[a].type == GL_NONE))
+      return GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER_EXT;
+  }
+  k = color_index(c->a.read_buffer);
+  if (c->a.read_buffer != GL_NONE && (k < 0 || f->att[k].type == GL_NONE))
     return GL_FRAMEBUFFER_INCOMPLETE_READ_BUFFER_EXT;
   return GL_FRAMEBUFFER_COMPLETE_EXT;
 }
@@ -426,6 +441,40 @@ static void resolve(sgl_context *c) {
     }
 }
 
+/* Gives the pixels of color attachment a (w x h) in the layout of
+ * c->color: *color and *rowpixels. Gives 0 when a has no image. */
+static int att_color(const sgl_attach *a, int w, int h, uint32_t **color, long *rowpixels) {
+  if (a->type == GL_TEXTURE) {
+    sgl_level *lv = att_level(a);
+    uint32_t *img = lv->texels + (a->tex->target == GL_TEXTURE_3D ? (size_t)a->zoffset * w * h : 0);
+    *color = img + (size_t)(h - 1) * w;
+    *rowpixels = -(long)w;
+    return 1;
+  }
+  if (a->type == GL_RENDERBUFFER_EXT) {
+    *color = a->rb->color;
+    *rowpixels = w;
+    return 1;
+  }
+  return 0;
+}
+
+/* Gives the pixels of the read buffer of c (glReadBuffer) in the layout
+ * of c->color, with its rowpixels in *rowpixels (see sgl.h). */
+uint32_t *sgl_read_color(sgl_context *c, long *rowpixels) {
+  sgl_framebuffer *f = c->fbo;
+  uint32_t *p;
+  int k;
+  *rowpixels = c->rowpixels;
+  if (!f || c->fb_status != GL_FRAMEBUFFER_COMPLETE_EXT) return c->color;
+  k = color_index(c->a.read_buffer);
+  if (k < 0 || !att_color(&f->att[k], c->width, c->height, &p, rowpixels)) {
+    *rowpixels = c->rowpixels;
+    return c->color;
+  }
+  return p;
+}
+
 /* Points the buffers of c to the attachments of the bound framebuffer. */
 static void apply(sgl_context *c) {
   sgl_framebuffer *f = c->fbo;
@@ -433,7 +482,7 @@ static void apply(sgl_context *c) {
   c->fb_status = fb_status(c, &w, &h);
   c->fb_dirty = 0;
   /* Keep the buffers that the status is for (see sgl_fb_ready). */
-  f->draw_buffer = c->a.draw_buffer;
+  memcpy(f->draw_buffers, c->a.draw_buffers, sizeof f->draw_buffers);
   f->read_buffer = c->a.read_buffer;
   for (i = 0; i < ATT_COUNT; i++) f->att[i].serial = att_serial(&f->att[i]);
   c->color = NULL;
@@ -443,24 +492,23 @@ static void apply(sgl_context *c) {
   c->depth_size = 0;
   c->width = c->height = 0;
   c->rowpixels = 0;
+  c->mrt = 0;
   if (c->fb_status != GL_FRAMEBUFFER_COMPLETE_EXT) return;
   c->width = w;
   c->height = h;
   c->depth_size = (size_t)w * (size_t)h;
-  /* The color. */
+  /* The color: draw buffer 0 is c->color, and the others are
+   * c->mrt_color. */
+  for (i = 1; i < SGL_MAX_DRAW_BUFFERS; i++) {
+    int k = color_index(c->a.draw_buffers[i]);
+    c->mrt_color[i] = NULL;
+    if (k >= 0 && att_color(&f->att[k], w, h, &c->mrt_color[i], &c->mrt_rowpixels[i])) c->mrt = i + 1;
+  }
   {
-    const sgl_attach *a = &f->att[ATT_COLOR];
-    if (a->type == GL_TEXTURE) {
-      sgl_level *lv = att_level(a);
-      uint32_t *img = lv->texels + (a->tex->target == GL_TEXTURE_3D ? (size_t)a->zoffset * w * h : 0);
-      c->color = img + (size_t)(h - 1) * w;
-      c->rowpixels = -(long)w;
-    } else if (a->type == GL_RENDERBUFFER_EXT) {
-      c->color = a->rb->color;
-      c->rowpixels = w;
-    } else {
-      /* No color: one row that all the rows share. The draw buffer is
-       * GL_NONE, so nothing is written to it. */
+    int k = color_index(c->a.draw_buffers[0]);
+    if (k < 0 || !att_color(&f->att[k], w, h, &c->color, &c->rowpixels)) {
+      /* Draw buffer 0 is GL_NONE: one row that all the rows share. The
+       * fragments that go to it are lost. */
       uint32_t *p = (uint32_t *)realloc(c->fb_dummy, (size_t)w * sizeof(uint32_t));
       if (!p) {
         sgl_error(GL_OUT_OF_MEMORY);
@@ -504,7 +552,8 @@ int sgl_fb_ready(sgl_context *c) {
   int i;
   if (!f) return 1;
   /* glPopAttrib can change the draw buffer and the read buffer. */
-  if (f->draw_buffer != c->a.draw_buffer || f->read_buffer != c->a.read_buffer) c->fb_dirty = 1;
+  if (memcmp(f->draw_buffers, c->a.draw_buffers, sizeof f->draw_buffers) != 0 || f->read_buffer != c->a.read_buffer)
+    c->fb_dirty = 1;
   for (i = 0; i < ATT_COUNT && !c->fb_dirty; i++)
     if (f->att[i].serial != att_serial(&f->att[i])) c->fb_dirty = 1;
   if (c->fb_dirty) apply(c);
@@ -528,7 +577,7 @@ static void save_window(sgl_context *c) {
   w->depth_size = c->depth_size;
   w->be = c->be;
   w->be_user = c->be_user;
-  w->draw_buffer = c->a.draw_buffer;
+  memcpy(w->draw_buffers, c->a.draw_buffers, sizeof w->draw_buffers);
   w->read_buffer = c->a.read_buffer;
   c->be = NULL;
   c->be_user = NULL;
@@ -547,7 +596,8 @@ static void restore_window(sgl_context *c) {
   c->depth_size = w->depth_size;
   c->be = w->be;
   c->be_user = w->be_user;
-  c->a.draw_buffer = w->draw_buffer;
+  memcpy(c->a.draw_buffers, w->draw_buffers, sizeof c->a.draw_buffers);
+  c->mrt = 0;
   c->a.read_buffer = w->read_buffer;
 }
 
@@ -558,14 +608,14 @@ static void bind_fb(sgl_context *c, sgl_framebuffer *f) {
   sgl_be_wait(c);
   if (c->fbo) {
     resolve(c);
-    c->fbo->draw_buffer = c->a.draw_buffer;
+    memcpy(c->fbo->draw_buffers, c->a.draw_buffers, sizeof c->fbo->draw_buffers);
     c->fbo->read_buffer = c->a.read_buffer;
   } else {
     save_window(c);
   }
   c->fbo = f;
   if (f) {
-    c->a.draw_buffer = f->draw_buffer;
+    memcpy(c->a.draw_buffers, f->draw_buffers, sizeof c->a.draw_buffers);
     c->a.read_buffer = f->read_buffer;
     apply(c);
   } else {
@@ -632,7 +682,7 @@ void APIENTRY sgl_BindFramebufferEXT(GLenum target, GLuint name) {
         return;
       }
       f->name = name;
-      f->draw_buffer = f->read_buffer = GL_COLOR_ATTACHMENT0_EXT;
+      f->draw_buffers[0] = f->read_buffer = GL_COLOR_ATTACHMENT0_EXT;
       f->next = c->fbos[name & 15];
       c->fbos[name & 15] = f;
     }
@@ -718,12 +768,12 @@ GLenum APIENTRY sgl_CheckFramebufferStatusEXT(GLenum target) {
 /* Gives the index of attachment point attachment, or -1 with
  * GL_INVALID_ENUM. */
 static int att_index(GLenum attachment) {
+  if (color_index(attachment) >= 0) return color_index(attachment);
   switch (attachment) {
-    case GL_COLOR_ATTACHMENT0_EXT: return ATT_COLOR;
     case GL_DEPTH_ATTACHMENT_EXT: return ATT_DEPTH;
     case GL_STENCIL_ATTACHMENT_EXT: return ATT_STENCIL;
     default:
-      sgl_error(attachment > GL_COLOR_ATTACHMENT0_EXT && attachment <= GL_COLOR_ATTACHMENT0_EXT + 15
+      sgl_error(attachment >= GL_COLOR_ATTACHMENT0_EXT && attachment <= GL_COLOR_ATTACHMENT0_EXT + 15
                     ? GL_INVALID_VALUE
                     : GL_INVALID_ENUM);
       return -1;
@@ -893,11 +943,11 @@ void APIENTRY sgl_GetFramebufferAttachmentParameterivEXT(GLenum target, GLenum a
  * mode, from glDrawBuffer and glReadBuffer. Gives 0 when mode is not a
  * buffer of the framebuffer, with the error. */
 int sgl_fb_buffer(sgl_context *c, GLenum mode) {
-  if (mode == GL_NONE || mode == GL_COLOR_ATTACHMENT0_EXT) {
+  if (mode == GL_NONE || color_index(mode) >= 0) {
     c->fb_dirty = 1;
     return 1;
   }
-  sgl_error(mode > GL_COLOR_ATTACHMENT0_EXT && mode <= GL_COLOR_ATTACHMENT0_EXT + 15 ? GL_INVALID_VALUE
+  sgl_error(mode >= GL_COLOR_ATTACHMENT0_EXT && mode <= GL_COLOR_ATTACHMENT0_EXT + 15 ? GL_INVALID_VALUE
                                                                                      : GL_INVALID_OPERATION);
   return 0;
 }
@@ -908,7 +958,7 @@ int sgl_fb_get(sgl_context *c, GLenum pname, GLdouble *v) {
   switch (pname) {
     case GL_FRAMEBUFFER_BINDING_EXT: v[0] = c->fbo ? c->fbo->name : 0; return 1;
     case GL_RENDERBUFFER_BINDING_EXT: v[0] = c->rbo ? c->rbo->name : 0; return 1;
-    case GL_MAX_COLOR_ATTACHMENTS_EXT: v[0] = 1; return 1;
+    case GL_MAX_COLOR_ATTACHMENTS_EXT: v[0] = SGL_MAX_DRAW_BUFFERS; return 1;
     case GL_MAX_RENDERBUFFER_SIZE_EXT: v[0] = SGL_MAX_RENDERBUFFER_SIZE; return 1;
     default: break;
   }

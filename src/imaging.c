@@ -466,6 +466,8 @@ void sgl_imaging_keep_size(sgl_context *c, GLfloat *px, int w, int h) {
  * complete. */
 static GLfloat *read_floats(sgl_context *c, int x, int y, int w, int h) {
   GLfloat *f;
+  const uint32_t *src;
+  long pitch;
   int i, j;
   if (!sgl_fb_ready(c)) return NULL;
   f = (GLfloat *)malloc((size_t)w * h * 16 + 16);
@@ -474,13 +476,14 @@ static GLfloat *read_floats(sgl_context *c, int x, int y, int w, int h) {
     return NULL;
   }
   sgl_be_wait(c);
+  src = sgl_read_color(c, &pitch);
   for (j = 0; j < h; j++)
     for (i = 0; i < w; i++) {
       int px = x + i, py = y + j;
       uint32_t v = 0;
       GLfloat *o = f + ((size_t)j * w + i) * 4;
-      if (c->color && px >= 0 && py >= 0 && px < c->width && py < c->height)
-        v = c->color[(long)(c->height - 1 - py) * c->rowpixels + px];
+      if (src && px >= 0 && py >= 0 && px < c->width && py < c->height)
+        v = src[(long)(c->height - 1 - py) * pitch + px];
       o[0] = ((v >> 16) & 0xFF) / 255.0f;
       o[1] = ((v >> 8) & 0xFF) / 255.0f;
       o[2] = (v & 0xFF) / 255.0f;

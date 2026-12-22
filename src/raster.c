@@ -132,6 +132,7 @@ typedef struct frag {
   int write_color;              /* some color is written */
   int logic;                    /* the logical operation is on */
   int srgb;                     /* GL_FRAMEBUFFER_SRGB_EXT: the pixels are sRGB */
+  int mrt;                      /* c->mrt: the draw buffers after 0 (glDrawBuffers) */
   GLenum logic_op;
   int index_mode;               /* color index mode: rgba[0] is the index */
   uint32_t imask;               /* the index bits that can change */
@@ -374,7 +375,8 @@ static void setup_frag(frag *f, sgl_context *c) {
   f->keep = (a->color_mask[3] ? 0 : 0xFF000000u) | (a->color_mask[0] ? 0 : 0x00FF0000u) |
             (a->color_mask[1] ? 0 : 0x0000FF00u) | (a->color_mask[2] ? 0 : 0x000000FFu);
   f->masked = f->keep != 0;
-  f->write_color = f->keep != 0xFFFFFFFFu && a->draw_buffer != GL_NONE;
+  f->mrt = c->index_mode ? 0 : c->mrt;
+  f->write_color = f->keep != 0xFFFFFFFFu && (a->draw_buffers[0] != GL_NONE || f->mrt);
   f->ntex = 0;
   f->combine = 0;
   f->count = c->query ? &c->query->result : NULL;
@@ -388,7 +390,7 @@ static void setup_frag(frag *f, sgl_context *c) {
     f->alpha_test = 0;
     f->index_max = c->index_max;
     f->imask = a->index_mask & c->index_max;
-    f->write_color = f->imask != 0 && a->draw_buffer != GL_NONE;
+    f->write_color = f->imask != 0 && a->draw_buffers[0] != GL_NONE;
     f->logic = a->enabled[SGL_INDEX_LOGIC_OP] && a->logic_op != GL_COPY;
     f->fog_index = (int)(a->fog_index + 0.5f);
   } else {
@@ -1017,6 +1019,27 @@ static inline void finish(const frag *f, uint32_t *px, int rgba[4], int fogf) {
   *px = out;
 }
 
+/* Writes the color rgba of a fragment at row (from the top) and x to the
+ * draw buffers after 0 (glDrawBuffers into a framebuffer object): the
+ * same color goes to each, with its own blending. */
+static void write_more(const frag *f, long row, int x, const int rgba[4], int fogf) {
+  const sgl_context *c = f->c;
+  int k;
+  for (k = 1; k < f->mrt && k < SGL_MAX_DRAW_BUFFERS; k++) {
+    int v[4];
+    if (!c->mrt_color[k]) continue;
+    memcpy(v, rgba, sizeof v);
+    finish(f, c->mrt_color[k] + row * c->mrt_rowpixels[k] + x, v, fogf);
+  }
+}
+
+/* Writes the color rgba of a fragment to the pixel px of draw buffer 0,
+ * at row (from the top) and x, and to the other draw buffers. */
+static inline void write_rgba(const frag *f, uint32_t *px, long row, int x, int rgba[4], int fogf) {
+  if (f->mrt) write_more(f, row, x, rgba, fogf);
+  finish(f, px, rgba, fogf);
+}
+
 /* Runs the operations after the depth test on a fragment of color index
  * mode and writes it to the pixel px: fog, the logical operation and the
  * index mask. idx is the index; fogf is the fog factor 0 to 255. */
@@ -1489,7 +1512,7 @@ static void span(const frag *f, const tri *t, int y, int xs, int xe) {
     apply_cov(f, rgba);
     if (f->alpha_test && !compare(f->afunc, (uint32_t)rgba[3], (uint32_t)f->aref)) goto next;
     if (f->late_z && !test_z(f, di, (uint32_t)z)) goto next;
-    if (f->write_color) finish(f, cp, rgba, col(fg));
+    if (f->write_color) write_rgba(f, cp, row, xs + x, rgba, col(fg));
   next:
     z += dz;
     r += dr;
@@ -1541,6 +1564,7 @@ typedef struct fpstate {
   GLfloat grad[SGL_MAX_TEXTURE_UNITS][6];
   fptex tex[SGL_MAX_TEXTURE_UNITS][5];
   int derivs;                   /* the program has dFdx or dFdy */
+  int data_out;                 /* the program writes gl_FragData[1] and more */
 } fpstate;
 
 /* Gives the texture object of unit u for a texture target (SGL_TT_) of
@@ -1674,6 +1698,7 @@ static int fp_setup(fpstate *s, sgl_context *c) {
   s->depth_out = sgl_program_writes(c->fp, SGL_FP_OUT_DEPTH);
   s->fog_mode = sgl_program_fog(c->fp);
   s->derivs = sgl_program_derivs(c->fp);
+  s->data_out = SGL_MAX_DRAW_BUFFERS > 1 && sgl_program_writes(c->fp, SGL_FP_OUT_DATA1);
   s->f.fog = s->fog_mode != 0;
   s->reads = 0;
   for (k = 0; k < SGL_FP_INPUTS; k++)
@@ -1750,7 +1775,21 @@ static void fp_fragment(fpstate *s, int x, int y, GLfloat z, GLfloat (*in)[4], G
   apply_cov(f, rgba);
   if (f->alpha_test && !compare(f->afunc, (uint32_t)rgba[3], (uint32_t)f->aref)) return;
   if (!test_z(f, di, (uint32_t)fix(z * (GLfloat)SGL_Z_MAX))) return;
-  if (f->write_color) finish(f, c->color + row * c->rowpixels + x, rgba, fogf);
+  if (!f->write_color) return;
+  if (f->mrt && s->data_out) {
+    /* gl_FragData: each draw buffer has its own color. */
+    int k, j;
+    for (k = 1; k < f->mrt && k < SGL_MAX_DRAW_BUFFERS; k++) {
+      int v[4];
+      if (!c->mrt_color[k]) continue;
+      for (j = 0; j < 4; j++) v[j] = (int)(sgl_clamp01(out[SGL_FP_OUT_COLOR + k][j]) * 255.0f + 0.5f);
+      apply_cov(f, v);
+      finish(f, c->mrt_color[k] + row * c->mrt_rowpixels[k] + x, v, fogf);
+    }
+    finish(f, c->color + row * c->rowpixels + x, rgba, fogf);
+  } else {
+    write_rgba(f, c->color + row * c->rowpixels + x, row, x, rgba, fogf);
+  }
 }
 
 /* Writes one fragment of a pixel rectangle with the fragment program of
@@ -2340,7 +2379,7 @@ void sgl_raster_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *
   /* A triangle of one color with no test and no operation on the
    * fragments is a fill of each span with one value. */
   if (!f.aa && !t.smooth && !f.ntex && !f.depth_test && !f.stencil && !f.blend && !f.alpha_test && !f.fog &&
-      !f.masked && f.write_color && !f.stipple && !f.logic && !f.srgb &&
+      !f.masked && f.write_color && !f.stipple && !f.logic && !f.srgb && !f.mrt &&
       (!f.index_mode || f.imask == f.index_max)) {
     if (f.index_mode) {
       value = (uint32_t)(t.flat[0] < 0 ? 0 : t.flat[0]) & f.index_max;
@@ -2484,7 +2523,7 @@ static void plot(const frag *f, const tri *t, int x, int y, uint32_t z, const in
   apply_cov(f, rgba);
   if (f->alpha_test && !compare(f->afunc, (uint32_t)rgba[3], (uint32_t)f->aref)) return;
   if (f->late_z && !test_z(f, di, z)) return;
-  if (f->write_color) finish(f, c->color + row * c->rowpixels + x, rgba, fogf);
+  if (f->write_color) write_rgba(f, c->color + row * c->rowpixels + x, row, x, rgba, fogf);
 }
 
 /* Fills the texture state of a point or a line from the context: the

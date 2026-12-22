@@ -291,7 +291,7 @@ static int can_draw(w3d_state *s, sgl_context *c, int kind) {
     return 0;
   if (kind == 2 && (!(s->features & F_POINT) || a->enabled[SGL_POINT_SMOOTH])) return 0;
   if (kind == 0 && (a->enabled[SGL_POLYGON_STIPPLE] || a->enabled[SGL_POLYGON_SMOOTH])) return 0;
-  if (a->enabled[SGL_STENCIL_TEST] || a->draw_buffer == GL_NONE) return 0;
+  if (a->enabled[SGL_STENCIL_TEST] || a->draw_buffers[0] == GL_NONE) return 0;
   if (a->enabled[SGL_FOG] && !(s->features & F_BLEND)) return 0;
   if (a->enabled[SGL_COLOR_LOGIC_OP] && a->logic_op != GL_COPY) return 0;
   if (!a->color_mask[0] || !a->color_mask[1] || !a->color_mask[2] || !a->color_mask[3]) return 0;

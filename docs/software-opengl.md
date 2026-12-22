@@ -72,8 +72,8 @@ OpenGL 1.2 and GLSL 1.10. It exports the OpenGL 1.1 functions, as
     `glBlendFuncSeparateEXT`)
   - `GL_EXT_blend_equation_separate` (`glBlendEquationSeparateEXT`)
   - `GL_ARB_draw_buffers` and `GL_ATI_draw_buffers`
-    (`glDrawBuffersARB`). There is one color output:
-    `GL_MAX_DRAW_BUFFERS_ARB` is 1.
+    (`glDrawBuffersARB`). There are 4 color outputs into a
+    framebuffer object, and 1 into the window.
   - `GL_EXT_stencil_wrap` and `GL_EXT_texture_lod_bias`
   - `GL_SGIS_generate_mipmap`
   - `GL_ARB_depth_texture` and `GL_ARB_shadow`
@@ -781,12 +781,31 @@ A framebuffer has three attachment points:
 
 | Attachment | Images that softgl can draw into |
 | --- | --- |
-| `GL_COLOR_ATTACHMENT0_EXT` | An RGB or RGBA texture level (1D, 2D, rectangle, a cube map face, or an image of a 3D texture), or an RGB or RGBA renderbuffer. |
+| `GL_COLOR_ATTACHMENT0_EXT` to `GL_COLOR_ATTACHMENT3_EXT` | An RGB or RGBA texture level (1D, 2D, rectangle, a cube map face, or an image of a 3D texture), or an RGB or RGBA renderbuffer. |
 | `GL_DEPTH_ATTACHMENT_EXT` | A depth texture level (1D or 2D), or a depth renderbuffer. |
 | `GL_STENCIL_ATTACHMENT_EXT` | A stencil renderbuffer (`GL_STENCIL_INDEX1_EXT` to `GL_STENCIL_INDEX16_EXT`; it keeps 8 bits). |
 
-There is one color attachment (`GL_MAX_COLOR_ATTACHMENTS_EXT` is 1). A
-renderbuffer can be up to 4096 x 4096 pixels.
+There are 4 color attachments (`GL_MAX_COLOR_ATTACHMENTS_EXT` and
+`GL_MAX_DRAW_BUFFERS` are 4; a build can set `SGL_MAX_DRAW_BUFFERS`
+from 1 to 16). A renderbuffer can be up to 4096 x 4096 pixels.
+
+Multiple draw buffers (`glDrawBuffers`):
+
+- Each draw buffer is a color attachment or `GL_NONE`. An attachment
+  can be in the list one time only. The window has one color buffer:
+  only draw buffer 0 can name it.
+- `gl_FragColor`, `result.color` and the fixed function write the same
+  color to each draw buffer. `gl_FragData[i]` writes draw buffer i.
+- The depth test, the stencil test and the alpha test occur one time
+  for the fragment. The alpha test uses the alpha of draw buffer 0.
+  Blending, the logical operation and the color mask occur for each
+  draw buffer, with its own pixel.
+- `glClear` clears each draw buffer.
+- `glReadBuffer` selects the attachment that `glReadPixels`,
+  `glCopyPixels`, `glCopyTexImage*` and the imaging copies read.
+  `glAccum` reads and writes draw buffer 0.
+- Each draw buffer after 0 adds the time of blending and of the write
+  to each fragment.
 
 How softgl draws into the images:
 
@@ -1109,7 +1128,9 @@ values that OpenGL gives back:
   the errors, the drawing into a texture (also a cube map face and an
   image of a 3D texture), the color, depth and stencil renderbuffers,
   a depth texture as a shadow map, the status of a framebuffer,
-  `glGenerateMipmapEXT`, a deleted attachment and the return to the
+  `glGenerateMipmapEXT`, a deleted attachment, multiple draw buffers
+  (the clear, the fixed function, blending, `gl_FragData`,
+  `glReadBuffer`, `glPushAttrib` and the status) and the return to the
   window. The output is `PASS softgl fbo`.
 - `tests/pbo.c`: the pixel buffer objects: the images from the unpack
   buffer and into the pack buffer, the errors, display lists and the
@@ -1177,8 +1198,7 @@ In clang-retro MFC:
 - There is no multisample buffer. Thus multisample antialiasing has
   no effect.
 - There is no compressed format for 1D and 3D textures.
-- A framebuffer object has one color attachment, and no packed
-  depth-stencil format.
+- A framebuffer object has no packed depth-stencil format.
 - A depth texture is 1D or 2D: a 3D texture or a cube map with a depth
   format is not permitted, as in OpenGL 1.4.
 - Pixel rectangles (`glDrawPixels`, `glBitmap`) are not textured by

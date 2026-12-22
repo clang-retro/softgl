@@ -48,7 +48,7 @@ The status words are:
 | 1.4 | Depth textures, shadows, generated mipmaps, LOD bias | Done | |
 | 1.4 | Stencil wrap, mirrored repeat | Done | |
 | 1.5 | Buffer objects, occlusion queries, shadow functions | Done | `tests/gl15.c` |
-| 2.0 | Separate blend equations, `glDrawBuffers`, separate stencil, point sprites, any texture size | Done | `tests/gl20.c`. `GL_MAX_DRAW_BUFFERS` is 1. |
+| 2.0 | Separate blend equations, `glDrawBuffers`, separate stencil, point sprites, any texture size | Done | `tests/gl20.c`, `tests/fbo.c`. `GL_MAX_DRAW_BUFFERS` is 4 (in a framebuffer object). |
 | 2.0 | GLSL 1.10, shader and program objects | Done | `tests/glsl.c`. Derivatives, noise and vertex textures. Refer to "GLSL" in `software-opengl.md`. |
 
 ## GLU
@@ -118,7 +118,7 @@ These extensions are in the extension string.
 | `GL_ARB_imaging`, `GL_SGI_color_table`, `GL_SGI_color_matrix`, `GL_EXT_convolution`, `GL_EXT_histogram` | Done | Refer to the imaging subset above. |
 | `GL_ARB_vertex_program` | Done | `tests/vprog.c`. All the instructions, the parameters, the state bindings, the generic attributes, 8 program matrices, two-sided color and the point size. Refer to "ARB programs" in `software-opengl.md`. |
 | `GL_ARB_fragment_program` | Done | `tests/fprog.c`. All the instructions, `KIL`, `result.depth` and the fog options. Also for `glDrawPixels`, `glCopyPixels` and `glBitmap`. |
-| `GL_EXT_framebuffer_object` | Done | `tests/fbo.c`. One color attachment. Textures and renderbuffers. Refer to "Framebuffer objects" in `software-opengl.md`. |
+| `GL_EXT_framebuffer_object` | Done | `tests/fbo.c`. 4 color attachments. Textures and renderbuffers. Refer to "Framebuffer objects" in `software-opengl.md`. |
 | `GL_ARB_pixel_buffer_object` | Done | `tests/pbo.c`. All the pixel commands that read or write an image. |
 | `GL_NV_register_combiners`, `GL_NV_register_combiners2` | Done | `tests/combiners.c`. 8 general stages and the constants of each stage. Refer to "Vendor shader extensions" in `software-opengl.md`. |
 | `GL_NV_vertex_program`, `GL_NV_vertex_program1_1` | Partial | `tests/nvvp.c`. The programs, the vertex state programs, the tracked matrices and the attribute arrays. There are no evaluator maps of the vertex attributes. |
