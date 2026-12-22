@@ -110,9 +110,9 @@ OpenGL ES 2.0 is a part of OpenGL 2.0 with some functions that OpenGL
 (`GL_ARB_ES2_compatibility`):
 
 - `glGetShaderPrecisionFormat` gives a range of 2^127 and a precision
-  of 23 bits for each float precision, and a range of 2^24 and a
-  precision of 0 for each int precision. All values are floats of 32
-  bits.
+  of 23 bits for each float precision: a float has 32 bits. For each
+  int precision, it gives a range of 31 and 30 (-2^31 to 2^31 - 1) and
+  a precision of 0: an int has 32 bits.
 - `glReleaseShaderCompiler` does nothing.
 - `glShaderBinary` gives `GL_INVALID_ENUM`, because softgl has no shader
   binary formats (`GL_NUM_SHADER_BINARY_FORMATS` is 0).

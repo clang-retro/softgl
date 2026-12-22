@@ -322,17 +322,46 @@ static void emit(gen *g, int op, dst_op d, src_op a, src_op b, src_op c) {
 static void emit1(gen *g, int op, dst_op d, src_op a) { emit(g, op, d, a, sk(0), sk(0)); }
 static void emit2(gen *g, int op, dst_op d, src_op a, src_op b) { emit(g, op, d, a, b, sk(0)); }
 
-/* Adds a function instruction (OP_FN1 or OP_FN2) with function fn. */
-static void emit_fn(gen *g, int fn, dst_op d, src_op a, src_op b, int two) {
+/* Adds instruction op with the unit unit and the sources a and b. */
+static void emit_unit(gen *g, int op, int unit, dst_op d, src_op a, src_op b) {
   inst x;
   memset(&x, 0, sizeof x);
-  x.op = (uint8_t)(two ? OP_FN2 : OP_FN1);
-  x.unit = (uint8_t)fn;
+  x.op = (uint8_t)op;
+  x.unit = (uint8_t)unit;
   x.d = d;
   x.s[0] = a;
   x.s[1] = b;
   x.s[2] = sk(0);
   push(g, &x, 0);
+}
+
+/* Adds a function instruction (OP_FN1 or OP_FN2) with function fn. */
+static void emit_fn(gen *g, int fn, dst_op d, src_op a, src_op b, int two) {
+  emit_unit(g, two ? OP_FN2 : OP_FN1, fn, d, a, b);
+}
+
+/* Adds an integer instruction (OP_IOP1 or OP_IOP2) with function iop. */
+static void emit_iop(gen *g, int iop, dst_op d, src_op a, src_op b) {
+  emit_unit(g, iop < IOP_ADD ? OP_IOP1 : OP_IOP2, iop, d, a, b);
+}
+
+/* Tells if base is int or uint: its registers hold 32 bits, not a
+ * float value (see IOP_ in progir.h). */
+static int is_int_base(int base) { return base == B_INT || base == B_UINT; }
+
+/* Changes the bools (1 or 0) of register reg with mask into int masks
+ * of all bits (-1 or 0), in place. */
+static void int_mask(gen *g, int reg, int mask) {
+  src_op s;
+  memset(&s, 0, sizeof s);
+  s.file = RF_TEMP;
+  s.index = (int16_t)reg;
+  s.swz[0] = 0;
+  s.swz[1] = 1;
+  s.swz[2] = 2;
+  s.swz[3] = 3;
+  emit_iop(g, IOP_F2I, dst(RF_TEMP, reg, mask), s, sk(0));
+  emit_iop(g, IOP_NEG, dst(RF_TEMP, reg, mask), s, sk(0));
 }
 
 /* Adds a jump (OP_JMP, or OP_JZ on the x of cond). Gives its place, for
@@ -414,15 +443,26 @@ static src_op skv(gen *g, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
 /* Gives a source operand of the constant s in all the components. */
 static src_op sks(gen *g, GLfloat s) { return skv(g, s, s, s, s); }
 
+/* Gives a source operand of the int constant s in all the components. */
+static src_op ski(gen *g, int32_t s) {
+  GLfloat v[4];
+  opnd o;
+  int i;
+  for (i = 0; i < 4; i++) memcpy(&v[i], &s, sizeof s);
+  o = mk_opnd(RF_PARAM, const_param(g, v), ty(B_INT, 4, 1));
+  return sv(&o, 4);
+}
+
 /* Gives the operand of a constant node. */
 static opnd const_opnd(gen *g, const glsl_node *n) {
   const glsl_type *t = &n->type;
   int c, base = -1;
   for (c = 0; c < t->cols; c++) {
     GLfloat v[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    int r, k;
+    int k;
     sgl_param p;
-    for (r = 0; r < t->rows; r++) v[r] = n->value[c * t->rows + r];
+    /* A copy of the bits: an int keeps its value. */
+    memcpy(v, n->value + c * t->rows, (size_t)t->rows * sizeof(GLfloat));
     if (t->cols == 1) {
       base = const_param(g, v);
       break;
@@ -654,8 +694,8 @@ static opnd uniform_storage(gen *g, const glsl_symbol *s) {
     if (s->init) {
       /* GLSL 1.20: the initializer. A matrix has a column in each
        * register. */
-      int rows = s->type.rows, k;
-      for (k = 0; k < rows; k++) p.v[k] = s->init[i * rows + k];
+      int rows = s->type.rows;
+      memcpy(p.v, s->init + i * rows, (size_t)rows * sizeof(GLfloat)); /* the bits of an int */
     }
     add_param(g, &p);
   }
@@ -835,7 +875,18 @@ static opnd rv(gen *g, opnd o) {
     m = new_temp(g, ty(B_FLOAT, 4, 1));
     r = new_temp(g, o.type);
     emit2(g, OP_SEQ, dst(RF_TEMP, m.index, mask_n(o.vn)), sc(&idx, 0), skv(g, 0.0f, 1.0f, 2.0f, 3.0f));
-    {
+    if (is_int_base(o.type.base)) {
+      /* An int: the OR of the components AND the mask of all bits. */
+      src_op x = sv(&m, 4);
+      int_mask(g, m.index, mask_n(o.vn));
+      emit_iop(g, IOP_AND, dst(RF_TEMP, m.index, mask_n(o.vn)), sv(&m, o.vn), sv(&vec, o.vn));
+      x.swz[0] = x.swz[1] = x.swz[2] = x.swz[3] = 0;
+      emit1(g, OP_MOV, dst(RF_TEMP, r.index, 1), x);
+      for (; o.vn > 1; o.vn--) {
+        x.swz[0] = x.swz[1] = x.swz[2] = x.swz[3] = (uint8_t)(o.vn - 1);
+        emit_iop(g, IOP_OR, dst(RF_TEMP, r.index, 1), sc(&r, 0), x);
+      }
+    } else {
       src_op a = sv(&m, 4), b = sv(&vec, o.vn);
       if (o.vn < 4) a.swz[3] = SWZ_ZERO;
       if (o.vn < 3) a.swz[2] = SWZ_ZERO;
@@ -863,7 +914,18 @@ static void store(gen *g, opnd p, opnd v) {
     m = new_temp(g, ty(B_FLOAT, 4, 1));
     nv = new_temp(g, vec.type);
     emit2(g, OP_SEQ, dst(RF_TEMP, m.index, 0xF), sc(&idx, 0), skv(g, 0.0f, 1.0f, 2.0f, 3.0f));
-    emit(g, OP_LRP, dst(RF_TEMP, nv.index, mask_n(p.vn)), sv(&m, 4), sc(&v, 0), sv(&cur, p.vn));
+    if (is_int_base(p.type.base)) {
+      /* An int: (v AND mask) OR (cur AND NOT mask), with a mask of all
+       * bits. */
+      opnd keep = new_temp(g, vec.type);
+      int_mask(g, m.index, 0xF);
+      emit_iop(g, IOP_NOT, dst(RF_TEMP, keep.index, 0xF), sv(&m, 4), sk(0));
+      emit_iop(g, IOP_AND, dst(RF_TEMP, keep.index, mask_n(p.vn)), sv(&keep, p.vn), sv(&cur, p.vn));
+      emit_iop(g, IOP_AND, dst(RF_TEMP, nv.index, mask_n(p.vn)), sv(&m, p.vn), sc(&v, 0));
+      emit_iop(g, IOP_OR, dst(RF_TEMP, nv.index, mask_n(p.vn)), sv(&nv, p.vn), sv(&keep, p.vn));
+    } else {
+      emit(g, OP_LRP, dst(RF_TEMP, nv.index, mask_n(p.vn)), sv(&m, 4), sc(&v, 0), sv(&cur, p.vn));
+    }
     store(g, vec, nv);
     return;
   }
@@ -931,6 +993,14 @@ static opnd copy(gen *g, opnd v) {
   return t;
 }
 
+/* Gives the value of the index node i (an int or a uint) as a float
+ * value in a new temporary, for OP_ARL and the masks of a component. */
+static opnd index_value(gen *g, glsl_node *i) {
+  opnd iv = value(g, i), f = new_temp(g, ty(B_FLOAT, 1, 1));
+  emit_iop(g, i->type.base == B_UINT ? IOP_U2F : IOP_I2F, dst(RF_TEMP, f.index, 1), sc(&iv, 0), sk(0));
+  return f;
+}
+
 /* Gives the place of an element of a (an array, a matrix or a vector)
  * with index node i. */
 static opnd index_opnd(gen *g, opnd a, glsl_node *i) {
@@ -950,12 +1020,11 @@ static opnd index_opnd(gen *g, opnd a, glsl_node *i) {
     /* A component of a vector. */
     et = ty(t->base, 1, 1);
     if (i->is_const) {
-      a.swz[0] = a.swz[(int)i->value[0]];
+      a.swz[0] = a.swz[glsl_const_int(i, 0)];
       a.type = et;
       return a;
     } else {
-      opnd iv = value(g, i), c = new_temp(g, ty(B_FLOAT, 1, 1));
-      emit1(g, OP_MOV, dst(RF_TEMP, c.index, 1), sc(&iv, 0));
+      opnd c = index_value(g, i);
       a.vn = t->rows;
       a.cdyn = c.index;
       a.type = et;
@@ -963,7 +1032,7 @@ static opnd index_opnd(gen *g, opnd a, glsl_node *i) {
     }
   }
   if (i->is_const) {
-    a.index += (int)i->value[0] * stride;
+    a.index += glsl_const_int(i, 0) * stride;
   } else if (a.file == RF_SAMPLER) {
     link_error(g->L, "an array of samplers needs a constant index");
   } else {
@@ -974,7 +1043,7 @@ static opnd index_opnd(gen *g, opnd a, glsl_node *i) {
       a = copy(g, a);
       a.type = whole;
     }
-    iv = value(g, i);
+    iv = index_value(g, i);
     d = new_temp(g, ty(B_FLOAT, 1, 1));
     if (a.dyn >= 0) {
       opnd old = mk_opnd(RF_TEMP, a.dyn, ty(B_FLOAT, 1, 1));
@@ -1088,42 +1157,24 @@ static opnd multiply(gen *g, opnd a, opnd b, glsl_type t) {
   return per_comp(g, OP_MUL, a, b, t);
 }
 
-/* Applies function fn of one value to the components of the
- * temporary r of type t, in place. */
-static void fn_in_place(gen *g, int fn, opnd r, const glsl_type *t) {
-  int n = comps(t);
-  emit_fn(g, fn, dst(RF_TEMP, r.index, mask_n(n)), sv(&r, n), sk(0), 0);
-}
-
-/* Gives a op b for the integer operators of GLSL 1.30 (%, &, |, ^, <<
- * and >>) on values of type t. A scalar b goes to each component. */
+/* Gives a op b for the operators of int and uint values of type t (a
+ * scalar or a vector). A scalar operand goes to each component. */
 static opnd int_op(gen *g, int op, opnd a, opnd b, glsl_type t) {
-  int fn = op == TK_PERCENT ? FN_REM : op == TK_AMP ? FN_AND : op == TK_BAR ? FN_OR : op == TK_CARET ? FN_XOR
-           : op == TK_SHL ? FN_SHL : FN_SHR;
   int n = comps(&t);
   opnd r = new_temp(g, t);
-  if (t.base == B_UINT) fn += FN_UAND - FN_AND;
-  emit_fn(g, fn, dst(RF_TEMP, r.index, mask_n(n)), sv(&a, n), sv(&b, n), 1);
+  emit_iop(g, glsl_int_iop(op, t.base), dst(RF_TEMP, r.index, mask_n(n)), sv(&a, n), sv(&b, n));
   return r;
 }
 
 /* Gives a op b for the arithmetic operators. */
 static opnd arith(gen *g, int op, opnd a, opnd b, glsl_type t) {
-  opnd r;
+  if (is_int_base(t.base)) return int_op(g, op, a, b, t);
   switch (op) {
-    case TK_PLUS: r = per_comp(g, OP_ADD, a, b, t); break;
-    case TK_MINUS: r = per_comp(g, OP_SUB, a, b, t); break;
-    case TK_STAR: r = multiply(g, a, b, t); break;
-    case TK_SLASH:
-      r = per_comp(g, OP_DIV, a, b, t);
-      /* An int division cuts toward 0. */
-      if (t.base == B_INT || t.base == B_UINT) fn_in_place(g, FN_TRUNC, r, &t);
-      return r;
-    default: return int_op(g, op, a, b, t);
+    case TK_PLUS: return per_comp(g, OP_ADD, a, b, t);
+    case TK_MINUS: return per_comp(g, OP_SUB, a, b, t);
+    case TK_STAR: return multiply(g, a, b, t);
+    default: /* TK_SLASH */ return per_comp(g, OP_DIV, a, b, t);
   }
-  /* A uint keeps its value modulo 2^32. */
-  if (t.base == B_UINT) fn_in_place(g, FN_UWRAP, r, &t);
-  return r;
 }
 
 /* Adds the number of components where a and b (of the same type) are
@@ -1156,7 +1207,11 @@ static void add_differ(gen *g, int sum, opnd a, opnd b) {
   {
     opnd d = new_temp(g, ty(B_FLOAT, 4, 1));
     int n = comps(t);
-    emit2(g, OP_SNE, dst(RF_TEMP, d.index, mask_n(n)), sv(&a, n), sv(&b, n));
+    /* An int compares its bits. */
+    if (is_int_base(t->base))
+      emit_iop(g, IOP_NE, dst(RF_TEMP, d.index, mask_n(n)), sv(&a, n), sv(&b, n));
+    else
+      emit2(g, OP_SNE, dst(RF_TEMP, d.index, mask_n(n)), sv(&a, n), sv(&b, n));
     dot(g, d.index, 0, sv(&d, 4), sk(1), n);
     emit2(g, OP_ADD, dst(RF_TEMP, sum, 1), sc(&so, 0), sc(&d, 0));
   }
@@ -1180,9 +1235,13 @@ static opnd binary(gen *g, glsl_node *n) {
       return arith(g, n->op, a, b, n->type);
     case TK_LT: case TK_GT: case TK_LE: case TK_GE: {
       static const int ops[4] = {OP_SLT, OP_SGT, OP_SLE, OP_SGE};
+      static const int iops[4] = {IOP_LT, IOP_GT, IOP_LE, IOP_GE};
       int k = n->op == TK_LT ? 0 : n->op == TK_GT ? 1 : n->op == TK_LE ? 2 : 3;
       r = new_temp(g, n->type);
-      emit2(g, ops[k], dst(RF_TEMP, r.index, 1), sc(&a, 0), sc(&b, 0));
+      if (is_int_base(a.type.base)) /* the uint comparison follows the int one */
+        emit_iop(g, iops[k] + (a.type.base == B_UINT), dst(RF_TEMP, r.index, 1), sc(&a, 0), sc(&b, 0));
+      else
+        emit2(g, ops[k], dst(RF_TEMP, r.index, 1), sc(&a, 0), sc(&b, 0));
       return r;
     }
     case TK_EQ: case TK_NE: {
@@ -1221,14 +1280,18 @@ static opnd logic(gen *g, glsl_node *n) {
  * register d with mask. */
 static void convert(gen *g, int from, int to, int d, int mask) {
   opnd t = mk_opnd(RF_TEMP, d, ty(B_FLOAT, 4, 1));
-  if (from == to) return;
-  if (to == B_BOOL)
-    emit2(g, OP_SNE, dst(RF_TEMP, d, mask), sv(&t, 4), sk(0));
-  else if ((to == B_INT || to == B_UINT) && from == B_FLOAT)
-    emit_fn(g, FN_TRUNC, dst(RF_TEMP, d, mask), sv(&t, 4), sk(0), 0);
-  /* GLSL 1.30: an int and a uint keep their bits. */
-  if (to == B_UINT && from == B_INT) emit_fn(g, FN_ITOU, dst(RF_TEMP, d, mask), sv(&t, 4), sk(0), 0);
-  if (to == B_INT && from == B_UINT) emit_fn(g, FN_UTOI, dst(RF_TEMP, d, mask), sv(&t, 4), sk(0), 0);
+  dst_op dd = dst(RF_TEMP, d, mask);
+  /* An int and a uint keep their bits (GLSL 1.30); a bool is a float
+   * value 1 or 0. */
+  if (from == to || (is_int_base(from) && is_int_base(to)) || (from == B_BOOL && to == B_FLOAT)) return;
+  if (to == B_BOOL && from == B_FLOAT)
+    emit2(g, OP_SNE, dd, sv(&t, 4), sk(0));
+  else if (to == B_BOOL)
+    emit_iop(g, IOP_I2B, dd, sv(&t, 4), sk(0));
+  else if (is_int_base(to))
+    emit_iop(g, to == B_UINT ? IOP_F2U : IOP_F2I, dd, sv(&t, 4), sk(0));
+  else
+    emit_iop(g, from == B_UINT ? IOP_U2F : IOP_I2F, dd, sv(&t, 4), sk(0));
 }
 
 /* Gives the value of a constructor. */
@@ -1325,10 +1388,12 @@ static opnd incdec(gen *g, glsl_node *n) {
   int c, rows = comps(&cur.type);
   if (post) old = copy(g, cur);
   nv = new_temp(g, cur.type);
-  for (c = 0; c < cur.type.cols; c++)
-    emit2(g, add ? OP_ADD : OP_SUB, dst(RF_TEMP, nv.index + c, mask_n(rows)),
-          cur.type.cols > 1 ? sreg(&old, c) : sv(&old, rows), sk(1));
-  if (cur.type.base == B_UINT) fn_in_place(g, FN_UWRAP, nv, &cur.type);
+  if (is_int_base(cur.type.base))
+    emit_iop(g, add ? IOP_ADD : IOP_SUB, dst(RF_TEMP, nv.index, mask_n(rows)), sv(&old, rows), ski(g, 1));
+  else
+    for (c = 0; c < cur.type.cols; c++)
+      emit2(g, add ? OP_ADD : OP_SUB, dst(RF_TEMP, nv.index + c, mask_n(rows)),
+            cur.type.cols > 1 ? sreg(&old, c) : sv(&old, rows), sk(1));
   store_new(g, p, nv, mark);
   return post ? old : p;
 }
@@ -1471,12 +1536,52 @@ static void tex_inst(gen *g, int op, int slot, int target, opnd coord, opnd r) {
   push(g, &x, 0);
 }
 
+/* GLSL 1.30: gives textureSize of the sampler a with the level lod (an
+ * int), of type t. */
+static opnd texture_size(gen *g, opnd a, opnd lod, glsl_type t) {
+  opnd q = new_temp(g, ty(B_FLOAT, 4, 1)), r = new_temp(g, t);
+  emit_iop(g, IOP_I2F, dst(RF_TEMP, q.index, 1), sc(&lod, 0), sk(0));
+  tex_inst(g, OP_TXQ, a.index, a.type.sampler, q, q);
+  emit_iop(g, IOP_F2I, dst(RF_TEMP, r.index, mask_n(t.rows)), sv(&q, t.rows), sk(0));
+  return r;
+}
+
+/* GLSL 1.30: gives texelFetch of the sampler a at the texel p (an int
+ * or an ivec) of level lod (an int). The texel center goes to a sample
+ * of the level with the nearest texel, so no filter changes it. The
+ * layer of an array is not scaled. */
+static opnd texel_fetch(gen *g, opnd a, opnd p, opnd lod, int target) {
+  int n = comps(&p.type), layer = a.type.sampler == SGL_TT_1D_ARRAY ? 1 : a.type.sampler == SGL_TT_2D_ARRAY ? 2 : -1;
+  opnd size = new_temp(g, ty(B_FLOAT, 4, 1)), c = new_temp(g, ty(B_FLOAT, 4, 1)), r = new_temp(g, ty(B_FLOAT, 4, 1));
+  emit_iop(g, IOP_I2F, dst(RF_TEMP, size.index, 1), sc(&lod, 0), sk(0));
+  tex_inst(g, OP_TXQ, a.index, a.type.sampler, size, size);
+  emit_iop(g, IOP_I2F, dst(RF_TEMP, c.index, mask_n(n)), sv(&p, n), sk(0));
+  if (layer >= 0) emit1(g, OP_MOV, dst(RF_TEMP, size.index, 1 << layer), sk(1));
+  emit2(g, OP_ADD, dst(RF_TEMP, c.index, mask_n(n) & ~(layer >= 0 ? 1 << layer : 0)), sv(&c, n), sks(g, 0.5f));
+  emit2(g, OP_DIV, dst(RF_TEMP, c.index, mask_n(n)), sv(&c, n), sv(&size, n));
+  emit_iop(g, IOP_I2F, dst(RF_TEMP, c.index, 8), sc(&lod, 0), sk(0));
+  tex_inst(g, OP_TXL, a.index, target, c, r);
+  return r;
+}
+
 /* Gives the value of a texture function. */
 static opnd texture(gen *g, glsl_node *n, opnd *a, int nargs) {
   int bf = n->op, slot = a[0].index, target = a[0].type.sampler;
   int proj = 0, lod = 0, op = OP_TEX, cn;
-  opnd c = new_temp(g, ty(B_FLOAT, 4, 1)), r = new_temp(g, ty(B_FLOAT, 4, 1));
+  opnd c, r;
+  /* An isampler or a usampler gives the bits of an integer texture. */
+  if (a[0].type.sint) target |= SGL_SAMPLE_RAW;
+  if (bf == BF_TEXTURESIZE) return texture_size(g, a[0], a[1], n->type);
+  if (bf == BF_TEXELFETCH) return texel_fetch(g, a[0], a[1], a[2], target);
+  c = new_temp(g, ty(B_FLOAT, 4, 1));
+  r = new_temp(g, ty(B_FLOAT, 4, 1));
+  /* GLSL 1.30: the result has the type of the function: a shadow
+   * function gives a float (the x), an isampler an ivec4. */
+  if (bf >= BF_TEXTURE) r.type = n->type;
   switch (bf) {
+    case BF_TEXTUREPROJ: proj = 1; break;
+    case BF_TEXTURELOD: lod = 1; break;
+    case BF_TEXTUREPROJLOD: proj = lod = 1; break;
     case BF_TEXTURE1DPROJ: case BF_TEXTURE2DPROJ: case BF_TEXTURE3DPROJ: case BF_SHADOW1DPROJ:
     case BF_SHADOW2DPROJ: proj = 1; break;
     case BF_TEXTURE1DLOD: case BF_TEXTURE2DLOD: case BF_TEXTURE3DLOD: case BF_TEXTURECUBELOD:
@@ -1528,7 +1633,7 @@ static opnd builtin(gen *g, glsl_node *n) {
     else
       a[nargs++] = value(g, x);
   }
-  if (bf >= BF_TEXTURE1D && bf <= BF_SHADOW2DPROJLOD) return texture(g, n, a, nargs);
+  if (bf >= BF_TEXTURE1D && bf <= BF_TEXTURESIZE) return texture(g, n, a, nargs);
   r = new_temp(g, n->type);
   {
     dst_op d = dst(RF_TEMP, r.index, mask_n(rows));
@@ -1692,12 +1797,19 @@ static opnd builtin(gen *g, glsl_node *n) {
           emit2(g, OP_MUL, dst(RF_TEMP, r.index + c, mask_n(n->type.rows)), sv(&a[0], n->type.rows), sc(&a[1], c));
         return r;
       }
-      case BF_LESSTHAN: emit2(g, OP_SLT, d, sv(&a[0], rows), sv(&a[1], rows)); break;
-      case BF_LESSTHANEQUAL: emit2(g, OP_SLE, d, sv(&a[0], rows), sv(&a[1], rows)); break;
-      case BF_GREATERTHAN: emit2(g, OP_SGT, d, sv(&a[0], rows), sv(&a[1], rows)); break;
-      case BF_GREATERTHANEQUAL: emit2(g, OP_SGE, d, sv(&a[0], rows), sv(&a[1], rows)); break;
-      case BF_EQUAL: emit2(g, OP_SEQ, d, sv(&a[0], rows), sv(&a[1], rows)); break;
-      case BF_NOTEQUAL: emit2(g, OP_SNE, d, sv(&a[0], rows), sv(&a[1], rows)); break;
+      case BF_LESSTHAN: case BF_LESSTHANEQUAL: case BF_GREATERTHAN: case BF_GREATERTHANEQUAL: case BF_EQUAL:
+      case BF_NOTEQUAL: {
+        /* In the order of BF_LESSTHAN to BF_NOTEQUAL. An int compares
+         * its bits; the uint comparison follows the int one. */
+        static const int ops[6] = {OP_SLT, OP_SLE, OP_SGT, OP_SGE, OP_SEQ, OP_SNE};
+        static const int iops[6] = {IOP_LT, IOP_LE, IOP_GT, IOP_GE, IOP_EQ, IOP_NE};
+        int k = bf - BF_LESSTHAN;
+        if (is_int_base(a[0].type.base))
+          emit_iop(g, iops[k] + (a[0].type.base == B_UINT && k < 4), d, sv(&a[0], rows), sv(&a[1], rows));
+        else
+          emit2(g, ops[k], d, sv(&a[0], rows), sv(&a[1], rows));
+        break;
+      }
       case BF_ANY: case BF_ALL: {
         opnd t = new_temp(g, ty(B_FLOAT, 1, 1));
         dot(g, t.index, 0, sv(&a[0], 4), sk(1), n0);
@@ -1759,12 +1871,13 @@ static opnd expr(gen *g, glsl_node *n) {
       r = new_temp(g, n->type);
       for (c = 0; c < n->type.cols; c++) {
         src_op s = n->type.cols > 1 ? sreg(&a, c) : sv(&a, rows);
-        if (n->op == TK_MINUS) {
+        if (n->op == TK_MINUS && is_int_base(n->type.base)) {
+          emit_iop(g, IOP_NEG, dst(RF_TEMP, r.index, mask_n(rows)), s, sk(0));
+        } else if (n->op == TK_MINUS) {
           s.neg = 0xF;
           emit1(g, OP_MOV, dst(RF_TEMP, r.index + c, mask_n(rows)), s);
-          if (n->type.base == B_UINT) fn_in_place(g, FN_UWRAP, r, &n->type);
         } else if (n->op == TK_TILDE) {
-          emit_fn(g, n->type.base == B_UINT ? FN_UNOT : FN_NOT, dst(RF_TEMP, r.index, mask_n(rows)), s, sk(0), 0);
+          emit_iop(g, IOP_NOT, dst(RF_TEMP, r.index, mask_n(rows)), s, sk(0));
         } else {
           emit2(g, OP_SEQ, dst(RF_TEMP, r.index, 1), s, sk(0)); /* ! */
         }
@@ -1832,7 +1945,7 @@ static void switch_stmt(gen *g, glsl_node *n) {
     t = new_temp(g, ty(B_BOOL, 1, 1));
     {
       opnd c = value(g, s->a);
-      emit2(g, OP_SNE, dst(RF_TEMP, t.index, 1), sc(&v, 0), sc(&c, 0));
+      emit_iop(g, IOP_NE, dst(RF_TEMP, t.index, 1), sc(&v, 0), sc(&c, 0));
     }
     jumps[k++] = emit_jump(g, OP_JZ, &t);
   }
@@ -2139,6 +2252,12 @@ static void place_attribs(linker *L, sgl_program *p, const glsl_binding *b) {
     if (a->location < 0) link_error(L, "no location is free for attribute '%s'", a->name);
   }
   if (L->errors) return;
+  /* GLSL 1.30: the int and uint attributes, which sgl_program_inputs
+   * converts to bits. */
+  for (a = L->attribs; a; a = a->next) {
+    if (a->type.base == B_INT) p->int_inputs |= 1u << a->location;
+    if (a->type.base == B_UINT) p->uint_inputs |= 1u << a->location;
+  }
   for (i = 0; i < p->ncode; i++) {
     int k;
     for (k = 0; k < 3; k++) {

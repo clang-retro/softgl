@@ -110,6 +110,202 @@ static void test_integers(void) {
   glDeleteProgram(p);
 }
 
+/* Tests that int and uint values are exact on 32 bits: large values,
+ * a hash, and an int with the bits of a signaling NaN through a
+ * uniform, a flat varying, an array with an index that is not a
+ * constant and a function. Green when all are correct. */
+static void test_exact(void) {
+  static const char vs[] =
+      "#version 130\n"
+      "in vec4 pos;\n"
+      "in int ia;\n"
+      "uniform int s;\n"
+      "flat out int sv;\n"
+      "flat out int iav;\n"
+      "void main() { gl_Position = pos; sv = s; iav = ia; }\n";
+  static const char fs[] =
+      "#version 130\n"
+      "uniform int s;\n"
+      "uniform uint hash;\n"
+      "uniform int k;\n"
+      "flat in int sv;\n"
+      "flat in int iav;\n"
+      "out vec4 color;\n"
+      "int same(int x) { return x; }\n"
+      "void main() {\n"
+      "  int bad = 0;\n"
+      "  uint w = 0u - 1u;\n"
+      "  if (w != 0xFFFFFFFFu || int(w) != -1 || w - 0xFFFFFFFEu != 1u) bad |= 1;\n"
+      "  int big = 16777217;\n"
+      "  if (big + 1 != 16777218 || big % 2 != 1 || (big >> 24) != 1) bad |= 2;\n"
+      "  uint h = 2166136261u;\n"
+      "  for (int i = 0; i < 4; i++) { h ^= uint(65 + i); h *= 16777619u; }\n"
+      "  if (h != hash) bad |= 4;\n"
+      "  int a[3];\n"
+      "  a[0] = 0; a[1] = 0; a[2] = 0;\n"
+      "  a[k] = s;\n"
+      "  if (sv != s || a[k] != -5000000 || same(s) != -5000000 || s + 1 != -4999999) bad |= 8;\n"
+      "  ivec3 iv = ivec3(1, 2, 3);\n"
+      "  iv[k - 1] = s;\n"
+      "  if (iv[k - 1] != -5000000 || iv[k] != 3 || iv[k - 2] != 1 || iv.y != s) bad |= 32;\n"
+      "  if (iav != 123456) bad |= 64;\n"
+      "  if (!all(lessThan(ivec2(-3, s), ivec2(-2, 0))) || !all(equal(ivec2(0, -2147483647 - 1), ivec2(0, -2147483647 - 1))) ||\n"
+      "      any(equal(ivec2(0), ivec2(-2147483647 - 1))))\n"
+      "    bad |= 128;\n"
+      "  if (2147483647 + 1 != -2147483647 - 1 || -2147483647 / -1 != 2147483647) bad |= 16;\n"
+      "  color = bad == 0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(float(bad) / 255.0, 0.0, 0.0, 1.0);\n"
+      "}\n";
+  GLuint p, h = 2166136261u;
+  GLint gi = 0;
+  GLuint gu = 0;
+  int i;
+  reset();
+  /* The FNV-1a hash of "ABCD". */
+  for (i = 0; i < 4; i++) {
+    h ^= (GLuint)(65 + i);
+    h *= 16777619u;
+  }
+  p = glCreateProgram();
+  {
+    GLuint v = shader(GL_VERTEX_SHADER, vs), f = shader(GL_FRAGMENT_SHADER, fs);
+    GLint ok = 0;
+    if (!v || !f) {
+      printf("FAIL: shader: %s\n", info);
+      failures++;
+      return;
+    }
+    glAttachShader(p, v);
+    glAttachShader(p, f);
+    glDeleteShader(v);
+    glDeleteShader(f);
+    glBindAttribLocation(p, 0, "pos");
+    glBindAttribLocation(p, 1, "ia");
+    glLinkProgram(p);
+    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok) {
+      glGetProgramInfoLog(p, sizeof info, NULL, info);
+      printf("FAIL: link: %s\n", info);
+      failures++;
+      return;
+    }
+  }
+  /* An int attribute takes the float value of the current attribute. */
+  glVertexAttrib1f(1, 123456.0f);
+  glUseProgram(p);
+  glUniform1i(glGetUniformLocation(p, "s"), -5000000);
+  glUniform1ui(glGetUniformLocation(p, "hash"), h);
+  glUniform1i(glGetUniformLocation(p, "k"), 2);
+  glGetUniformiv(p, glGetUniformLocation(p, "s"), &gi);
+  glGetUniformuiv(p, glGetUniformLocation(p, "hash"), &gu);
+  check("glGetUniformiv of a large int", gi == -5000000);
+  check("glGetUniformuiv of a large uint", gu == h);
+  quad();
+  glUseProgram(0);
+  expect("exact 32-bit integers", 32, 32, 0x00FF00, 0);
+  glDeleteProgram(p);
+}
+
+/* Tests the texture functions of GLSL 1.30: texture, textureProj,
+ * textureLod, texelFetch and textureSize on a mipmapped 2D texture, an
+ * isampler2D and a usampler2D on 32-bit integer textures (exact values),
+ * a shadow sampler, and texelFetch of a layer of a 2D array. Green when
+ * all are correct. */
+static void test_textures(void) {
+  static const char fs[] =
+      "#version 130\n"
+      "uniform sampler2D c;\n"
+      "uniform isampler2D si;\n"
+      "uniform usampler2D su;\n"
+      "uniform sampler2DShadow sh;\n"
+      "uniform sampler2DArray ar;\n"
+      "out vec4 color;\n"
+      "void main() {\n"
+      "  int bad = 0;\n"
+      "  if (textureSize(c, 0) != ivec2(4, 4) || textureSize(c, 1) != ivec2(2, 2) || textureSize(ar, 0) != ivec3(2, 2, 3))\n"
+      "    bad |= 1;\n"
+      "  if (texelFetch(c, ivec2(3, 1), 0) != vec4(1.0, 0.0, 0.0, 1.0) || texelFetch(c, ivec2(1, 0), 1).g != 1.0)\n"
+      "    bad |= 2;\n"
+      "  if (texture(c, vec2(0.875, 0.375)).r != 1.0 || textureLod(c, vec2(0.5), 1.0).g != 1.0 ||\n"
+      "      textureProj(c, vec3(1.75, 0.75, 2.0)).r != 1.0)\n"
+      "    bad |= 4;\n"
+      "  ivec4 i = texelFetch(si, ivec2(0, 0), 0);\n"
+      "  if (i != ivec4(-5000000, 2147483647, -1, 16777217) || texture(si, vec2(0.5)) != i) bad |= 8;\n"
+      "  uvec4 u = texelFetch(su, ivec2(0, 0), 0);\n"
+      "  if (u != uvec4(4294967295u, 4294967294u, 0u, 16777217u)) bad |= 16;\n"
+      "  if (texture(sh, vec3(0.5, 0.5, 0.25)) != 1.0 || texture(sh, vec3(0.5, 0.5, 0.75)) != 0.0) bad |= 32;\n"
+      "  if (texelFetch(ar, ivec3(1, 0, 2), 0) != vec4(0.0, 0.0, 1.0, 1.0)) bad |= 64;\n"
+      "  color = bad == 0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(float(bad) / 255.0, 0.0, 0.0, 1.0);\n"
+      "}\n";
+  static const GLint ints[4] = {-5000000, 2147483647, -1, 16777217};
+  static const GLuint uints[4] = {4294967295u, 4294967294u, 0u, 16777217u};
+  static const GLfloat depth = 0.5f;
+  GLubyte l0[4][4][4], l1[2][2][4], layers[3][2][2][4];
+  GLuint tex[5], p;
+  GLint units = 0;
+  int x, y, z;
+  /* The test needs 4 texture units. */
+  glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
+  if (units < 4) return;
+  reset();
+  /* Level 0: black, with red at texel (3, 1). Level 1: green. */
+  memset(l0, 0, sizeof l0);
+  for (y = 0; y < 4; y++)
+    for (x = 0; x < 4; x++) l0[y][x][3] = 255;
+  l0[1][3][0] = 255;
+  for (y = 0; y < 2; y++)
+    for (x = 0; x < 2; x++) {
+      l1[y][x][0] = l1[y][x][2] = 0;
+      l1[y][x][1] = l1[y][x][3] = 255;
+    }
+  /* The layers: layer 2 is blue. */
+  memset(layers, 0, sizeof layers);
+  for (z = 0; z < 3; z++)
+    for (y = 0; y < 2; y++)
+      for (x = 0; x < 2; x++) {
+        layers[z][y][x][z] = 255;
+        layers[z][y][x][3] = 255;
+      }
+  glGenTextures(5, tex);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, tex[0]);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 4, 4, 0, GL_RGBA, GL_UNSIGNED_BYTE, l0);
+  glTexImage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, l1);
+  glTexImage2D(GL_TEXTURE_2D, 2, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, l1);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glActiveTexture(GL_TEXTURE1);
+  glBindTexture(GL_TEXTURE_2D, tex[1]);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32I, 1, 1, 0, GL_RGBA_INTEGER, GL_INT, ints);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glActiveTexture(GL_TEXTURE2);
+  glBindTexture(GL_TEXTURE_2D, tex[2]);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32UI, 1, 1, 0, GL_RGBA_INTEGER, GL_UNSIGNED_INT, uints);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glActiveTexture(GL_TEXTURE3);
+  glBindTexture(GL_TEXTURE_2D, tex[3]);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT, 1, 1, 0, GL_DEPTH_COMPONENT, GL_FLOAT, &depth);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_R_TO_TEXTURE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D_ARRAY, tex[4]);
+  glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, 2, 2, 3, 0, GL_RGBA, GL_UNSIGNED_BYTE, layers);
+  glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  if (!(p = frag(fs))) return;
+  glUseProgram(p);
+  glUniform1i(glGetUniformLocation(p, "c"), 0);
+  glUniform1i(glGetUniformLocation(p, "si"), 1);
+  glUniform1i(glGetUniformLocation(p, "su"), 2);
+  glUniform1i(glGetUniformLocation(p, "sh"), 3);
+  glUniform1i(glGetUniformLocation(p, "ar"), 0);
+  quad();
+  glUseProgram(0);
+  expect("the texture functions of GLSL 1.30", 32, 32, 0x00FF00, 0);
+  glDeleteProgram(p);
+  glDeleteTextures(5, tex);
+  glActiveTexture(GL_TEXTURE0);
+}
+
 /* Tests switch: fall through, default, break, and continue in a loop. */
 static void test_switch(void) {
   static const char fs[] =
@@ -345,6 +541,8 @@ int main(int argc, char **argv) {
   if (argc > 1) prefix = argv[1];
   ctx = make_context(0);
   test_integers();
+  test_exact();
+  test_textures();
   test_switch();
   test_interpolation();
   test_fragouts();

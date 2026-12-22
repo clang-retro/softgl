@@ -296,7 +296,9 @@ void APIENTRY sgl_GetShaderPrecisionFormat(GLenum shadertype, GLenum precisionty
     range[0] = range[1] = 127;
     *precision = 23;
   } else {
-    range[0] = range[1] = 24;
+    /* An int has 32 bits: -2^31 to 2^31 - 1. */
+    range[0] = 31;
+    range[1] = 30;
     *precision = 0;
   }
 }
@@ -1060,22 +1062,33 @@ static void set_uniform(GLint loc, GLsizei count, int comps, int is_int, int mco
   if (count > u->size - e) count = u->size - e;
   for (k = 0; k < count; k++, e++) {
     GLfloat f[16];
+    GLint unit = 0;
     int i;
     for (i = 0; i < comps; i++) {
       int src = i;
       if (mcols && transpose) src = (i % rows) * cols + i / rows;
-      f[i] = is_int == 2 ? (GLfloat)((const GLuint *)v)[k * comps + src]
-             : is_int  ? (GLfloat)((const GLint *)v)[k * comps + src]
-                       : ((const GLfloat *)v)[k * comps + src];
-      if (u->type.base == B_BOOL) f[i] = f[i] != 0.0f ? 1.0f : 0.0f;
+      if (is_int) {
+        /* An int or a uint uniform holds the bits (see IOP_ in
+         * progir.h); a bool holds 1 or 0. */
+        uint32_t w = is_int == 2 ? ((const GLuint *)v)[k * comps + src]
+                                 : (uint32_t)((const GLint *)v)[k * comps + src];
+        if (u->type.base == B_BOOL)
+          f[i] = w ? 1.0f : 0.0f;
+        else
+          memcpy(&f[i], &w, sizeof w);
+        unit = (GLint)w;
+      } else {
+        GLfloat x = ((const GLfloat *)v)[k * comps + src];
+        f[i] = u->type.base == B_BOOL ? (x != 0.0f ? 1.0f : 0.0f) : x;
+      }
     }
     if (u->type.base == B_SAMPLER) {
-      if (f[0] < 0.0f || f[0] >= (GLfloat)SGL_MAX_TEXTURE_UNITS) {
+      if (unit < 0 || unit >= SGL_MAX_TEXTURE_UNITS) {
         sgl_error(GL_INVALID_VALUE);
         return;
       }
       for (s = 0; s < 2; s++)
-        if (u->sampler[s] >= 0 && p->exe.prog[s]) p->exe.prog[s]->sampler_unit[u->sampler[s] + e] = (uint8_t)f[0];
+        if (u->sampler[s] >= 0 && p->exe.prog[s]) p->exe.prog[s]->sampler_unit[u->sampler[s] + e] = (uint8_t)unit;
       continue;
     }
     for (s = 0; s < 2; s++) {
@@ -1270,13 +1283,14 @@ void APIENTRY sgl_GetActiveUniform(GLuint program, GLuint index, GLsizei bufSize
   if (type) *type = glsl_type_enum(&u->type);
 }
 
-/* Reads the value of a uniform of a program into f; gives the number of
- * values, or 0 after an error. */
-static int get_uniform(GLuint program, GLint location, GLfloat *f) {
+/* Reads the value of a uniform of a program into d as numbers; gives
+ * the number of values, or 0 after an error. A double holds each int
+ * and uint exactly. */
+static int get_uniform(GLuint program, GLint location, double *d) {
   sgl_context *c = outside();
   obj *p;
   const glsl_uniform *u;
-  int e, s, col, n = 0;
+  int e, s, col, i, n = 0;
   if (!c || !(p = linked_program(c, program))) return 0;
   if (!(u = at_location(p, location, &e))) {
     sgl_error(GL_INVALID_OPERATION);
@@ -1285,66 +1299,82 @@ static int get_uniform(GLuint program, GLint location, GLfloat *f) {
   for (s = 0; s < 2; s++) {
     if (u->type.base == B_SAMPLER) {
       if (u->sampler[s] < 0 || !p->exe.prog[s]) continue;
-      f[0] = p->exe.prog[s]->sampler_unit[u->sampler[s] + e];
+      d[0] = p->exe.prog[s]->sampler_unit[u->sampler[s] + e];
       return 1;
     }
     if (u->param[s] < 0 || !p->exe.prog[s]) continue;
     for (col = 0; col < u->type.cols; col++) {
       const sgl_param *q = &p->exe.prog[s]->params[u->param[s] + e * u->type.cols + col];
-      memcpy(f + n, q->v, (size_t)u->type.rows * sizeof(GLfloat));
-      n += u->type.rows;
+      for (i = 0; i < u->type.rows; i++, n++) {
+        uint32_t w;
+        memcpy(&w, &q->v[i], sizeof w);
+        d[n] = u->type.base == B_INT ? (double)(int32_t)w : u->type.base == B_UINT ? (double)w : (double)q->v[i];
+      }
     }
     return n;
   }
   return 0;
 }
 
+/* Gives the number x as a GLint, clamped. */
+static GLint to_glint(double x) { return x <= -2147483648.0 ? INT32_MIN : x >= 2147483647.0 ? INT32_MAX : (GLint)x; }
+
+/* Reads a uniform as get_uniform does; gives the number of values, or
+ * 0 after an error or when they do not fit in limit bytes of each bytes
+ * each (glGetnUniform*; a limit of -1 for no limit). */
+static int get_uniform_n(GLuint program, GLint location, long limit, size_t each, double *d) {
+  int n = get_uniform(program, location, d);
+  if (n && limit >= 0 && (long)((size_t)n * each) > limit) {
+    sgl_error(GL_INVALID_OPERATION);
+    return 0;
+  }
+  return n;
+}
+
+/* Gives the value of a uniform as floats, in at most limit bytes (see
+ * get_uniform_n). */
+static void uniform_fv(GLuint program, GLint location, long limit, GLfloat *params) {
+  double d[16];
+  int n = get_uniform_n(program, location, limit, sizeof(GLfloat), d), i;
+  for (i = 0; i < n; i++) params[i] = (GLfloat)d[i];
+}
+
+/* Gives the value of a uniform as integers, in at most limit bytes (see
+ * get_uniform_n). */
+static void uniform_iv(GLuint program, GLint location, long limit, GLint *params) {
+  double d[16];
+  int n = get_uniform_n(program, location, limit, sizeof(GLint), d), i;
+  for (i = 0; i < n; i++) params[i] = to_glint(d[i]);
+}
+
 /* glGetUniformfv: gives the value of a uniform. */
 void APIENTRY sgl_GetUniformfv(GLuint program, GLint location, GLfloat *params) {
-  GLfloat f[16];
-  int n = get_uniform(program, location, f);
-  if (n) memcpy(params, f, (size_t)n * sizeof(GLfloat));
+  uniform_fv(program, location, -1, params);
 }
 
 /* glGetUniformiv: gives the value of a uniform as integers. */
 void APIENTRY sgl_GetUniformiv(GLuint program, GLint location, GLint *params) {
-  GLfloat f[16];
-  int n = get_uniform(program, location, f), i;
-  for (i = 0; i < n; i++) params[i] = (GLint)f[i];
+  uniform_iv(program, location, -1, params);
 }
 
 /* glGetUniformuiv (OpenGL 3.0): gives the value of a uniform as
  * unsigned integers. */
 void APIENTRY sgl_GetUniformuiv(GLuint program, GLint location, GLuint *params) {
-  GLfloat f[16];
-  int n = get_uniform(program, location, f), i;
-  for (i = 0; i < n; i++) params[i] = f[i] <= 0.0f ? 0u : f[i] >= 4294967295.0f ? 0xFFFFFFFFu : (GLuint)f[i];
+  double d[16];
+  int n = get_uniform(program, location, d), i;
+  for (i = 0; i < n; i++) params[i] = d[i] <= 0.0 ? 0u : d[i] >= 4294967295.0 ? 0xFFFFFFFFu : (GLuint)d[i];
 }
 
 /* glGetnUniformfv (OpenGL SC 2.0, GL_KHR_robustness): gives the value
  * of a uniform, when it fits in bufSize bytes. */
 void APIENTRY sgl_GetnUniformfv(GLuint program, GLint location, GLsizei bufSize, GLfloat *params) {
-  GLfloat f[16];
-  int n = get_uniform(program, location, f);
-  if (!n) return;
-  if ((size_t)n * sizeof(GLfloat) > (size_t)(bufSize > 0 ? bufSize : 0)) {
-    sgl_error(GL_INVALID_OPERATION);
-    return;
-  }
-  memcpy(params, f, (size_t)n * sizeof(GLfloat));
+  uniform_fv(program, location, bufSize > 0 ? bufSize : 0, params);
 }
 
 /* glGetnUniformiv (OpenGL SC 2.0, GL_KHR_robustness): gives the value
  * of a uniform as integers, when it fits in bufSize bytes. */
 void APIENTRY sgl_GetnUniformiv(GLuint program, GLint location, GLsizei bufSize, GLint *params) {
-  GLfloat f[16];
-  int n = get_uniform(program, location, f), i;
-  if (!n) return;
-  if ((size_t)n * sizeof(GLint) > (size_t)(bufSize > 0 ? bufSize : 0)) {
-    sgl_error(GL_INVALID_OPERATION);
-    return;
-  }
-  for (i = 0; i < n; i++) params[i] = (GLint)f[i];
+  uniform_iv(program, location, bufSize > 0 ? bufSize : 0, params);
 }
 
 /* ---- Attributes ---- */

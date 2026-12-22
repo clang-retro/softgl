@@ -297,18 +297,81 @@ static glsl_node *mk_const(parser *p, int line, glsl_type t, const GLfloat *v) {
   return n;
 }
 
-/* Gives the value of a component of type base from a value of type
- * from: an int or a uint is cut toward 0, a bool is 1 or 0, and an int
- * and a uint keep their bits (GLSL 1.30). */
-static GLfloat convert(int base, int from, GLfloat v) {
-  if (base == B_INT || base == B_UINT) {
-    v = v < 0.0f ? ceilf(v) : floorf(v);
-    if (base == B_UINT && from == B_INT) return sgl_fn_eval(FN_ITOU, v, 0.0f);
-    if (base == B_INT && from == B_UINT) return sgl_fn_eval(FN_UTOI, v, 0.0f);
-    return v;
+/* A component of an int or a uint constant holds the 32 bits of the
+ * value, as the registers of the interpreter do (see IOP_ in progir.h).
+ * A float or a bool holds the float value. The bits move with memcpy
+ * only, because a float load can change the bits of a signaling NaN. */
+
+/* Tells if base is int or uint. */
+static int is_int_base(int base) { return base == B_INT || base == B_UINT; }
+
+/* Writes the bits u into the component *out. */
+static void put_bits(uint32_t u, GLfloat *out) { memcpy(out, &u, sizeof u); }
+
+/* Gives the bits of component i of a constant node (a scalar gives its
+ * value for each i). */
+static uint32_t cbits(const glsl_node *n, int i) {
+  int k = glsl_components(&n->type);
+  uint32_t u;
+  memcpy(&u, &n->value[k == 1 ? 0 : (i < k ? i : k - 1)], sizeof u);
+  return u;
+}
+
+/* Gives component i of a constant node as a number. */
+static double cnum(const glsl_node *n, int i) {
+  uint32_t u = cbits(n, i);
+  GLfloat f;
+  if (n->type.base == B_INT) return (double)(int32_t)u;
+  if (n->type.base == B_UINT) return (double)u;
+  memcpy(&f, &u, sizeof f);
+  return (double)f;
+}
+
+/* Writes the number x as a component of base into *out: an int or a
+ * uint is cut toward 0 and clamped, and a bool is 1 or 0. */
+static void put_num(int base, double x, GLfloat *out) {
+  switch (base) {
+    case B_INT:
+      put_bits((uint32_t)(x != x ? 0 : x <= -2147483648.0 ? INT32_MIN : x >= 2147483647.0 ? INT32_MAX : (int32_t)x),
+               out);
+      break;
+    case B_UINT: put_bits(!(x > 0.0) ? 0u : x >= 4294967295.0 ? 0xFFFFFFFFu : (uint32_t)x, out); break;
+    case B_BOOL: *out = x != 0.0 ? 1.0f : 0.0f; break;
+    default: *out = (GLfloat)x; break;
   }
-  if (base == B_BOOL) return v != 0.0f ? 1.0f : 0.0f;
-  return v;
+}
+
+/* Writes component i of constant node n as a component of base into
+ * *out. An int and a uint keep their bits (GLSL 1.30). */
+static void convert_comp(int base, const glsl_node *n, int i, GLfloat *out) {
+  if (is_int_base(base) && is_int_base(n->type.base))
+    put_bits(cbits(n, i), out);
+  else
+    put_num(base, cnum(n, i), out);
+}
+
+/* Gives component i of the constant node n as an int (see glsl.h). */
+int glsl_const_int(const glsl_node *n, int i) {
+  double x = cnum(n, i);
+  return x != x ? 0 : x <= -2147483648.0 ? INT32_MIN : x >= 2147483647.0 ? INT32_MAX : (int)x;
+}
+
+/* Gives the IOP_ function of the binary operator op on values of base
+ * (see glsl.h). */
+int glsl_int_iop(int op, int base) {
+  int u = base == B_UINT;
+  switch (op) {
+    case TK_PLUS: return IOP_ADD;
+    case TK_MINUS: return IOP_SUB;
+    case TK_STAR: return IOP_MUL;
+    case TK_SLASH: return u ? IOP_UDIV : IOP_DIV;
+    case TK_PERCENT: return u ? IOP_UREM : IOP_REM;
+    case TK_AMP: return IOP_AND;
+    case TK_BAR: return IOP_OR;
+    case TK_CARET: return IOP_XOR;
+    case TK_SHL: return IOP_SHL;
+    default: /* TK_SHR */ return u ? IOP_USHR : IOP_SHR;
+  }
 }
 
 /* Makes node n a constant with the value v (of its type), when the
@@ -440,11 +503,11 @@ static int parse_array_size(parser *p) {
     error(p, line, "the size of an array must be a constant integer expression");
     return 0;
   }
-  if (e->value[0] < 1.0f) {
+  if (glsl_const_int(e, 0) < 1) {
     error(p, line, "the size of an array must be more than 0");
     return 0;
   }
-  return (int)e->value[0];
+  return glsl_const_int(e, 0);
 }
 
 static glsl_type parse_type(parser *p);
@@ -619,7 +682,7 @@ static glsl_node *index_node(parser *p, glsl_node *a, glsl_node *b, int line) {
     return n;
   }
   if (b->is_const) {
-    int i = (int)b->value[0];
+    int i = glsl_const_int(b, 0);
     if (i < 0 || i >= size) {
       error(p, line, "index %d is out of range", i);
       n->type = err_type();
@@ -692,7 +755,7 @@ static glsl_node *field_node(parser *p, glsl_node *a, const char *name, int line
     n->type = mk_type(a->type.base, len, 1);
     if (a->is_const) {
       GLfloat v[4];
-      for (i = 0; i < len; i++) v[i] = a->value[n->swz[i]];
+      for (i = 0; i < len; i++) memcpy(&v[i], &a->value[n->swz[i]], sizeof v[i]);
       set_const(p, n, v);
     }
     return n;
@@ -727,6 +790,16 @@ static glsl_type arith_type(parser *p, int op, const glsl_type *a, const glsl_ty
   return err_type();
 }
 
+/* Folds the constant int or uint operation of node n (a op b), when
+ * both are known. */
+static void fold_int(parser *p, glsl_node *n) {
+  GLfloat v[4];
+  int i, k = glsl_components(&n->type), iop = glsl_int_iop(n->op, n->type.base);
+  if (!n->a->is_const || !n->b->is_const) return;
+  for (i = 0; i < k; i++) put_bits(sgl_iop_eval(iop, cbits(n->a, i), cbits(n->b, i)), &v[i]);
+  set_const(p, n, v);
+}
+
 /* Folds the constant arithmetic of node n (a op b) when both are known
  * and the operation is for each component. */
 static void fold_arith(parser *p, glsl_node *n) {
@@ -734,6 +807,10 @@ static void fold_arith(parser *p, glsl_node *n) {
   GLfloat v[16];
   int i, k = glsl_components(&n->type);
   if (!a->is_const || !b->is_const || !k) return;
+  if (is_int_base(n->type.base)) {
+    fold_int(p, n);
+    return;
+  }
   if (n->op == TK_STAR && (a->type.cols > 1 || b->type.cols > 1) &&
       !(a->type.rows == 1 && a->type.cols == 1) && !(b->type.rows == 1 && b->type.cols == 1))
     return; /* linear algebra: not folded */
@@ -745,21 +822,13 @@ static void fold_arith(parser *p, glsl_node *n) {
       case TK_STAR: v[i] = x * y; break;
       default:
         if (y == 0.0f) return; /* left for the run */
-        v[i] = n->type.base == B_FLOAT ? x / y : convert(B_INT, B_INT, x / y);
+        v[i] = x / y;
         break;
     }
-    if (n->type.base == B_UINT) v[i] = sgl_fn_eval(FN_UWRAP, v[i], 0.0f);
   }
   set_const(p, n, v);
 }
 
-/* Gives the FN_ function of the integer operator op (TK_PERCENT,
- * TK_AMP, TK_BAR, TK_CARET, TK_SHL or TK_SHR) for values of base. */
-static int int_fn(int op, int base) {
-  int fn = op == TK_PERCENT ? FN_REM : op == TK_AMP ? FN_AND : op == TK_BAR ? FN_OR : op == TK_CARET ? FN_XOR
-           : op == TK_SHL ? FN_SHL : FN_SHR;
-  return base == B_UINT ? fn + (FN_UAND - FN_AND) : fn;
-}
 
 /* GLSL 1.30: gives the result type of the integer operation a op b (%,
  * &, |, ^, << or >>), or an error type. The shifts take any int or uint
@@ -785,14 +854,6 @@ static glsl_type int_op_type(parser *p, int op, const glsl_type *a, const glsl_t
   return err_type();
 }
 
-/* Folds the constant integer operation of node n (a op b). */
-static void fold_int(parser *p, glsl_node *n) {
-  GLfloat v[4];
-  int i, k = glsl_components(&n->type), fn = int_fn(n->op, n->type.base);
-  if (!n->a->is_const || !n->b->is_const) return;
-  for (i = 0; i < k; i++) v[i] = sgl_fn_eval(fn, cval(n->a, i), cval(n->b, i));
-  set_const(p, n, v);
-}
 
 static glsl_node *ctor_node(parser *p, glsl_type t, glsl_node *args, int nargs, int line);
 
@@ -859,8 +920,8 @@ static glsl_node *binary_node(parser *p, int op, glsl_node *a, glsl_node *b, int
       }
       n->type = mk_type(B_BOOL, 1, 1);
       if (a->is_const && b->is_const) {
-        GLfloat x = a->value[0], y = b->value[0], v;
-        v = (GLfloat)(op == TK_LT ? x < y : op == TK_GT ? x > y : op == TK_LE ? x <= y : x >= y);
+        double x = cnum(a, 0), y = cnum(b, 0);
+        GLfloat v = (GLfloat)(op == TK_LT ? x < y : op == TK_GT ? x > y : op == TK_LE ? x <= y : x >= y);
         set_const(p, n, &v);
       }
       break;
@@ -875,8 +936,11 @@ static glsl_node *binary_node(parser *p, int op, glsl_node *a, glsl_node *b, int
       if (a->is_const && b->is_const && !a->type.array) {
         int i, k = glsl_components(&a->type), eq = 1;
         GLfloat v;
+        /* An int, a uint or a structure compares the bits. */
         for (i = 0; i < k; i++)
-          if (a->value[i] != b->value[i]) eq = 0;
+          if (a->type.base == B_FLOAT || a->type.base == B_BOOL ? a->value[i] != b->value[i]
+                                                                 : cbits(a, i) != cbits(b, i))
+            eq = 0;
         v = (GLfloat)(op == TK_EQ ? eq : !eq);
         set_const(p, n, &v);
       }
@@ -1011,9 +1075,10 @@ static glsl_node *ctor_node(parser *p, glsl_type t, glsl_node *args, int nargs, 
     /* One scalar: all the components, or the diagonal of a matrix. */
     if (known) {
       GLfloat v[16];
-      GLfloat s = convert(t.base, args->type.base, args->value[0]);
+      GLfloat s, zero = 0.0f;
+      convert_comp(t.base, args, 0, &s);
       /* Component i of a matrix is row i % rows of column i / rows. */
-      for (i = 0; i < need; i++) v[i] = t.cols > 1 ? (i % t.rows == i / t.rows ? s : 0.0f) : s;
+      for (i = 0; i < need; i++) memcpy(&v[i], t.cols > 1 && i % t.rows != i / t.rows ? &zero : &s, sizeof s);
       set_const(p, n, v);
     }
     return n;
@@ -1052,7 +1117,7 @@ static glsl_node *ctor_node(parser *p, glsl_type t, glsl_node *args, int nargs, 
     int j = 0;
     for (x = args; x && j < need; x = x->next) {
       int k = glsl_components(&x->type);
-      for (i = 0; i < k && j < need; i++) v[j++] = convert(t.base, x->type.base, x->value[i]);
+      for (i = 0; i < k && j < need; i++) convert_comp(t.base, x, i, &v[j++]);
     }
     set_const(p, n, v);
   }
@@ -1204,8 +1269,9 @@ static glsl_node *parse_primary(parser *p) {
   switch (t->kind) {
     case TK_INTCONST: {
       /* GLSL 1.30: a constant with the suffix u is a uint. */
-      GLfloat v = t->is_uint ? (GLfloat)((unsigned long)t->ival & 0xFFFFFFFFul) : (GLfloat)t->ival;
+      GLfloat v;
       int u = t->is_uint;
+      put_bits((uint32_t)((unsigned long)t->ival & 0xFFFFFFFFul), &v);
       if (u && p->u->version < 130) error(p, line, "the suffix 'u' needs GLSL 1.30");
       next(p);
       return mk_const(p, line, mk_type(u ? B_UINT : B_INT, 1, 1), &v);
@@ -1302,7 +1368,8 @@ static glsl_node *parse_postfix(parser *p) {
       if (peek(p)->kind == TK_LPAREN) {
         /* GLSL 1.20: the length of an array, a constant. */
         if (strcmp(f->text, "length") == 0 && e->type.array && peek_at(p, 1)->kind == TK_RPAREN) {
-          GLfloat v = (GLfloat)e->type.array;
+          GLfloat v;
+          put_bits((uint32_t)e->type.array, &v);
           next(p);
           next(p);
           e = mk_const(p, line, mk_type(B_INT, 1, 1), &v);
@@ -1355,7 +1422,7 @@ static glsl_node *parse_unary(parser *p) {
     } else if (a->is_const) {
       GLfloat v[4];
       int i, k = glsl_components(&a->type);
-      for (i = 0; i < k; i++) v[i] = sgl_fn_eval(a->type.base == B_UINT ? FN_UNOT : FN_NOT, a->value[i], 0.0f);
+      for (i = 0; i < k; i++) put_bits(~cbits(a, i), &v[i]);
       set_const(p, n, v);
     }
   } else if (t->kind == TK_MINUS) {
@@ -1366,7 +1433,10 @@ static glsl_node *parse_unary(parser *p) {
       GLfloat v[16];
       int i, k = glsl_components(&a->type);
       for (i = 0; i < k; i++)
-        v[i] = a->type.base == B_UINT ? sgl_fn_eval(FN_UWRAP, -a->value[i], 0.0f) : -a->value[i];
+        if (is_int_base(a->type.base))
+          put_bits(0u - cbits(a, i), &v[i]);
+        else
+          v[i] = -a->value[i];
       set_const(p, n, v);
     }
   } else {
@@ -1765,7 +1835,9 @@ static const struct {
     {"shadow2DProj", BF_SHADOW2DPROJ}, {"shadow2DLod", BF_SHADOW2DLOD},
     {"shadow2DProjLod", BF_SHADOW2DPROJLOD}, {"texture1DArray", BF_TEXTURE1DARRAY},
     {"texture1DArrayLod", BF_TEXTURE1DARRAYLOD}, {"texture2DArray", BF_TEXTURE2DARRAY},
-    {"texture2DArrayLod", BF_TEXTURE2DARRAYLOD}, {"dFdx", BF_DFDX}, {"dFdy", BF_DFDY}, {"fwidth", BF_FWIDTH},
+    {"texture2DArrayLod", BF_TEXTURE2DARRAYLOD}, {"texture", BF_TEXTURE}, {"textureProj", BF_TEXTUREPROJ},
+    {"textureLod", BF_TEXTURELOD}, {"textureProjLod", BF_TEXTUREPROJLOD}, {"texelFetch", BF_TEXELFETCH},
+    {"textureSize", BF_TEXTURESIZE}, {"dFdx", BF_DFDX}, {"dFdy", BF_DFDY}, {"fwidth", BF_FWIDTH},
     {"noise1", BF_NOISE1}, {"noise2", BF_NOISE2}, {"noise3", BF_NOISE3}, {"noise4", BF_NOISE4},
     {"transpose", BF_TRANSPOSE}, {"outerProduct", BF_OUTERPRODUCT},
 };
@@ -2018,7 +2090,7 @@ static glsl_node *parse_switch(parser *p) {
       /* Each value and default one time. */
       for (x = body->list; x; x = x->next)
         if (x->kind == N_CASE && ((!x->a && !s->a) || (x->a && s->a && x->a->is_const && s->a->is_const &&
-                                                       x->a->value[0] == s->a->value[0])))
+                                                       cbits(x->a, 0) == cbits(s->a, 0))))
           error(p, sline, dflt ? "two default labels in a switch" : "two case labels with the same value");
     } else {
       if (!tail) error(p, sline, "a statement of a switch must come after a case label");
@@ -2284,6 +2356,57 @@ static void builtin_protos(sgl_strbuf *b, int stage, int version) {
   }
 }
 
+/* GLSL 1.30: adds the prototypes of the texture functions of all the
+ * samplers to b (bias forms in the fragment stage only). */
+static void texture130_protos(sgl_strbuf *b, int stage) {
+  /* Each sampler: its name, the coordinates, the coordinates of the
+   * projective forms ("" for none, else one or two types), the texel
+   * coordinates of texelFetch ("" for none) and the size type. */
+  static const struct {
+    const char *name, *coord, *proj1, *proj2, *fetch, *size;
+  } s[] = {
+      {"sampler1D", "float", "vec2", "vec4", "int", "int"},
+      {"sampler2D", "vec2", "vec3", "vec4", "ivec2", "ivec2"},
+      {"sampler3D", "vec3", "vec4", "", "ivec3", "ivec3"},
+      {"samplerCube", "vec3", "", "", "", "ivec2"},
+      {"sampler1DArray", "vec2", "", "", "ivec2", "ivec2"},
+      {"sampler2DArray", "vec3", "", "", "ivec3", "ivec3"},
+  };
+  static const struct {
+    const char *name, *coord, *proj;
+  } shadow[] = {{"sampler1DShadow", "vec3", "vec4"}, {"sampler2DShadow", "vec3", "vec4"}};
+  static const char *const prefix[3] = {"", "i", "u"};
+  size_t i, k;
+  int pr;
+  for (pr = 0; pr < 3; pr++)
+    for (i = 0; i < sizeof s / sizeof s[0]; i++) {
+      const char *g = prefix[pr], *proj[2];
+      proj[0] = s[i].proj1;
+      proj[1] = s[i].proj2;
+      sgl_strbuf_printf(b, "%svec4 texture(%s%s,%s);", g, g, s[i].name, s[i].coord);
+      sgl_strbuf_printf(b, "%svec4 textureLod(%s%s,%s,float);", g, g, s[i].name, s[i].coord);
+      sgl_strbuf_printf(b, "%s textureSize(%s%s,int);", s[i].size, g, s[i].name);
+      if (stage == 1) sgl_strbuf_printf(b, "%svec4 texture(%s%s,%s,float);", g, g, s[i].name, s[i].coord);
+      if (*s[i].fetch) sgl_strbuf_printf(b, "%svec4 texelFetch(%s%s,%s,int);", g, g, s[i].name, s[i].fetch);
+      for (k = 0; k < 2; k++) {
+        if (!*proj[k]) continue;
+        sgl_strbuf_printf(b, "%svec4 textureProj(%s%s,%s);", g, g, s[i].name, proj[k]);
+        sgl_strbuf_printf(b, "%svec4 textureProjLod(%s%s,%s,float);", g, g, s[i].name, proj[k]);
+        if (stage == 1) sgl_strbuf_printf(b, "%svec4 textureProj(%s%s,%s,float);", g, g, s[i].name, proj[k]);
+      }
+    }
+  for (i = 0; i < sizeof shadow / sizeof shadow[0]; i++) {
+    sgl_strbuf_printf(b, "float texture(%s,%s);float textureLod(%s,%s,float);", shadow[i].name, shadow[i].coord,
+                      shadow[i].name, shadow[i].coord);
+    sgl_strbuf_printf(b, "float textureProj(%s,%s);float textureProjLod(%s,%s,float);", shadow[i].name,
+                      shadow[i].proj, shadow[i].name, shadow[i].proj);
+    sgl_strbuf_printf(b, "%s textureSize(%s,int);", i ? "ivec2" : "int", shadow[i].name);
+    if (stage == 1)
+      sgl_strbuf_printf(b, "float texture(%s,%s,float);float textureProj(%s,%s,float);", shadow[i].name,
+                        shadow[i].coord, shadow[i].name, shadow[i].proj);
+  }
+}
+
 /* Makes the text of the prelude of stage. */
 static void prelude_text(sgl_strbuf *b, int stage, int version) {
   int units = SGL_MAX_TEXTURE_UNITS;
@@ -2366,6 +2489,7 @@ static void prelude_text(sgl_strbuf *b, int stage, int version) {
   }
   if (version >= 130 && stage == 0) sgl_strbuf_printf(b, "attribute int gl_VertexID;");
   builtin_protos(b, stage, version);
+  if (version >= 130) texture130_protos(b, stage);
 }
 
 /* The built-in variables and their numbers. */

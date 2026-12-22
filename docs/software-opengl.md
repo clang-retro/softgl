@@ -594,14 +594,22 @@ GLSL 1.20:
   nothing: softgl always gives the same result for the same
   computation, and it samples each varying at the center of the pixel.
 
-GLSL 1.30 (part 1):
+GLSL 1.30:
 
 - `#version 130` is accepted. The words of GLSL 1.30 (`uint`, `in`,
   `out`, `flat`, `switch` and the others) are names in a shader of
   version 1.10 or 1.20.
 - `uint`, `uvec2`, `uvec3` and `uvec4`, and the `u` suffix of a
-  literal. An operation on `uint` wraps modulo 2^32. The constructors
-  convert between `int`, `uint`, `float` and `bool`.
+  literal. The constructors convert between `int`, `uint`, `float` and
+  `bool`.
+- An `int` and a `uint` have 32 bits, and all their values are exact.
+  The operations wrap modulo 2^32. A register of the interpreter holds
+  the bits of an integer, and the interpreter copies registers bit by
+  bit. Thus an integer keeps its value also when its bits are the bits
+  of a float NaN, on all processors. A `bool` is a float value (1 or
+  0).
+- An `int` or a `uint` vertex input gets the value of its attribute,
+  cut toward 0 (the attributes hold float values).
 - The integer operators: `%`, `&`, `|`, `^`, `~`, `<<` and `>>`, and
   their compound assignments. The two operands of `&`, `|`, `^` and
   `%` have the same signedness. `>>` of an `int` keeps the sign.
@@ -632,9 +640,21 @@ GLSL 1.30 (part 1):
 - A `precision` statement and the precision qualifiers change
   nothing.
 
-The texture functions of GLSL 1.30 (`texture`, `texelFetch`,
-`textureSize` and the others), the integer samplers, the integer
-vertex attributes and `gl_ClipDistance` are not available yet.
+- The texture functions of GLSL 1.30 for `sampler1D`, `sampler2D`,
+  `sampler3D`, `samplerCube`, `sampler1DArray` and `sampler2DArray`
+  and their `isampler` and `usampler` forms: `texture`, `textureProj`,
+  `textureLod`, `textureProjLod`, `texelFetch` and `textureSize`. Also
+  `texture`, `textureProj`, `textureLod` and `textureProjLod` for
+  `sampler1DShadow` and `sampler2DShadow`, which give a `float`.
+- An `isampler` or a `usampler` gives the 32 bits of each texel of an
+  integer texture, so all values are exact.
+- `texelFetch` reads the texel at its integer coordinates, with no
+  filter. A coordinate outside the level gives the texel of the wrap
+  mode.
+
+The integer vertex attributes, `gl_ClipDistance`, `textureOffset`,
+`textureGrad`, the shadow samplers of cube maps and arrays, and the new
+built-in functions are not available yet.
 `glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.20` until they are.
 
 Limits:
@@ -647,12 +667,11 @@ Limits:
 - A function cannot give an array. An array has no size from its
   largest index: a declaration needs a size or an initializer.
 - An array of samplers needs a constant index.
-- An `int` or a `uint` is a float value in the interpreter. Thus a
-  value is exact only from -2^24 to 2^24. The bit operators (`&`, `|`,
-  `^`, `~`, `<<`, `>>`) and `%` operate on 32 bits, but their result
-  is a float value again. A value that is not in the range of the type
-  changes to the nearest value of the range (for example, `int(3e9)`
-  gives 2147483647).
+- A conversion of a float to an `int` or a `uint` cuts toward 0. A
+  value that is not in the range of the type changes to the nearest
+  value of the range (for example, `int(3e9)` gives 2147483647).
+- An integer division by 0 gives the largest value of the sign of the
+  dividend, and `%` by 0 gives 0. A shift count is modulo 32.
 - Each shader can use 128 temporary registers and 512 uniform
   registers (2048 uniform components).
 - An array uniform has the name of the array, without `[0]`.
@@ -1548,7 +1567,8 @@ values that OpenGL gives back:
   (also its errors and a display list) and the core names of the
   generic vertex attributes. The output is `PASS softgl gl20`.
 - `tests/glsl130.c`: GLSL 1.30: `uint` and the integer operators,
-  `switch`, `flat` and `noperspective` varyings, the outputs of a
+  exact 32-bit integers, the texture functions and the integer
+  samplers, `switch`, `flat` and `noperspective` varyings, the outputs of a
   fragment shader into two draw buffers, `gl_VertexID`, the `uint`
   uniforms, and the compile and link errors. The output is
   `PASS softgl glsl130`.

@@ -261,6 +261,8 @@ enum {
   BF_SHADOW1D, BF_SHADOW1DPROJ, BF_SHADOW1DLOD, BF_SHADOW1DPROJLOD,
   BF_TEXTURE1DARRAY, BF_TEXTURE1DARRAYLOD, BF_TEXTURE2DARRAY, BF_TEXTURE2DARRAYLOD, /* GL_EXT_texture_array */
   BF_SHADOW2D, BF_SHADOW2DPROJ, BF_SHADOW2DLOD, BF_SHADOW2DPROJLOD,
+  /* GLSL 1.30: the texture functions of all the samplers. */
+  BF_TEXTURE, BF_TEXTUREPROJ, BF_TEXTURELOD, BF_TEXTUREPROJLOD, BF_TEXELFETCH, BF_TEXTURESIZE,
   BF_DFDX, BF_DFDY, BF_FWIDTH,
   BF_NOISE1, BF_NOISE2, BF_NOISE3, BF_NOISE4,
   BF_TRANSPOSE, BF_OUTERPRODUCT, /* GLSL 1.20 */
@@ -367,6 +369,14 @@ void glsl_linked_free(glsl_linked *l);
 /* shader.c: gives the GL type enum of a GLSL type (GL_FLOAT_VEC3 for a
  * vec3). */
 GLenum glsl_type_enum(const glsl_type *t);
+
+/* Gives component i of the constant node n as an int: an int or a uint
+ * from its bits, a float cut toward 0 (glslparse.c). */
+int glsl_const_int(const glsl_node *n, int i);
+
+/* Gives the IOP_ function (see progir.h) of the binary operator op (TK_)
+ * on values of base B_INT or B_UINT (glslparse.c). */
+int glsl_int_iop(int op, int base);
 
 /* program.c: makes an empty program object for the linker (free it
  * with sgl_program_unref). */
