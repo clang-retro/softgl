@@ -1,6 +1,6 @@
 /* glide_savage.c - the Glide 2 functions of the Glide back end, on the
  * 3D engine of an S3 Savage3D, Savage/MX, Savage/IX, Savage4, ProSavage,
- * Twister or ProSavage DDR card, for 32-bit DOS. sgl_glide_savage fills an sgl_glide_api, and the
+ * Twister, ProSavage DDR or SuperSavage card, for 32-bit DOS. sgl_glide_savage fills an sgl_glide_api, and the
  * Glide back end (glide.c) uses it as it uses a Voodoo.
  *
  * The driver writes commands to the Burst Command Interface (BCI), a
@@ -219,9 +219,11 @@ static struct {
   volatile uint8_t *aperture[3]; /* the tiled surfaces (index by SURFACE_) */
   volatile uint32_t *bci; /* the next write to the BCI FIFO */
   uint32_t lfb_phys, memory;
-  int pro;         /* 1 on a ProSavage, a Twister or a ProSavage DDR */
+  int pro;         /* 1 on a ProSavage, a Twister, a ProSavage DDR or a SuperSavage */
+  int super;       /* 1 on a SuperSavage: the tiled aperture is region 2 */
   int s3d;         /* 1 on the Savage3D series */
   uint32_t fb_bar;          /* the PCI address of video memory */
+  uint32_t aperture_bar;    /* the PCI address of the tiled aperture */
   uint32_t aperture_pitch;  /* the pitch of a tiled surface in the aperture */
   uint32_t cob;             /* the COB (Savage3D series), a byte offset */
   int open, width, height, stride, origin;
@@ -254,15 +256,22 @@ static struct {
 #endif
 
 /* The PCI IDs of the Savage3D series (Savage3D, Savage3D-MV, Savage/MX-MV,
- * Savage/MX, Savage/IX-MV and Savage/IX), then of the Savage4 family. */
-static const sgl_pci_id savage_ids[] = {{0x5333, 0x8A20}, {0x5333, 0x8A21}, {0x5333, 0x8C10}, {0x5333, 0x8C11},
-                                        {0x5333, 0x8C12}, {0x5333, 0x8C13}, {0x5333, 0x8A22}, {0x5333, 0x8A25},
-                                        {0x5333, 0x8A26}, {0x5333, 0x8D01}, {0x5333, 0x8D02}, {0x5333, 0x8D03},
-                                        {0x5333, 0x8D04}, {0, 0}};
+ * Savage/MX, Savage/IX-MV and Savage/IX), then of the Savage4 family
+ * (Savage4, ProSavage, Twister, ProSavage DDR), then of the SuperSavage
+ * (MX and IX). The 3D engine of the SuperSavage is that of the Savage4
+ * family (the Mesa and Linux savage drivers). */
+static const sgl_pci_id savage_ids[] = {
+    {0x5333, 0x8A20}, {0x5333, 0x8A21}, {0x5333, 0x8C10}, {0x5333, 0x8C11}, {0x5333, 0x8C12}, {0x5333, 0x8C13},
+    {0x5333, 0x8A22}, {0x5333, 0x8A23}, {0x5333, 0x8A25}, {0x5333, 0x8A26}, {0x5333, 0x8D01}, {0x5333, 0x8D02},
+    {0x5333, 0x8D03}, {0x5333, 0x8D04}, {0x5333, 0x8C22}, {0x5333, 0x8C24}, {0x5333, 0x8C26}, {0x5333, 0x8C2A},
+    {0x5333, 0x8C2B}, {0x5333, 0x8C2C}, {0x5333, 0x8C2D}, {0x5333, 0x8C2E}, {0x5333, 0x8C2F}, {0, 0}};
 
 /* Gives 1 when the PCI device ID device is a card of the Savage3D
  * series. */
 static int is_s3d(uint16_t device) { return device == 0x8A20 || device == 0x8A21 || (device >= 0x8C10 && device <= 0x8C13); }
+
+/* Tells if PCI device ID device is a SuperSavage. */
+static int is_super(uint16_t device) { return device >= 0x8C22 && device <= 0x8C2F; }
 
 /* Reads a 32-bit register. */
 static uint32_t rd(uint32_t reg) { return *(volatile uint32_t *)(sv.regs + reg); }
@@ -337,9 +346,15 @@ static void SGL_GLIDE_CALL gr_glide_init(void) {
     sv.lfb_phys = sgl_pci_bar(&sv.pci, 1);
     sv.aperture_pitch = 0x1000u;
   }
-  if (!regs_phys || !sv.lfb_phys) return;
+  sv.super = is_super(sv.pci.device);
+  /* The tiled aperture: 32 MB after video memory, or region 2 of the
+   * SuperSavage (the X.Org and Linux savage drivers). */
+  sv.aperture_bar = sv.super ? sgl_pci_bar(&sv.pci, 2) : sv.lfb_phys + 0x02000000ul;
+  if (!regs_phys || !sv.lfb_phys || !sv.aperture_bar) return;
   sv.fb_bar = sv.lfb_phys;
-  sv.pro = !sv.s3d && sv.pci.device != 0x8A22;
+  /* The Savage4 itself uses the 16-bit tile format; the later chips use
+   * the destination tile format. */
+  sv.pro = !sv.s3d && sv.pci.device != 0x8A22 && sv.pci.device != 0x8A23;
   sgl_pci_write16(&sv.pci, 0x04, (uint16_t)(sgl_pci_read16(&sv.pci, 0x04) | 0x0002));
   sv.regs = (volatile uint8_t *)sgl_map_physical(regs_phys, 0x80000ul);
 }
@@ -440,7 +455,9 @@ static void setup_engine(void) {
   }
   wr(R_SHADOW_STATUS, 0);
   wr(R_BCI_CONTROL, rd(R_BCI_CONTROL) | (sv.s3d ? 0x0Cu : 0x08u));
-  wr(R_GBD_HIGH, enable | 1u);
+  /* The SuperSavage also turns off block write here (the X.Org
+   * SavageSetGBD_PM). */
+  wr(R_GBD_HIGH, enable | 1u | (sv.super ? 0x10000000u : 0u));
   crtc_wr(0x50, (uint8_t)(crtc_rd(0x50) | 0xC1)); /* use the GBD */
   wr(R_ADVANCED_FUNCTION, rd(R_ADVANCED_FUNCTION) | 0x8000u);
   wr(R_GBD_LOW, 0);
@@ -482,11 +499,10 @@ static void setup_3d(void) {
   reg2d(G_BITPLANE_WRITE_MASK, 0xFFFFFFFFu);
 }
 
-/* Maps the tiled surface n of the aperture: 16 MB for each surface after
- * the first 32 MB of the PCI region of video memory. */
+/* Maps the tiled surface n of the aperture: 16 MB for each surface. */
 static volatile uint8_t *map_surface(int n) {
   uint32_t rows = (uint32_t)sv.tiles_h * TILE_H;
-  return (volatile uint8_t *)sgl_map_physical(sv.fb_bar + 0x02000000ul + 0x01000000ul * (uint32_t)n,
+  return (volatile uint8_t *)sgl_map_physical(sv.aperture_bar + 0x01000000ul * (uint32_t)n,
                                               sv.aperture_pitch * rows);
 }
 

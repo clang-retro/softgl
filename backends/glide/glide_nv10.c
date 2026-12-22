@@ -1,6 +1,7 @@
 /* glide_nv10.c - the Glide 2 functions of the Glide back end, on the 3D
- * engine ("Celsius") of an NVIDIA GeForce 256, GeForce2 GTS or GeForce2
- * MX card (NV10, NV15 and NV11), for 32-bit DOS. sgl_glide_nv10 fills an
+ * engine ("Celsius") of an NVIDIA GeForce 256, GeForce2 GTS, GeForce2
+ * MX or GeForce4 MX card (NV10, NV15, NV11, NV17 and NV18), for 32-bit
+ * DOS. sgl_glide_nv10 fills an
  * sgl_glide_api, and the Glide back end (glide.c) uses it as it uses a
  * Voodoo2 with two TMUs.
  *
@@ -9,7 +10,8 @@
  * drivers). It loads the fixed state of these drivers for the NV10
  * architecture: the PFIFO, the PGRAPH, and the objects and the hash
  * table in the instance memory. The driver adds a Celsius object (class
- * 0x56 on the NV10, 0x96 on the NV11 and the NV15) and a DMA object of
+ * 0x56 on the NV10, 0x96 on the NV11 and the NV15, 0x99 on the NV17 and
+ * the NV18) and a DMA object of
  * video memory, and binds the Celsius object to subchannel 7.
  *
  * For each triangle, the driver writes the vertices with the immediate
@@ -176,12 +178,19 @@ static const fixed table_pramin[] = {
 /* The classes of the Celsius object. */
 #define CLASS_NV10 0x56u
 #define CLASS_NV15 0x96u
+#define CLASS_NV17 0x99u
 
 /* The methods of the Celsius object (the Mesa nv10_3d.xml.h names). */
 enum {
   M_OBJECT = 0x000,
   M_NOP = 0x100,
-  M_SUB_120 = 0x120, /* three words, for class 0x96 */
+  M_SUB_120 = 0x120, /* three words, for class 0x96 and 0x99 */
+  /* Class 0x99 only (the Mesa NV17_3D names). */
+  M_NV17_UNK01AC = 0x1AC, /* two DMA objects */
+  M_NV17_COLOR_MASK_ENABLE = 0x2BC,
+  M_NV17_ZCLEAR_ENABLE = 0x3F8,
+  M_NV17_UNK0D84 = 0xD84,
+  M_NV17_HIERZ_ENABLE = 0x1658,
   M_DMA_TEXTURE0 = 0x184,
   M_DMA_TEXTURE1 = 0x188,
   M_DMA_VTXBUF = 0x18C,
@@ -357,11 +366,26 @@ static struct {
   int lock_origin;
 } gf;
 
-/* The PCI IDs of the GeForce 256 (NV10), the GeForce2 MX (NV11) and the
- * GeForce2 GTS (NV15), with their Quadro and mobile forms. */
-static const sgl_pci_id nv10_ids[] = {{0x10DE, 0x0100}, {0x10DE, 0x0101}, {0x10DE, 0x0103}, {0x10DE, 0x0110},
-                                      {0x10DE, 0x0111}, {0x10DE, 0x0112}, {0x10DE, 0x0113}, {0x10DE, 0x0150},
-                                      {0x10DE, 0x0151}, {0x10DE, 0x0152}, {0x10DE, 0x0153}, {0, 0}};
+/* The PCI IDs of the GeForce 256 (NV10), the GeForce2 MX (NV11), the
+ * GeForce2 GTS (NV15) and the GeForce4 MX (NV17, and NV18 with AGP 8x),
+ * with their Quadro and mobile forms. The nForce graphics (NV1A, NV1F)
+ * use system memory, and the driver does not find them. */
+static const sgl_pci_id nv10_ids[] = {
+    {0x10DE, 0x0100}, {0x10DE, 0x0101}, {0x10DE, 0x0103}, {0x10DE, 0x0110}, {0x10DE, 0x0111}, {0x10DE, 0x0112},
+    {0x10DE, 0x0113}, {0x10DE, 0x0150}, {0x10DE, 0x0151}, {0x10DE, 0x0152}, {0x10DE, 0x0153}, {0x10DE, 0x0170},
+    {0x10DE, 0x0171}, {0x10DE, 0x0172}, {0x10DE, 0x0173}, {0x10DE, 0x0174}, {0x10DE, 0x0175}, {0x10DE, 0x0176},
+    {0x10DE, 0x0177}, {0x10DE, 0x0178}, {0x10DE, 0x0179}, {0x10DE, 0x017A}, {0x10DE, 0x017B}, {0x10DE, 0x017C},
+    {0x10DE, 0x0181}, {0x10DE, 0x0182}, {0x10DE, 0x0183}, {0x10DE, 0x0184}, {0x10DE, 0x0185}, {0x10DE, 0x0186},
+    {0x10DE, 0x0187}, {0x10DE, 0x0188}, {0x10DE, 0x0189}, {0x10DE, 0x018A}, {0x10DE, 0x018B}, {0x10DE, 0x018C},
+    {0x10DE, 0x018D}, {0, 0}};
+
+/* Gives the Celsius class of the chip of PCI device ID device. */
+static uint32_t celsius_class(uint16_t device) {
+  uint16_t family = (uint16_t)(device & 0xFFF0u);
+  if (family == 0x0100u) return CLASS_NV10;
+  if (family == 0x0170u || family == 0x0180u) return CLASS_NV17;
+  return CLASS_NV15;
+}
 
 /* Reads a 32-bit register. */
 static uint32_t rd(uint32_t reg) { return *(volatile uint32_t *)(gf.regs + reg); }
@@ -438,8 +462,8 @@ static void idle(void) {
 static float screen_y(float y) { return gf.origin == GR_ORIGIN_LOWER_LEFT ? (float)gf.height - y : y; }
 
 /* grGlideInit: finds the card, enables its memory space and maps the
- * registers (region 0, 16 MB). The Celsius class depends on the chip:
- * 0x56 on the NV10, 0x96 on the NV11 and the NV15. */
+ * registers (region 0, 16 MB). The Celsius class depends on the chip
+ * (celsius_class). */
 static void SGL_GLIDE_CALL gr_glide_init(void) {
   uint32_t regs_phys;
   memset(&gf, 0, sizeof gf);
@@ -447,7 +471,7 @@ static void SGL_GLIDE_CALL gr_glide_init(void) {
   regs_phys = sgl_pci_bar(&gf.pci, 0);
   gf.lfb_phys = sgl_pci_bar(&gf.pci, 1);
   if (!regs_phys || !gf.lfb_phys) return;
-  gf.celsius = (gf.pci.device & 0xFFF0u) == 0x0100u ? CLASS_NV10 : CLASS_NV15;
+  gf.celsius = celsius_class(gf.pci.device);
   sgl_pci_write16(&gf.pci, 0x04, (uint16_t)(sgl_pci_read16(&gf.pci, 0x04) | 0x0002));
   gf.regs = (volatile uint8_t *)sgl_map_physical(regs_phys, 0x1000000ul);
 }
@@ -585,7 +609,17 @@ static void setup_celsius(void) {
   put(M_SUB_290, (0x10u << 16) | 1u);
   put(0x3F4, 0);
   put(M_NOP, 0);
-  if (gf.celsius == CLASS_NV15) {
+  if (gf.celsius == CLASS_NV17) {
+    /* As the Mesa driver: the two DMA objects of 0x1AC, 0xD84 and the
+     * enable of the color mask. This driver does not use the
+     * hierarchical Z buffer and its fast clear. */
+    put(M_NV17_UNK01AC, H_DMA_VRAM), put(M_NV17_UNK01AC + 4, H_DMA_VRAM);
+    put(M_NV17_UNK0D84, 3);
+    put(M_NV17_COLOR_MASK_ENABLE, 1);
+    put(M_NV17_HIERZ_ENABLE, 0);
+    put(M_NV17_ZCLEAR_ENABLE, 0);
+  }
+  if (gf.celsius != CLASS_NV10) {
     put(M_SUB_120, 0), put(M_SUB_120 + 4, 1), put(M_SUB_120 + 8, 2);
     put(M_NOP, 0);
   }

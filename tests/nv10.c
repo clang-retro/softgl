@@ -72,7 +72,8 @@ static void test_detect(void) {
 }
 
 /* Tests the objects and the render target that grSstWinOpen sets, for
- * the GeForce 256 (class 56h) and the GeForce2 MX (class 96h). */
+ * the GeForce 256 (class 56h), the GeForce2 MX (class 96h) and the
+ * GeForce4 MX (class 99h). */
 static void test_open(void) {
   sgl_glide_api api;
   uint32_t mthd = 0, value = 0, frame = (640u * 2u * 480u + 0xFFFu) & ~0xFFFu;
@@ -99,6 +100,20 @@ static void test_open(void) {
   check("open nv15", open_card(&api, 0x0150));
   check("celsius nv15", fake_reg(U_PRAMIN + 4u * CELSIUS_INDEX) == 0x96);
   check("nv15 methods", fake_method(0, SUB_3D, M_SUB_120, &value));
+  check("no nv17 methods", !fake_method(0, SUB_3D, M_NV17_COLOR_MASK_ENABLE, &value));
+  api.GlideShutdown();
+  /* The GeForce4 MX: class 99h, the NV17 methods, no hierarchical Z. */
+  check("open nv17", open_card(&api, 0x0171));
+  check("celsius nv17", fake_reg(U_PRAMIN + 4u * CELSIUS_INDEX) == 0x99);
+  check("nv17 has the nv15 methods", fake_method(0, SUB_3D, M_SUB_120, &value));
+  check_method("nv17 dma 1ac", 0, M_NV17_UNK01AC, H_DMA_VRAM);
+  check_method("nv17 d84", 0, M_NV17_UNK0D84, 3);
+  check_method("nv17 color mask enable", 0, M_NV17_COLOR_MASK_ENABLE, 1);
+  check("nv17 hierz off", fake_method(0, SUB_3D, M_NV17_HIERZ_ENABLE, &value) && value == 0);
+  check_method("nv17 zclear off", 0, M_NV17_ZCLEAR_ENABLE, 0);
+  api.GlideShutdown();
+  check("open nv18", open_card(&api, 0x0181));
+  check("celsius nv18", fake_reg(U_PRAMIN + 4u * CELSIUS_INDEX) == 0x99);
   api.GlideShutdown();
 }
 
