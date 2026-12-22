@@ -6,7 +6,8 @@ softgl is a software renderer for OpenGL. Its design is a copy of the
 "generic implementation" of `opengl32.dll` on Windows NT. It gives
 OpenGL 2.1 with GLSL 1.20, the imaging subset, the Windows extensions and the
 extensions of the period (also the ARB vertex and fragment programs, the NVIDIA and ATI shader extensions, framebuffer objects and antialiasing), and GLU 1.3 from the SGI reference code. It also gives OpenGL ES 1.1 and 2.0,
-OpenGL SC 1.0 and EGL 1.4. It operates on a 68000 without a
+OpenGL SC 1.0, EGL 1.4 and IRIS GL, the Silicon Graphics library that
+came before OpenGL. It operates on a 68000 without a
 floating-point unit. clang-retro MFC uses it on systems that do not have
 their own OpenGL. A driver can give it a back end that uses graphics
 hardware. This repository has back ends for the Amiga, for 3dfx Glide

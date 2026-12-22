@@ -33,7 +33,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gcc-multilib g++-multilib
-          make -j"$(nproc)" check CC=${{ matrix.cc }} OUT=build32 \
+          make -j"$(nproc)" check irisgl-check CC=${{ matrix.cc }} OUT=build32 \
             CFLAGS="-O2 -m32 -Werror -DSGL_DEPTH_BITS=16"
       # The GLX calls on Xlib, in Xvfb at 24 and 16 bits for each pixel.
       - name: Build and test GLX
@@ -42,6 +42,12 @@ jobs:
           make -j"$(nproc)" x11 CC=${{ matrix.cc }} CFLAGS="-O2 -Werror"
           xvfb-run -a -s "-screen 0 640x480x24" build/tests/x11/glxtest
           xvfb-run -a -s "-screen 0 640x480x16" build/tests/x11/glxtest
+      # The IRIS GL calls: the test in memory windows, then the X11 window
+      # system and its example, with the test in Xvfb.
+      - name: Build and test IRIS GL
+        run: |
+          make -j"$(nproc)" irisgl-check irisgl-x11 CC=${{ matrix.cc }} CFLAGS="-O2 -Werror"
+          xvfb-run -a -s "-screen 0 640x480x24" build/tests/irisgl/x11/irisx11
 
   # The tests on 64-bit ARM (the processor of Apple silicon Macs), on a
   # Linux runner.
@@ -112,7 +118,8 @@ jobs:
         run: |
           make -j"$(nproc)" OUT=build-amiga AR="$CLANG_RETRO/bin/llvm-ar" \
             CC="$CLANG_RETRO/bin/clang --config=amiga.cfg" \
-            CXX="$CLANG_RETRO/bin/clang++ --config=amiga.cfg" CFLAGS="-O2 -Werror" all amiga
+            CXX="$CLANG_RETRO/bin/clang++ --config=amiga.cfg" CFLAGS="-O2 -Werror" all amiga \
+            build-amiga/libsoftgl-irisgl.a build-amiga/libsoftgl-irisgl-mem.a
       - name: Build for Atari TOS
         run: |
           make -j"$(nproc)" OUT=build-atari AR="$CLANG_RETRO/bin/llvm-ar" \
