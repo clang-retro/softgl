@@ -541,15 +541,32 @@ The pipeline:
 - The level of detail of a texture comes from the change of the
   texture coordinates of the same unit across the primitive, as in the
   ARB programs. The bias of `texture2D(s, c, bias)` adds to it.
+- A vertex shader can read a texture (`GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS`
+  is the number of texture units). A vertex has no neighbors, thus
+  `texture2D` reads the base level, and `texture2DLod` reads the level
+  that it gets. The vertex and fragment shaders use the same units.
+- `dFdx` and `dFdy` give the change of a value to the pixel at the
+  right and to the pixel above. `fwidth(p)` is
+  `abs(dFdx(p)) + abs(dFdy(p))`. When a fragment shader uses them, the
+  renderer runs it for three pixels in lock step: the fragment, the
+  pixel at its right and the pixel above it, with the inputs of each
+  pixel on the plane of the triangle. The fragment selects the
+  branches for the three. The two other pixels run only up to the last
+  derivative. A point or a line uses the inputs of the fragment, with
+  the window position of each pixel: only `gl_FragCoord` changes.
+  In a vertex shader, the derivatives are 0.
+- `noise1` to `noise4` give gradient noise: 0 at each integer point,
+  -1 to 1, smooth, and the same value for each run. Each output
+  component has a different hash.
 - `glUseProgram` and `glUniform*` go into display lists. The other
   functions of the objects run at once.
 
 Limits:
 
-- `dFdx`, `dFdy` and `fwidth` give 0. The `noise` functions give 0.
-- A vertex shader cannot read a texture:
-  `GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS` is 0. A vertex shader that uses
-  a sampler does not link.
+- A shader with derivatives takes approximately 4 times the time of
+  the same shader without them, because it runs for three pixels.
+  For example, a 256 x 256 frame of `texture2D * gl_Color` takes 6 ms,
+  and with `fwidth` added it takes 27 ms.
 - A structure cannot have a sampler.
 - An array of samplers needs a constant index.
 - Each shader can use 128 temporary registers and 256 uniform
@@ -1074,8 +1091,9 @@ values that OpenGL gives back:
   `discard`, the samplers, the attributes, the built-in state,
   `gl_FragCoord` and `gl_FrontFacing`, a display list, the ARB names,
   and the language (matrices, an index that is not a constant, the
-  operators and the built-in functions). The output is
-  `PASS softgl glsl`.
+  operators and the built-in functions), the derivatives (triangles
+  and lines), the noise functions and a texture in a vertex shader.
+  The output is `PASS softgl glsl`.
 - `tests/vprog.c`: the vertex programs: the parser and its errors,
   each instruction, the parameters and the state bindings, the
   program matrices, the generic attributes and their arrays, two-sided
@@ -1174,9 +1192,6 @@ In clang-retro MFC:
 - A vertex state program can write at most 19 different parameters
   with absolute addresses. A relative read gets the value that the
   parameter had before the program.
-- GLSL has no derivatives (`dFdx`, `dFdy` and `fwidth` give 0) and
-  no noise. A vertex shader cannot read a texture. Refer to "GLSL"
-  above.
 - The pixel format tells 32 depth bits. On the 68k, the depth buffer
   has 16 bits (`glGetIntegerv(GL_DEPTH_BITS)` gives 16).
 

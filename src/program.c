@@ -1664,6 +1664,10 @@ GLenum sgl_program_fog(const sgl_program *p) { return p->fog; }
 /* Tells if program p writes output register r. */
 int sgl_program_writes(const sgl_program *p, int r) { return (p->outputs >> r) & 1; }
 
+/* Tells if program p has OP_DDX or OP_DDY: then a fragment needs its
+ * neighbors (sgl_program_run_quad). */
+int sgl_program_derivs(const sgl_program *p) { return p->derivs; }
+
 /* Tells if vertex program p writes a varying of GLSL. */
 int sgl_program_varyings(const sgl_program *p) {
   return (p->outputs >> SGL_VP_OUT_VAR0) & ((1u << SGL_MAX_VARYINGS) - 1u) ? 1 : 0;
@@ -1745,6 +1749,61 @@ static GLfloat function(int fn, GLfloat a, GLfloat b) {
   }
 }
 
+/* Gives a hash of the lattice point p (n coordinates) and seed: a value
+ * from 0 to 2^32 - 1. */
+static uint32_t noise_hash(const int32_t *p, int n, int seed) {
+  uint32_t h = 0x9E3779B9u * (uint32_t)(seed + 1);
+  int i;
+  for (i = 0; i < n; i++) {
+    h ^= (uint32_t)p[i] * 0x85EBCA6Bu;
+    h = (h << 13) | (h >> 19);
+    h = h * 5u + 0xE6546B64u;
+  }
+  h ^= h >> 16;
+  h *= 0x7FEB352Du;
+  h ^= h >> 15;
+  h *= 0x846CA68Bu;
+  h ^= h >> 16;
+  return h;
+}
+
+/* Gives GLSL noise (gradient noise) of the first n components of v for
+ * the output component seed: a value from -1 to 1 that changes
+ * smoothly, that is 0 at each integer point, and that is the same for
+ * each run. Each corner of the cell has a gradient from the hash. */
+static GLfloat noise(const GLfloat *v, int n, int seed) {
+  int32_t base[4], corner[4];
+  GLfloat f[4], w[4], sum = 0.0f;
+  int i, c;
+  if (n < 1) n = 1;
+  if (n > 4) n = 4;
+  for (i = 0; i < n; i++) {
+    GLfloat fl = floorf(v[i]);
+    base[i] = (int32_t)fl;
+    f[i] = v[i] - fl;
+    /* The quintic fade 6t^5 - 15t^4 + 10t^3: the noise is C2. */
+    w[i] = f[i] * f[i] * f[i] * (f[i] * (f[i] * 6.0f - 15.0f) + 10.0f);
+  }
+  for (c = 0; c < (1 << n); c++) {
+    GLfloat dot = 0.0f, weight = 1.0f;
+    uint32_t h;
+    for (i = 0; i < n; i++) corner[i] = base[i] + ((c >> i) & 1);
+    h = noise_hash(corner, n, seed);
+    for (i = 0; i < n; i++) {
+      /* A gradient component from -1 to 1 (8 bits of the hash each). */
+      GLfloat g = (GLfloat)((h >> (8 * i)) & 0xFF) * (2.0f / 255.0f) - 1.0f;
+      int bit = (c >> i) & 1;
+      dot += g * (f[i] - (GLfloat)bit);
+      weight *= bit ? w[i] : 1.0f - w[i];
+    }
+    sum += weight * dot;
+  }
+  /* The largest value of the sum is less than sqrt(n) / 2: scale it to
+   * about [-1, 1], and clamp. */
+  sum *= 2.0f / sqrtf((GLfloat)n);
+  return sum < -1.0f ? -1.0f : (sum > 1.0f ? 1.0f : sum);
+}
+
 /* The most jumps of one run of a GLSL program: a loop that does not end
  * stops here. */
 #define MAX_JUMPS 65536L
@@ -1757,142 +1816,222 @@ int sgl_program_run(const sgl_program *p, const GLfloat (*in)[4], GLfloat (*out)
   return sgl_program_run_temps(p, in, out, sample, user, tmp);
 }
 
+/* The results of step. */
+enum { STEP_NEXT, STEP_JUMP, STEP_KILL };
+
+/* Runs instruction x of program p (not OP_JMP) with the inputs in, the
+ * temporaries tmp, the outputs out and the address register *a0. deriv
+ * is the value of OP_DDX or OP_DDY, or NULL for 0. Gives STEP_JUMP when
+ * OP_JZ jumps, STEP_KILL when OP_KIL kills the fragment, else
+ * STEP_NEXT. */
+static SGL_ALWAYS_INLINE int step(const sgl_program *p, const inst *x, const GLfloat (*in)[4], GLfloat (*tmp)[4],
+                                  GLfloat (*out)[4], int *a0, sgl_sampler sample, void *user,
+                                  const GLfloat *deriv) {
+  GLfloat a[4], b[4], c[4], r[4];
+  GLfloat *dst;
+  int k;
+  fetch_src(p, &x->s[0], in, tmp, *a0, a);
+  switch (x->op) {
+    case OP_ARL: *a0 = (int)floorf(a[0]); return STEP_NEXT;
+    case OP_JZ: return a[0] == 0.0f ? STEP_JUMP : STEP_NEXT;
+    case OP_FN1: for (k = 0; k < 4; k++) r[k] = function(x->unit, a[k], 0.0f); break;
+    case OP_KIL:
+      return a[0] < 0.0f || a[1] < 0.0f || a[2] < 0.0f || a[3] < 0.0f ? STEP_KILL : STEP_NEXT;
+    case OP_ABS: for (k = 0; k < 4; k++) r[k] = fabsf(a[k]); break;
+    /* GLSL dFdx and dFdy: the difference to the next pixel, which the
+     * caller gives (0 for one pixel alone). */
+    case OP_DDX: case OP_DDY:
+      if (deriv)
+        memcpy(r, deriv, sizeof r);
+      else
+        r[0] = r[1] = r[2] = r[3] = 0.0f;
+      break;
+    case OP_NOISE: for (k = 0; k < 4; k++) r[k] = noise(a, x->unit, k); break;
+    case OP_FLR: for (k = 0; k < 4; k++) r[k] = floorf(a[k]); break;
+    case OP_FRC: for (k = 0; k < 4; k++) r[k] = a[k] - floorf(a[k]); break;
+    case OP_MOV: case OP_SWZ: memcpy(r, a, sizeof r); break;
+    case OP_LIT: {
+      GLfloat x0 = a[0] > 0.0f ? a[0] : 0.0f, y0 = a[1] > 0.0f ? a[1] : 0.0f, w = a[3];
+      if (w < -128.0f) w = -128.0f;
+      if (w > 128.0f) w = 128.0f;
+      r[0] = 1.0f;
+      r[1] = x0;
+      r[2] = a[0] > 0.0f ? (y0 > 0.0f ? ex2(w * lg2(y0)) : (w == 0.0f ? 1.0f : 0.0f)) : 0.0f;
+      r[3] = 1.0f;
+      break;
+    }
+    case OP_EX2: r[0] = r[1] = r[2] = r[3] = ex2(a[0]); break;
+    case OP_LG2: r[0] = r[1] = r[2] = r[3] = lg2(a[0]); break;
+    case OP_RCP: r[0] = r[1] = r[2] = r[3] = a[0] != 0.0f ? 1.0f / a[0] : HUGE_VALF; break;
+    case OP_RSQ: r[0] = r[1] = r[2] = r[3] = a[0] != 0.0f ? 1.0f / sqrtf(fabsf(a[0])) : HUGE_VALF; break;
+    case OP_SIN: r[0] = r[1] = r[2] = r[3] = sinf(a[0]); break;
+    case OP_COS: r[0] = r[1] = r[2] = r[3] = cosf(a[0]); break;
+    case OP_SCS:
+      r[0] = cosf(a[0]);
+      r[1] = sinf(a[0]);
+      r[2] = r[3] = 0.0f;
+      break;
+    case OP_EXP: {
+      GLfloat f = floorf(a[0]);
+      r[0] = ex2(f);
+      r[1] = a[0] - f;
+      r[2] = ex2(a[0]);
+      r[3] = 1.0f;
+      break;
+    }
+    case OP_LOG: {
+      GLfloat v = fabsf(a[0]), e = floorf(lg2(v));
+      r[0] = e;
+      r[1] = v / ex2(e);
+      r[2] = lg2(v);
+      r[3] = 1.0f;
+      break;
+    }
+    case OP_TEX: case OP_TXB: case OP_TXP: case OP_TXL:
+      if (sample)
+        sample(user, p->samplers ? p->sampler_unit[x->unit] : x->unit, x->target,
+               x->op == OP_TXB ? 1 : x->op == OP_TXP ? 2 : x->op == OP_TXL ? 3 : 0, a, r);
+      else
+        r[0] = r[1] = r[2] = 0.0f, r[3] = 1.0f;
+      break;
+    default:
+      fetch_src(p, &x->s[1], in, tmp, *a0, b);
+      switch (x->op) {
+        case OP_ADD: for (k = 0; k < 4; k++) r[k] = a[k] + b[k]; break;
+        case OP_SUB: for (k = 0; k < 4; k++) r[k] = a[k] - b[k]; break;
+        case OP_MUL: for (k = 0; k < 4; k++) r[k] = a[k] * b[k]; break;
+        case OP_MAX: for (k = 0; k < 4; k++) r[k] = a[k] > b[k] ? a[k] : b[k]; break;
+        case OP_MIN: for (k = 0; k < 4; k++) r[k] = a[k] < b[k] ? a[k] : b[k]; break;
+        case OP_SGE: for (k = 0; k < 4; k++) r[k] = a[k] >= b[k] ? 1.0f : 0.0f; break;
+        case OP_SLT: for (k = 0; k < 4; k++) r[k] = a[k] < b[k] ? 1.0f : 0.0f; break;
+        case OP_SEQ: for (k = 0; k < 4; k++) r[k] = a[k] == b[k] ? 1.0f : 0.0f; break;
+        case OP_SNE: for (k = 0; k < 4; k++) r[k] = a[k] != b[k] ? 1.0f : 0.0f; break;
+        case OP_SGT: for (k = 0; k < 4; k++) r[k] = a[k] > b[k] ? 1.0f : 0.0f; break;
+        case OP_SLE: for (k = 0; k < 4; k++) r[k] = a[k] <= b[k] ? 1.0f : 0.0f; break;
+        case OP_DIV:
+          /* A true division: 49 / 49 must give 1 for an int division. */
+          for (k = 0; k < 4; k++) r[k] = b[k] != 0.0f ? a[k] / b[k] : (a[k] < 0.0f ? -HUGE_VALF : HUGE_VALF);
+          break;
+        case OP_FN2: for (k = 0; k < 4; k++) r[k] = function(x->unit, a[k], b[k]); break;
+        case OP_DP3: r[0] = r[1] = r[2] = r[3] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; break;
+        case OP_DP4: r[0] = r[1] = r[2] = r[3] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]; break;
+        case OP_DPH: r[0] = r[1] = r[2] = r[3] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + b[3]; break;
+        case OP_DST:
+          r[0] = 1.0f;
+          r[1] = a[1] * b[1];
+          r[2] = a[2];
+          r[3] = b[3];
+          break;
+        case OP_POW: r[0] = r[1] = r[2] = r[3] = (GLfloat)pow((double)a[0], (double)b[0]); break;
+        case OP_XPD:
+          r[0] = a[1] * b[2] - a[2] * b[1];
+          r[1] = a[2] * b[0] - a[0] * b[2];
+          r[2] = a[0] * b[1] - a[1] * b[0];
+          r[3] = 1.0f;
+          break;
+        default:
+          fetch_src(p, &x->s[2], in, tmp, *a0, c);
+          switch (x->op) {
+            case OP_MAD: for (k = 0; k < 4; k++) r[k] = a[k] * b[k] + c[k]; break;
+            case OP_CMP: for (k = 0; k < 4; k++) r[k] = a[k] < 0.0f ? b[k] : c[k]; break;
+            default: /* OP_LRP */
+              for (k = 0; k < 4; k++) r[k] = a[k] * b[k] + (1.0f - a[k]) * c[k];
+              break;
+          }
+          break;
+      }
+      break;
+  }
+  if (x->d.rel) {
+    /* GLSL: an element of a temporary array. */
+    int e = *a0;
+    if (e < 0 || e >= x->d.size) return STEP_NEXT;
+    dst = tmp[x->d.index + e];
+  } else {
+    dst = x->d.file == RF_TEMP ? tmp[x->d.index] : out[x->d.index];
+  }
+  for (k = 0; k < 4; k++) {
+    if (!(x->d.mask & (1 << k))) continue;
+    if (x->sat) r[k] = r[k] < 0.0f ? 0.0f : r[k] > 1.0f ? 1.0f : r[k];
+    dst[k] = r[k];
+  }
+  return STEP_NEXT;
+}
+
+static int run_from(const sgl_program *p, const GLfloat (*in)[4], GLfloat (*out)[4], sgl_sampler sample,
+                    void *user, GLfloat (*tmp)[4], int a0, int first, long jumps);
+
 /* Runs program p as sgl_program_run does, with the temporaries in tmp
  * (p->ntemps registers). The caller sets their first values
  * and reads their last values (a vertex state program of
  * GL_NV_vertex_program). */
 int sgl_program_run_temps(const sgl_program *p, const GLfloat (*in)[4], GLfloat (*out)[4], sgl_sampler sample,
                           void *user, GLfloat (*tmp)[4]) {
-  int a0 = 0, i, k;
-  long jumps = 0;
-  for (i = 0; i < p->ncode; i++) {
+  return run_from(p, in, out, sample, user, tmp, 0, 0, 0);
+}
+
+/* Runs program p (see sgl_program_run_temps) from instruction first,
+ * with the address register a0 and the count of jumps so far. */
+static int run_from(const sgl_program *p, const GLfloat (*in)[4], GLfloat (*out)[4], sgl_sampler sample,
+                    void *user, GLfloat (*tmp)[4], int a0, int first, long jumps) {
+  int i;
+  for (i = first; i < p->ncode; i++) {
     const inst *x = &p->code[i];
-    GLfloat a[4], b[4], c[4], r[4];
-    GLfloat *dst;
     if (x->op == OP_JMP) {
       if (++jumps > MAX_JUMPS) return 1;
       i = x->d.index - 1;
       continue;
     }
-    fetch_src(p, &x->s[0], in, tmp, a0, a);
-    switch (x->op) {
-      case OP_ARL: a0 = (int)floorf(a[0]); continue;
-      case OP_JZ:
-        if (a[0] == 0.0f) i = x->d.index - 1;
-        continue;
-      case OP_FN1: for (k = 0; k < 4; k++) r[k] = function(x->unit, a[k], 0.0f); break;
-      case OP_KIL:
-        if (a[0] < 0.0f || a[1] < 0.0f || a[2] < 0.0f || a[3] < 0.0f) return 0;
-        continue;
-      case OP_ABS: for (k = 0; k < 4; k++) r[k] = fabsf(a[k]); break;
-      case OP_FLR: for (k = 0; k < 4; k++) r[k] = floorf(a[k]); break;
-      case OP_FRC: for (k = 0; k < 4; k++) r[k] = a[k] - floorf(a[k]); break;
-      case OP_MOV: case OP_SWZ: memcpy(r, a, sizeof r); break;
-      case OP_LIT: {
-        GLfloat x0 = a[0] > 0.0f ? a[0] : 0.0f, y0 = a[1] > 0.0f ? a[1] : 0.0f, w = a[3];
-        if (w < -128.0f) w = -128.0f;
-        if (w > 128.0f) w = 128.0f;
-        r[0] = 1.0f;
-        r[1] = x0;
-        r[2] = a[0] > 0.0f ? (y0 > 0.0f ? ex2(w * lg2(y0)) : (w == 0.0f ? 1.0f : 0.0f)) : 0.0f;
-        r[3] = 1.0f;
-        break;
-      }
-      case OP_EX2: r[0] = r[1] = r[2] = r[3] = ex2(a[0]); break;
-      case OP_LG2: r[0] = r[1] = r[2] = r[3] = lg2(a[0]); break;
-      case OP_RCP: r[0] = r[1] = r[2] = r[3] = a[0] != 0.0f ? 1.0f / a[0] : HUGE_VALF; break;
-      case OP_RSQ: r[0] = r[1] = r[2] = r[3] = a[0] != 0.0f ? 1.0f / sqrtf(fabsf(a[0])) : HUGE_VALF; break;
-      case OP_SIN: r[0] = r[1] = r[2] = r[3] = sinf(a[0]); break;
-      case OP_COS: r[0] = r[1] = r[2] = r[3] = cosf(a[0]); break;
-      case OP_SCS:
-        r[0] = cosf(a[0]);
-        r[1] = sinf(a[0]);
-        r[2] = r[3] = 0.0f;
-        break;
-      case OP_EXP: {
-        GLfloat f = floorf(a[0]);
-        r[0] = ex2(f);
-        r[1] = a[0] - f;
-        r[2] = ex2(a[0]);
-        r[3] = 1.0f;
-        break;
-      }
-      case OP_LOG: {
-        GLfloat v = fabsf(a[0]), e = floorf(lg2(v));
-        r[0] = e;
-        r[1] = v / ex2(e);
-        r[2] = lg2(v);
-        r[3] = 1.0f;
-        break;
-      }
-      case OP_TEX: case OP_TXB: case OP_TXP: case OP_TXL:
-        if (sample)
-          sample(user, p->samplers ? p->sampler_unit[x->unit] : x->unit, x->target,
-                 x->op == OP_TXB ? 1 : x->op == OP_TXP ? 2 : x->op == OP_TXL ? 3 : 0, a, r);
-        else
-          r[0] = r[1] = r[2] = 0.0f, r[3] = 1.0f;
-        break;
-      default:
-        fetch_src(p, &x->s[1], in, tmp, a0, b);
-        switch (x->op) {
-          case OP_ADD: for (k = 0; k < 4; k++) r[k] = a[k] + b[k]; break;
-          case OP_SUB: for (k = 0; k < 4; k++) r[k] = a[k] - b[k]; break;
-          case OP_MUL: for (k = 0; k < 4; k++) r[k] = a[k] * b[k]; break;
-          case OP_MAX: for (k = 0; k < 4; k++) r[k] = a[k] > b[k] ? a[k] : b[k]; break;
-          case OP_MIN: for (k = 0; k < 4; k++) r[k] = a[k] < b[k] ? a[k] : b[k]; break;
-          case OP_SGE: for (k = 0; k < 4; k++) r[k] = a[k] >= b[k] ? 1.0f : 0.0f; break;
-          case OP_SLT: for (k = 0; k < 4; k++) r[k] = a[k] < b[k] ? 1.0f : 0.0f; break;
-          case OP_SEQ: for (k = 0; k < 4; k++) r[k] = a[k] == b[k] ? 1.0f : 0.0f; break;
-          case OP_SNE: for (k = 0; k < 4; k++) r[k] = a[k] != b[k] ? 1.0f : 0.0f; break;
-          case OP_SGT: for (k = 0; k < 4; k++) r[k] = a[k] > b[k] ? 1.0f : 0.0f; break;
-          case OP_SLE: for (k = 0; k < 4; k++) r[k] = a[k] <= b[k] ? 1.0f : 0.0f; break;
-          case OP_DIV:
-            /* A true division: 49 / 49 must give 1 for an int division. */
-            for (k = 0; k < 4; k++) r[k] = b[k] != 0.0f ? a[k] / b[k] : (a[k] < 0.0f ? -HUGE_VALF : HUGE_VALF);
-            break;
-          case OP_FN2: for (k = 0; k < 4; k++) r[k] = function(x->unit, a[k], b[k]); break;
-          case OP_DP3: r[0] = r[1] = r[2] = r[3] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; break;
-          case OP_DP4: r[0] = r[1] = r[2] = r[3] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]; break;
-          case OP_DPH: r[0] = r[1] = r[2] = r[3] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + b[3]; break;
-          case OP_DST:
-            r[0] = 1.0f;
-            r[1] = a[1] * b[1];
-            r[2] = a[2];
-            r[3] = b[3];
-            break;
-          case OP_POW: r[0] = r[1] = r[2] = r[3] = (GLfloat)pow((double)a[0], (double)b[0]); break;
-          case OP_XPD:
-            r[0] = a[1] * b[2] - a[2] * b[1];
-            r[1] = a[2] * b[0] - a[0] * b[2];
-            r[2] = a[0] * b[1] - a[1] * b[0];
-            r[3] = 1.0f;
-            break;
-          default:
-            fetch_src(p, &x->s[2], in, tmp, a0, c);
-            switch (x->op) {
-              case OP_MAD: for (k = 0; k < 4; k++) r[k] = a[k] * b[k] + c[k]; break;
-              case OP_CMP: for (k = 0; k < 4; k++) r[k] = a[k] < 0.0f ? b[k] : c[k]; break;
-              default: /* OP_LRP */
-                for (k = 0; k < 4; k++) r[k] = a[k] * b[k] + (1.0f - a[k]) * c[k];
-                break;
-            }
-            break;
-        }
-        break;
+    switch (step(p, x, in, tmp, out, &a0, sample, user, NULL)) {
+      case STEP_JUMP: i = x->d.index - 1; break;
+      case STEP_KILL: return 0;
+      default: break;
     }
-    if (x->d.rel) {
-      /* GLSL: an element of a temporary array. */
-      int e = a0;
-      if (e < 0 || e >= x->d.size) continue;
-      dst = tmp[x->d.index + e];
-    } else {
-      dst = x->d.file == RF_TEMP ? tmp[x->d.index] : out[x->d.index];
+  }
+  return 1;
+}
+
+/* Runs program p (see sgl.h) for three pixels in lock step: the pixel
+ * (lane 0), the pixel to its right (lane 1) and the pixel above it
+ * (lane 2), with the inputs in[0], in[1] and in[2]. OP_DDX is lane 1
+ * minus lane 0, and OP_DDY is lane 2 minus lane 0. Lane 0 selects the
+ * jumps and the kill. Only the outputs of lane 0 go to out. After
+ * p->deriv_end, no instruction needs lanes 1 and 2: lane 0 continues
+ * alone. */
+int sgl_program_run_quad(const sgl_program *p, GLfloat (*const in[3])[4], GLfloat (*out)[4], sgl_sampler sample,
+                         void *user) {
+  GLfloat tmp[3][SGL_MAX_RUN_TEMPS][4], side[2][SGL_FP_OUTPUTS][4];
+  GLfloat (*outs[3])[4];
+  size_t used = sizeof(GLfloat) * 4 * (size_t)(p->ntemps ? p->ntemps : 1);
+  int a0[3] = {0, 0, 0}, i, l, k;
+  long jumps = 0;
+  for (l = 0; l < 3; l++) memset(tmp[l], 0, used);
+  outs[0] = out;
+  outs[1] = side[0];
+  outs[2] = side[1];
+  for (i = 0; i < p->ncode; i++) {
+    const inst *x = &p->code[i];
+    GLfloat d[4], v[3][4];
+    const GLfloat *deriv = NULL;
+    int res;
+    if (i > p->deriv_end) return run_from(p, (const GLfloat(*)[4])in[0], out, sample, user, tmp[0], a0[0], i, jumps);
+    if (x->op == OP_JMP) {
+      if (++jumps > MAX_JUMPS) return 1;
+      i = x->d.index - 1;
+      continue;
     }
-    for (k = 0; k < 4; k++) {
-      if (!(x->d.mask & (1 << k))) continue;
-      if (x->sat) r[k] = r[k] < 0.0f ? 0.0f : r[k] > 1.0f ? 1.0f : r[k];
-      dst[k] = r[k];
+    if (x->op == OP_DDX || x->op == OP_DDY) {
+      int other = x->op == OP_DDX ? 1 : 2;
+      for (l = 0; l < 3; l++) fetch_src(p, &x->s[0], (const GLfloat(*)[4])in[l], tmp[l], a0[l], v[l]);
+      for (k = 0; k < 4; k++) d[k] = v[other][k] - v[0][k];
+      deriv = d;
     }
+    /* Each lane has its own registers. Lanes 1 and 2 follow the jumps
+     * of lane 0. */
+    for (l = 1; l < 3; l++) step(p, x, (const GLfloat(*)[4])in[l], tmp[l], outs[l], &a0[l], sample, user, deriv);
+    res = step(p, x, (const GLfloat(*)[4])in[0], tmp[0], out, &a0[0], sample, user, deriv);
+    if (res == STEP_JUMP) i = x->d.index - 1;
+    if (res == STEP_KILL) return 0;
   }
   return 1;
 }

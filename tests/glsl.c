@@ -609,6 +609,125 @@ static void test_language(void) {
   }
 }
 
+/* dFdx, dFdy and fwidth: texture coordinate 0 goes from 0 to 1 over the
+ * 64 pixels, thus its change for one pixel is 1 / 64. */
+static void test_derivatives(void) {
+  GLuint p = program(pass_vs,
+                     "void main() {\n"
+                     "  vec2 t = gl_TexCoord[0].st;\n"
+                     "  float sq = t.s * t.s * 64.0;\n"
+                     "  gl_FragColor = vec4(dFdx(t.s) * 32.0, dFdy(t.t) * 32.0 + dFdy(t.s) * 64.0, dFdx(sq) * 0.5, 1.0);\n"
+                     "}\n");
+  GLuint q = program(pass_vs,
+                     "void main() {\n"
+                     "  vec2 w = fwidth(gl_FragCoord.xy);\n"
+                     "  if (gl_FragCoord.x > 32.0) w = fwidth(-gl_FragCoord.xy * 0.5);\n"
+                     "  gl_FragColor = vec4(w * 0.25, dFdx(gl_FragCoord.y), 1.0);\n"
+                     "}\n");
+  reset();
+  if (!p || !q) return;
+  glUseProgram(p);
+  fill();
+  dump("derivatives");
+  /* dFdx(s * s * 64) at x 32 is ((s + d)^2 - s^2) * 64 = 1.03. */
+  expect("dFdx, dFdy and a product", 32, 32, 0x808083, 2);
+  glUseProgram(q);
+  fill();
+  expect("fwidth of gl_FragCoord", 16, 32, 0x404000, 1);
+  expect("fwidth of a scaled value", 48, 32, 0x202000, 1);
+  /* A line has derivatives of its window position too. */
+  glBegin(GL_LINES);
+  glVertex2f(0, 10.5f);
+  glVertex2f(W, 10.5f);
+  glEnd();
+  expect("fwidth on a line", 16, 10, 0x404000, 1);
+  glUseProgram(0);
+  glDeleteProgram(p);
+  glDeleteProgram(q);
+}
+
+/* noise1 to noise4: 0 at the integer points, from -1 to 1, smooth, and
+ * the same for each run. */
+static void test_noise(void) {
+  GLuint p = program(pass_vs,
+                     "void main() {\n"
+                     "  gl_FragColor = vec4(noise1(vec2(3.0, 5.0)) + 0.5, noise2(vec3(1.0, 2.0, 3.0)).y + 0.5,\n"
+                     "                      noise4(vec4(-2.0)).w + 0.5, 1.0);\n"
+                     "}\n");
+  GLuint q = program(pass_vs,
+                     "void main() {\n"
+                     "  vec3 n = noise3(gl_TexCoord[0].st * 6.0);\n"
+                     "  gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);\n"
+                     "}\n");
+  static uint32_t first[W * H];
+  long sum = 0;
+  int lo = 255, hi = 0, i, same = 1;
+  reset();
+  if (!p || !q) return;
+  glUseProgram(p);
+  fill();
+  expect("noise is 0 at integer points", 32, 32, 0x808080, 1);
+  glUseProgram(q);
+  fill();
+  dump("noise");
+  memcpy(first, pixels, sizeof first);
+  for (i = 0; i < W * H; i++) {
+    int r = (int)((pixels[i] >> 16) & 0xFF);
+    sum += r;
+    if (r < lo) lo = r;
+    if (r > hi) hi = r;
+  }
+  check("noise has a mean near 0", sum / (W * H) > 0x70 && sum / (W * H) < 0x90);
+  check("noise changes", hi - lo > 60);
+  /* Neighbor pixels are near: the noise is smooth. */
+  for (i = 0; i + 1 < W; i++) {
+    int a = (int)((pixels[32 * W + i] >> 16) & 0xFF), b = (int)((pixels[32 * W + i + 1] >> 16) & 0xFF);
+    if (a - b > 24 || b - a > 24) same = 0;
+  }
+  check("noise is smooth", same);
+  fill();
+  check("noise is the same for each run", memcmp(first, pixels, sizeof first) == 0);
+  glUseProgram(0);
+  glDeleteProgram(p);
+  glDeleteProgram(q);
+}
+
+/* A vertex shader reads a texture (texture2D and texture2DLod). */
+static void test_vertex_texture(void) {
+  static const GLubyte texels[4 * 4] = {255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255};
+  GLuint p = program("uniform sampler2D tex;\n"
+                     "void main() {\n"
+                     "  gl_Position = ftransform();\n"
+                     "  gl_FrontColor = texture2D(tex, vec2(0.75, 0.25)) * 0.5 +\n"
+                     "                  texture2DLod(tex, vec2(0.25, 0.75), 0.0) * 0.5;\n"
+                     "}\n",
+                     "void main() { gl_FragColor = gl_Color; }\n");
+  GLint n = 0;
+  GLuint t;
+  reset();
+  glGetIntegerv(GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS, &n);
+  {
+    GLint units = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
+    check("vertex texture units", n >= 1 && n == units);
+  }
+  if (!p) return;
+  glGenTextures(1, &t);
+  glBindTexture(GL_TEXTURE_2D, t);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels);
+  glUseProgram(p);
+  glUniform1i(glGetUniformLocation(p, "tex"), 0);
+  fill();
+  dump("vertex-texture");
+  /* Green (lower right) plus blue (upper left), each at half. */
+  expect("a vertex shader reads a texture", 32, 32, 0x008080, 1);
+  glUseProgram(0);
+  glDeleteProgram(p);
+  glDeleteTextures(1, &t);
+}
+
 /* Runs the tests. */
 int main(int argc, char **argv) {
   sgl_context *ctx;
@@ -630,6 +749,9 @@ int main(int argc, char **argv) {
   test_list();
   test_arb();
   test_language();
+  test_derivatives();
+  test_noise();
+  test_vertex_texture();
   {
     GLenum e = glGetError();
     if (e != GL_NO_ERROR) {

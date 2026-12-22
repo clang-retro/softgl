@@ -49,7 +49,7 @@ The status words are:
 | 1.4 | Stencil wrap, mirrored repeat | Done | |
 | 1.5 | Buffer objects, occlusion queries, shadow functions | Done | `tests/gl15.c` |
 | 2.0 | Separate blend equations, `glDrawBuffers`, separate stencil, point sprites, any texture size | Done | `tests/gl20.c`. `GL_MAX_DRAW_BUFFERS` is 1. |
-| 2.0 | GLSL 1.10, shader and program objects | Done | `tests/glsl.c`. No derivatives and no noise. No textures in a vertex shader. Refer to "GLSL" in `software-opengl.md`. |
+| 2.0 | GLSL 1.10, shader and program objects | Done | `tests/glsl.c`. Derivatives, noise and vertex textures. Refer to "GLSL" in `software-opengl.md`. |
 
 ## GLU
 

@@ -1858,11 +1858,11 @@ static void prelude_text(sgl_strbuf *b, int stage) {
                     "const int gl_MaxLights=%d;const int gl_MaxClipPlanes=%d;const int gl_MaxTextureUnits=%d;"
                     "const int gl_MaxTextureCoords=%d;const int gl_MaxVertexAttribs=%d;"
                     "const int gl_MaxVertexUniformComponents=%d;const int gl_MaxVaryingFloats=%d;"
-                    "const int gl_MaxVertexTextureImageUnits=0;const int gl_MaxCombinedTextureImageUnits=%d;"
+                    "const int gl_MaxVertexTextureImageUnits=%d;const int gl_MaxCombinedTextureImageUnits=%d;"
                     "const int gl_MaxTextureImageUnits=%d;const int gl_MaxFragmentUniformComponents=%d;"
                     "const int gl_MaxDrawBuffers=%d;",
                     SGL_MAX_LIGHTS, SGL_MAX_CLIP_PLANES, units, units, SGL_MAX_VERTEX_ATTRIBS,
-                    SGL_MAX_GLSL_UNIFORMS * 4, SGL_MAX_VARYINGS * 4, units, units, SGL_MAX_GLSL_UNIFORMS * 4,
+                    SGL_MAX_GLSL_UNIFORMS * 4, SGL_MAX_VARYINGS * 4, units, units, units, SGL_MAX_GLSL_UNIFORMS * 4,
                     SGL_MAX_DRAW_BUFFERS);
   sgl_strbuf_printf(b,
                     "uniform mat4 gl_ModelViewMatrix;uniform mat4 gl_ProjectionMatrix;"

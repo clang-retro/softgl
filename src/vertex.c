@@ -474,7 +474,7 @@ static void program_vertex(sgl_context *c, const GLfloat obj[4], sgl_vertex *v) 
   for (i = 0; i < SGL_MAX_TEXTURE_UNITS; i++) out[SGL_VP_OUT_TEX0 + i][3] = 1.0f;
   out[SGL_VP_OUT_COL0][3] = out[SGL_VP_OUT_BFC0][3] = 1.0f;
   out[SGL_VP_OUT_PSIZ][0] = c->a.point_size;
-  sgl_program_run(c->vp, (const GLfloat(*)[4])in, out, NULL, NULL);
+  sgl_program_run(c->vp, (const GLfloat(*)[4])in, out, sgl_vertex_sample, c);
   if (sgl_program_invariant(c->vp))
     sgl_matrix_apply(&c->mvp, obj, v->clip);
   else
