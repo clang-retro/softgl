@@ -41,6 +41,7 @@ struct sgl_glsl_obj {
   glsl_linked exe;           /* the programs of the last link that succeeded */
   unsigned char *binary;     /* the program binary of exe, or NULL */
   size_t binary_size;
+  glsl_xfb_request xfb;      /* glTransformFeedbackVaryings, for the next link */
 };
 
 typedef struct sgl_glsl_obj obj;
@@ -75,6 +76,15 @@ static char *dup_string(const char *s) {
 }
 
 /* Lets go of a reference to an object, and frees it at the last. */
+/* Frees the names of a transform feedback request. */
+static void free_names(glsl_xfb_request *r) {
+  int i;
+  for (i = 0; i < r->n; i++) free(r->names[i]);
+  free(r->names);
+  r->names = NULL;
+  r->n = 0;
+}
+
 static void release(sgl_shared *s, obj *o) {
   obj **pp;
   int i;
@@ -92,6 +102,7 @@ static void release(sgl_shared *s, obj *o) {
   for (i = 0; i < o->nattached; i++) release(s, o->attached[i]);
   free(o->attached);
   free_bindings(o->bindings);
+  free_names(&o->xfb);
   if (o->has_exe) glsl_linked_free(&o->exe);
   free(o);
 }
@@ -640,7 +651,7 @@ void APIENTRY sgl_ProgramBinary(GLuint program, GLenum binaryFormat, const void 
     free(src);
   }
   if (in.bad) glsl_log(&p->log, "ERROR", 0, "the program binary is not correct");
-  ok = !in.bad && glsl_link(units[0], nunits[0], units[1], nunits[1], bindings, &out, &p->log);
+  ok = !in.bad && glsl_link(units[0], nunits[0], units[1], nunits[1], bindings, &p->xfb, &out, &p->log);
   for (k = 0; k < 2; k++)
     for (i = 0; i < nunits[k]; i++) glsl_unit_free(units[k][i]);
   p->linked = ok;
@@ -663,6 +674,11 @@ void APIENTRY sgl_LinkProgram(GLuint program) {
   int nvs = 0, nfs = 0, i, ok = 1;
   glsl_linked out;
   if (!c || !(p = lookup(c, program, 1))) return;
+  if (c->xfb.active && p == c->glsl_program) {
+    /* OpenGL 3.0: transform feedback uses the program. */
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
   free(p->log.s);
   memset(&p->log, 0, sizeof p->log);
   p->validated = 0;
@@ -677,7 +693,7 @@ void APIENTRY sgl_LinkProgram(GLuint program) {
       fs[nfs++] = s->unit;
     }
   }
-  if (ok) ok = glsl_link(vs, nvs, fs, nfs, p->bindings, &out, &p->log);
+  if (ok) ok = glsl_link(vs, nvs, fs, nfs, p->bindings, &p->xfb, &out, &p->log);
   p->linked = ok;
   if (!ok) return;
   set_exe(p, &out);
@@ -689,6 +705,11 @@ void APIENTRY sgl_UseProgram(GLuint program) {
   sgl_context *c = outside();
   obj *p = NULL;
   if (!c) return;
+  if (c->xfb.active) {
+    /* OpenGL 3.0: the program cannot change during transform feedback. */
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
   if (program) {
     if (!(p = lookup(c, program, 1))) return;
     if (!p->linked) {
@@ -797,6 +818,15 @@ static int object_param(obj *o, GLenum pname, GLint *v) {
         *v = 0;
         if (has) MAX_NAME_LENGTH(o->exe.attribs, o->exe.nattribs, *v);
         return 1;
+      /* OpenGL 3.0: the transform feedback varyings of the last link. */
+      case GL_TRANSFORM_FEEDBACK_VARYINGS: *v = has ? o->exe.nxfb : 0; return 1;
+      case GL_TRANSFORM_FEEDBACK_BUFFER_MODE:
+        *v = (has ? o->exe.xfb_separate : o->xfb.separate) ? GL_SEPARATE_ATTRIBS : GL_INTERLEAVED_ATTRIBS;
+        return 1;
+      case GL_TRANSFORM_FEEDBACK_VARYING_MAX_LENGTH:
+        *v = 0;
+        if (has) MAX_NAME_LENGTH(o->exe.xfb, o->exe.nxfb, *v);
+        return 1;
       default: break;
     }
   }
@@ -889,7 +919,7 @@ void APIENTRY sgl_GetInfoLogARB(GLhandleARB obj_, GLsizei maxLength, GLsizei *le
 /* ---- Uniforms ---- */
 
 /* Gives the GLenum of the type of a uniform or an attribute. */
-static GLenum type_enum(const glsl_type *t) {
+GLenum glsl_type_enum(const glsl_type *t) {
   static const GLenum floats[4] = {GL_FLOAT, GL_FLOAT_VEC2, GL_FLOAT_VEC3, GL_FLOAT_VEC4};
   static const GLenum ints[4] = {GL_INT, GL_INT_VEC2, GL_INT_VEC3, GL_INT_VEC4};
   static const GLenum bools[4] = {GL_BOOL, GL_BOOL_VEC2, GL_BOOL_VEC3, GL_BOOL_VEC4};
@@ -1138,7 +1168,7 @@ void APIENTRY sgl_GetActiveUniform(GLuint program, GLuint index, GLsizei bufSize
   u = &p->exe.uniforms[index];
   copy_out(u->name, bufSize, length, name);
   if (size) *size = u->size;
-  if (type) *type = type_enum(&u->type);
+  if (type) *type = glsl_type_enum(&u->type);
 }
 
 /* Reads the value of a uniform of a program into f; gives the number of
@@ -1227,7 +1257,7 @@ void APIENTRY sgl_GetActiveAttrib(GLuint program, GLuint index, GLsizei bufSize,
   a = &p->exe.attribs[index];
   copy_out(a->name, bufSize, length, name);
   if (size) *size = 1;
-  if (type) *type = type_enum(&a->type);
+  if (type) *type = glsl_type_enum(&a->type);
 }
 
 /* glGetAttribLocation: gives the location of an active attribute, or
@@ -1275,4 +1305,72 @@ int sgl_glsl_get(sgl_context *c, GLenum pname, GLfloat *v) {
     case GL_PROGRAM_BINARY_FORMATS: v[0] = SGL_PROGRAM_BINARY_FORMAT; return 1;
     default: return 0;
   }
+}
+
+/* ---- Transform feedback (OpenGL 3.0) ---- */
+
+/* glTransformFeedbackVaryings: sets the varyings that transform
+ * feedback captures, and the buffer mode, for the next link of a
+ * program. */
+void APIENTRY sgl_TransformFeedbackVaryings(GLuint program, GLsizei count, const GLchar *const *varyings,
+                                            GLenum bufferMode) {
+  sgl_context *c = outside();
+  obj *p;
+  glsl_xfb_request r;
+  int i;
+  if (!c || !(p = lookup(c, program, 1))) return;
+  if (bufferMode != GL_INTERLEAVED_ATTRIBS && bufferMode != GL_SEPARATE_ATTRIBS) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  if (count < 0 || (bufferMode == GL_SEPARATE_ATTRIBS && count > SGL_MAX_XFB_BUFFERS)) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  memset(&r, 0, sizeof r);
+  r.separate = bufferMode == GL_SEPARATE_ATTRIBS;
+  r.names = count ? (char **)calloc((size_t)count, sizeof *r.names) : NULL;
+  if (count && !r.names) {
+    sgl_error(GL_OUT_OF_MEMORY);
+    return;
+  }
+  for (i = 0; i < count; i++) {
+    if (!(r.names[r.n] = dup_string(varyings[i]))) {
+      free_names(&r);
+      sgl_error(GL_OUT_OF_MEMORY);
+      return;
+    }
+    r.n++;
+  }
+  free_names(&p->xfb);
+  p->xfb = r;
+}
+
+/* glGetTransformFeedbackVarying: gives the name, the size and the type
+ * of captured varying index of the last link of a program. */
+void APIENTRY sgl_GetTransformFeedbackVarying(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length,
+                                              GLsizei *size, GLenum *type, GLchar *name) {
+  sgl_context *c = outside();
+  obj *p;
+  const sgl_xfb_varying *x;
+  if (!c || !(p = lookup(c, program, 1))) return;
+  if (!p->has_exe || index >= (GLuint)p->exe.nxfb || bufSize < 0) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  x = &p->exe.xfb[index];
+  copy_out(x->name, bufSize, length, name);
+  if (size) *size = x->size;
+  if (type) *type = x->type;
+}
+
+/* Gives the transform feedback varyings of the current program in *v,
+ * and 1 in *separate for GL_SEPARATE_ATTRIBS. Gives their number: 0
+ * when no program is current or the program has no vertex shader. */
+int sgl_glsl_xfb(sgl_context *c, const sgl_xfb_varying **v, int *separate) {
+  obj *p = c->glsl_program;
+  if (!p || !p->has_exe || !p->exe.prog[0]) return 0;
+  *v = p->exe.xfb;
+  *separate = p->exe.xfb_separate;
+  return p->exe.nxfb;
 }

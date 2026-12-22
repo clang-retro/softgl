@@ -352,9 +352,53 @@ typedef struct sgl_buffer {
  * depth test while it was active. Each context has its own. */
 typedef struct sgl_query {
   GLuint name;
+  GLenum target;           /* the target of the first glBeginQuery, or 0 */
   GLuint result;
   struct sgl_query *next;
 } sgl_query;
+
+/* The limits of transform feedback (OpenGL 3.0): the buffers of
+ * GL_SEPARATE_ATTRIBS, the components of each separate varying, and
+ * all the components of GL_INTERLEAVED_ATTRIBS. */
+#define SGL_MAX_XFB_BUFFERS 4
+#define SGL_MAX_XFB_SEPARATE_COMPONENTS 4
+#define SGL_MAX_XFB_INTERLEAVED_COMPONENTS 64
+
+/* A varying that transform feedback captures (OpenGL 3.0), from the
+ * link of a GLSL program: its name, GL type and array size, and the
+ * output registers of the vertex program: nregs registers from reg,
+ * with comps components (from x) of each. */
+typedef struct sgl_xfb_varying {
+  char *name;
+  GLenum type;
+  int size;
+  int reg, nregs, comps;
+} sgl_xfb_varying;
+
+/* A binding point of transform feedback (OpenGL 3.0): the buffer, and
+ * the range of glBindBufferRange (size 0 for glBindBufferBase: all of
+ * the buffer from offset). */
+typedef struct sgl_xfb_binding {
+  sgl_buffer *buf;
+  size_t offset, size;
+} sgl_xfb_binding;
+
+/* The state of transform feedback (OpenGL 3.0, xfb.c). */
+typedef struct sgl_xfb {
+  sgl_buffer *generic;     /* GL_TRANSFORM_FEEDBACK_BUFFER of glBindBuffer */
+  sgl_xfb_binding bind[SGL_MAX_XFB_BUFFERS];
+  int active;              /* between glBeginTransformFeedback and glEnd... */
+  GLenum mode;             /* GL_POINTS, GL_LINES or GL_TRIANGLES */
+  /* While active: the varyings of the program, the floats of each
+   * vertex, the number of buffers, and the next byte and the end of
+   * each buffer. */
+  const sgl_xfb_varying *vars;
+  int nvars, separate, floats, nbufs;
+  size_t at[SGL_MAX_XFB_BUFFERS], end[SGL_MAX_XFB_BUFFERS];
+  /* The captured floats of each vertex of the primitive (cap vertices). */
+  GLfloat *rec;
+  int cap;
+} sgl_xfb;
 
 /* A command of a display list. */
 typedef struct sgl_node {
@@ -450,6 +494,7 @@ enum sgl_cap {
    * GL_ATI_fragment_shader. */
   SGL_REGISTER_COMBINERS, SGL_PER_STAGE_CONSTANTS, SGL_FRAGMENT_SHADER_ATI,
   SGL_FRAMEBUFFER_SRGB, /* GL_EXT_framebuffer_sRGB */
+  SGL_RASTERIZER_DISCARD, /* OpenGL 3.0 */
   /* The imaging subset (GL_ARB_imaging). */
   SGL_COLOR_TABLE, SGL_POST_CONVOLUTION_COLOR_TABLE, SGL_POST_COLOR_MATRIX_COLOR_TABLE,
   SGL_CONVOLUTION_1D, SGL_CONVOLUTION_2D, SGL_SEPARABLE_2D, SGL_HISTOGRAM, SGL_MINMAX,
@@ -787,6 +832,10 @@ struct sgl_context {
   sgl_query *query;
   /* OpenGL 3.0: the query of glBeginConditionalRender, or NULL. */
   sgl_query *cond_query;
+  /* OpenGL 3.0: the active queries of GL_PRIMITIVES_GENERATED and
+   * GL_TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN, or NULL. */
+  sgl_query *prim_query[2];
+  sgl_xfb xfb;
   /* The API of the context (sgl_profile): it sets the strings of
    * glGetString. */
   int profile;
@@ -994,6 +1043,7 @@ sgl_node *sgl_list_add_hand(void (*play)(const sgl_cell *), int count, void *dat
 /* buffer.c */
 void sgl_buffer_release(sgl_buffer *b);
 void sgl_buffer_set(sgl_buffer **slot, sgl_buffer *b);
+sgl_buffer **sgl_buffer_binding(sgl_context *c, GLenum target);
 int sgl_client_arrays(sgl_client *cl, sgl_array **out);
 void sgl_client_refs(sgl_client *cl, int delta);
 void sgl_pixel_refs(sgl_client *cl, int delta);
@@ -1194,6 +1244,14 @@ void sgl_glsl_free_shared(sgl_shared *s);
 void sgl_glsl_free(sgl_context *c);
 sgl_program *sgl_glsl_stage(sgl_context *c, int t);
 int sgl_glsl_get(sgl_context *c, GLenum pname, GLfloat *v);
+int sgl_glsl_xfb(sgl_context *c, const sgl_xfb_varying **v, int *separate);
+
+/* xfb.c: transform feedback (OpenGL 3.0). */
+void sgl_xfb_record(sgl_context *c, const sgl_vertex *v, GLfloat (*out)[4]);
+void sgl_xfb_primitive(sgl_context *c, sgl_vertex *const *v, int n);
+int sgl_xfb_mode_ok(const sgl_context *c, GLenum mode);
+void sgl_xfb_unbind(sgl_context *c, const sgl_buffer *b);
+void sgl_xfb_free(sgl_context *c);
 
 /* program.c: the programs that softgl makes from the text of an ARB
  * program, for the vendor extensions. */

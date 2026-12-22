@@ -5489,6 +5489,44 @@ static void APIENTRY nop_FramebufferTextureLayer(GLenum target, GLenum attachmen
   (void)level;
   (void)layer;
 }
+/* Does nothing: no context is current (glBindBufferRange). */
+static void APIENTRY nop_BindBufferRange(GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size) {
+  (void)target;
+  (void)index;
+  (void)buffer;
+  (void)offset;
+  (void)size;
+}
+/* Does nothing: no context is current (glBindBufferBase). */
+static void APIENTRY nop_BindBufferBase(GLenum target, GLuint index, GLuint buffer) {
+  (void)target;
+  (void)index;
+  (void)buffer;
+}
+/* Does nothing: no context is current (glBeginTransformFeedback). */
+static void APIENTRY nop_BeginTransformFeedback(GLenum primitiveMode) {
+  (void)primitiveMode;
+}
+/* Does nothing: no context is current (glEndTransformFeedback). */
+static void APIENTRY nop_EndTransformFeedback(void) {
+}
+/* Does nothing: no context is current (glTransformFeedbackVaryings). */
+static void APIENTRY nop_TransformFeedbackVaryings(GLuint program, GLsizei count, const GLchar *const *varyings, GLenum bufferMode) {
+  (void)program;
+  (void)count;
+  (void)varyings;
+  (void)bufferMode;
+}
+/* Does nothing: no context is current (glGetTransformFeedbackVarying). */
+static void APIENTRY nop_GetTransformFeedbackVarying(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLsizei *size, GLenum *type, GLchar *name) {
+  (void)program;
+  (void)index;
+  (void)bufSize;
+  (void)length;
+  (void)size;
+  (void)type;
+  (void)name;
+}
 /* Does nothing: no context is current (glAlphaFuncx). */
 static void APIENTRY nop_AlphaFuncx(GLenum func, GLfixed ref) {
   (void)func;
@@ -7235,6 +7273,17 @@ static void APIENTRY save_TexParameterIuiv(GLenum target, GLenum pname, const GL
   if (a) a[2].p = sgl_list_copy(params, (size_t)(sgl_pname_count(pname)) * sizeof(GLuint));
   if (sgl_list_executes()) sgl_TexParameterIuiv(target, pname, params);
 }
+/* Records glBeginTransformFeedback in the display list that is compiled. */
+static void APIENTRY save_BeginTransformFeedback(GLenum primitiveMode) {
+  sgl_cell *a = sgl_list_add(SGL_OP_BeginTransformFeedback, 1);
+  if (a) a[0].u = primitiveMode;
+  if (sgl_list_executes()) sgl_BeginTransformFeedback(primitiveMode);
+}
+/* Records glEndTransformFeedback in the display list that is compiled. */
+static void APIENTRY save_EndTransformFeedback(void) {
+  (void)sgl_list_add(SGL_OP_EndTransformFeedback, 0);
+  if (sgl_list_executes()) sgl_EndTransformFeedback();
+}
 
 /* The table when no context is current. */
 const struct sgl_dispatch sgl_nop_table = {
@@ -7966,6 +8015,12 @@ const struct sgl_dispatch sgl_nop_table = {
   nop_GetTexParameterIiv,
   nop_GetTexParameterIuiv,
   nop_FramebufferTextureLayer,
+  nop_BindBufferRange,
+  nop_BindBufferBase,
+  nop_BeginTransformFeedback,
+  nop_EndTransformFeedback,
+  nop_TransformFeedbackVaryings,
+  nop_GetTransformFeedbackVarying,
   nop_AlphaFuncx,
   nop_ClearColorx,
   nop_ClearDepthx,
@@ -8763,6 +8818,12 @@ const struct sgl_dispatch sgl_exec_table = {
   sgl_GetTexParameterIiv,
   sgl_GetTexParameterIuiv,
   sgl_FramebufferTextureLayer,
+  sgl_BindBufferRange,
+  sgl_BindBufferBase,
+  sgl_BeginTransformFeedback,
+  sgl_EndTransformFeedback,
+  sgl_TransformFeedbackVaryings,
+  sgl_GetTransformFeedbackVarying,
   sgl_AlphaFuncx,
   sgl_ClearColorx,
   sgl_ClearDepthx,
@@ -9560,6 +9621,12 @@ const struct sgl_dispatch sgl_save_table = {
   sgl_GetTexParameterIiv,
   sgl_GetTexParameterIuiv,
   sgl_FramebufferTextureLayer,
+  sgl_BindBufferRange,
+  sgl_BindBufferBase,
+  save_BeginTransformFeedback,
+  save_EndTransformFeedback,
+  sgl_TransformFeedbackVaryings,
+  sgl_GetTransformFeedbackVarying,
   sgl_AlphaFuncx,
   sgl_ClearColorx,
   sgl_ClearDepthx,
@@ -10151,6 +10218,12 @@ void sgl_play_generated(int op, const sgl_cell *a) {
       break;
     case SGL_OP_TexParameterIuiv:
       sgl_TexParameterIuiv((GLenum)a[0].u, (GLenum)a[1].u, (const GLuint *)a[2].p);
+      break;
+    case SGL_OP_BeginTransformFeedback:
+      sgl_BeginTransformFeedback((GLenum)a[0].u);
+      break;
+    case SGL_OP_EndTransformFeedback:
+      sgl_EndTransformFeedback();
       break;
     default:
       (void)a;
@@ -13467,6 +13540,36 @@ void APIENTRY glFramebufferTextureLayer(GLenum target, GLenum attachment, GLuint
 void APIENTRY glFramebufferTextureLayer(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer) {
   SGL_DISPATCH->FramebufferTextureLayer(target, attachment, texture, level, layer);
 }
+void APIENTRY glBindBufferRange(GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size);
+/* glBindBufferRange: an extension, which wglGetProcAddress gives. */
+void APIENTRY glBindBufferRange(GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size) {
+  SGL_DISPATCH->BindBufferRange(target, index, buffer, offset, size);
+}
+void APIENTRY glBindBufferBase(GLenum target, GLuint index, GLuint buffer);
+/* glBindBufferBase: an extension, which wglGetProcAddress gives. */
+void APIENTRY glBindBufferBase(GLenum target, GLuint index, GLuint buffer) {
+  SGL_DISPATCH->BindBufferBase(target, index, buffer);
+}
+void APIENTRY glBeginTransformFeedback(GLenum primitiveMode);
+/* glBeginTransformFeedback: an extension, which wglGetProcAddress gives. */
+void APIENTRY glBeginTransformFeedback(GLenum primitiveMode) {
+  SGL_DISPATCH->BeginTransformFeedback(primitiveMode);
+}
+void APIENTRY glEndTransformFeedback(void);
+/* glEndTransformFeedback: an extension, which wglGetProcAddress gives. */
+void APIENTRY glEndTransformFeedback(void) {
+  SGL_DISPATCH->EndTransformFeedback();
+}
+void APIENTRY glTransformFeedbackVaryings(GLuint program, GLsizei count, const GLchar *const *varyings, GLenum bufferMode);
+/* glTransformFeedbackVaryings: an extension, which wglGetProcAddress gives. */
+void APIENTRY glTransformFeedbackVaryings(GLuint program, GLsizei count, const GLchar *const *varyings, GLenum bufferMode) {
+  SGL_DISPATCH->TransformFeedbackVaryings(program, count, varyings, bufferMode);
+}
+void APIENTRY glGetTransformFeedbackVarying(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLsizei *size, GLenum *type, GLchar *name);
+/* glGetTransformFeedbackVarying: an extension, which wglGetProcAddress gives. */
+void APIENTRY glGetTransformFeedbackVarying(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLsizei *size, GLenum *type, GLchar *name) {
+  SGL_DISPATCH->GetTransformFeedbackVarying(program, index, bufSize, length, size, type, name);
+}
 void APIENTRY glAlphaFuncx(GLenum func, GLfixed ref);
 /* glAlphaFuncx: an extension, which wglGetProcAddress gives. */
 void APIENTRY glAlphaFuncx(GLenum func, GLfixed ref) {
@@ -13822,6 +13925,11 @@ void APIENTRY glBeginQueryARB(GLenum target, GLuint id);
 void APIENTRY glBeginQueryARB(GLenum target, GLuint id) {
   SGL_DISPATCH->BeginQuery(target, id);
 }
+void APIENTRY glBeginTransformFeedbackEXT(GLenum primitiveMode);
+/* glBeginTransformFeedbackEXT: the name of glBeginTransformFeedback in an extension. */
+void APIENTRY glBeginTransformFeedbackEXT(GLenum primitiveMode) {
+  SGL_DISPATCH->BeginTransformFeedback(primitiveMode);
+}
 void APIENTRY glBindAttribLocationARB(GLuint program, GLuint index, const GLchar *name);
 /* glBindAttribLocationARB: the name of glBindAttribLocation in an extension. */
 void APIENTRY glBindAttribLocationARB(GLuint program, GLuint index, const GLchar *name) {
@@ -13831,6 +13939,16 @@ void APIENTRY glBindBufferARB(GLenum target, GLuint buffer);
 /* glBindBufferARB: the name of glBindBuffer in an extension. */
 void APIENTRY glBindBufferARB(GLenum target, GLuint buffer) {
   SGL_DISPATCH->BindBuffer(target, buffer);
+}
+void APIENTRY glBindBufferBaseEXT(GLenum target, GLuint index, GLuint buffer);
+/* glBindBufferBaseEXT: the name of glBindBufferBase in an extension. */
+void APIENTRY glBindBufferBaseEXT(GLenum target, GLuint index, GLuint buffer) {
+  SGL_DISPATCH->BindBufferBase(target, index, buffer);
+}
+void APIENTRY glBindBufferRangeEXT(GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size);
+/* glBindBufferRangeEXT: the name of glBindBufferRange in an extension. */
+void APIENTRY glBindBufferRangeEXT(GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size) {
+  SGL_DISPATCH->BindBufferRange(target, index, buffer, offset, size);
 }
 void APIENTRY glBindFramebuffer(GLenum target, GLuint framebuffer);
 /* glBindFramebuffer: the name of glBindFramebufferEXT in an extension. */
@@ -14212,6 +14330,11 @@ void APIENTRY glEndQueryARB(GLenum target);
 void APIENTRY glEndQueryARB(GLenum target) {
   SGL_DISPATCH->EndQuery(target);
 }
+void APIENTRY glEndTransformFeedbackEXT(void);
+/* glEndTransformFeedbackEXT: the name of glEndTransformFeedback in an extension. */
+void APIENTRY glEndTransformFeedbackEXT(void) {
+  SGL_DISPATCH->EndTransformFeedback();
+}
 void APIENTRY glFogCoordPointerEXT(GLenum type, GLsizei stride, const void *pointer);
 /* glFogCoordPointerEXT: the name of glFogCoordPointer in an extension. */
 void APIENTRY glFogCoordPointerEXT(GLenum type, GLsizei stride, const void *pointer) {
@@ -14566,6 +14689,11 @@ void APIENTRY glGetTexParameterxvOES(GLenum target, GLenum pname, GLfixed *param
 /* glGetTexParameterxvOES: the name of glGetTexParameterxv in an extension. */
 void APIENTRY glGetTexParameterxvOES(GLenum target, GLenum pname, GLfixed *params) {
   SGL_DISPATCH->GetTexParameterxv(target, pname, params);
+}
+void APIENTRY glGetTransformFeedbackVaryingEXT(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLsizei *size, GLenum *type, GLchar *name);
+/* glGetTransformFeedbackVaryingEXT: the name of glGetTransformFeedbackVarying in an extension. */
+void APIENTRY glGetTransformFeedbackVaryingEXT(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLsizei *size, GLenum *type, GLchar *name) {
+  SGL_DISPATCH->GetTransformFeedbackVarying(program, index, bufSize, length, size, type, name);
 }
 GLint APIENTRY glGetUniformLocationARB(GLuint program, const GLchar *name);
 /* glGetUniformLocationARB: the name of glGetUniformLocation in an extension. */
@@ -15236,6 +15364,11 @@ void APIENTRY glTexSubImage3DEXT(GLenum target, GLint level, GLint xoffset, GLin
 /* glTexSubImage3DEXT: the name of glTexSubImage3D in an extension. */
 void APIENTRY glTexSubImage3DEXT(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, const void *pixels) {
   SGL_DISPATCH->TexSubImage3D(target, level, xoffset, yoffset, zoffset, width, height, depth, format, type, pixels);
+}
+void APIENTRY glTransformFeedbackVaryingsEXT(GLuint program, GLsizei count, const GLchar *const *varyings, GLenum bufferMode);
+/* glTransformFeedbackVaryingsEXT: the name of glTransformFeedbackVaryings in an extension. */
+void APIENTRY glTransformFeedbackVaryingsEXT(GLuint program, GLsizei count, const GLchar *const *varyings, GLenum bufferMode) {
+  SGL_DISPATCH->TransformFeedbackVaryings(program, count, varyings, bufferMode);
 }
 void APIENTRY glTranslatexOES(GLfixed x, GLfixed y, GLfixed z);
 /* glTranslatexOES: the name of glTranslatex in an extension. */
@@ -16177,6 +16310,12 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetTexParameterIiv", (void (*)(void))glGetTexParameterIiv},
   {"glGetTexParameterIuiv", (void (*)(void))glGetTexParameterIuiv},
   {"glFramebufferTextureLayer", (void (*)(void))glFramebufferTextureLayer},
+  {"glBindBufferRange", (void (*)(void))glBindBufferRange},
+  {"glBindBufferBase", (void (*)(void))glBindBufferBase},
+  {"glBeginTransformFeedback", (void (*)(void))glBeginTransformFeedback},
+  {"glEndTransformFeedback", (void (*)(void))glEndTransformFeedback},
+  {"glTransformFeedbackVaryings", (void (*)(void))glTransformFeedbackVaryings},
+  {"glGetTransformFeedbackVarying", (void (*)(void))glGetTransformFeedbackVarying},
   {"glAlphaFuncx", (void (*)(void))glAlphaFuncx},
   {"glClearColorx", (void (*)(void))glClearColorx},
   {"glClearDepthx", (void (*)(void))glClearDepthx},
@@ -16248,8 +16387,11 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glAttachObjectARB", (void (*)(void))glAttachObjectARB},
   {"glBeginConditionalRenderNV", (void (*)(void))glBeginConditionalRenderNV},
   {"glBeginQueryARB", (void (*)(void))glBeginQueryARB},
+  {"glBeginTransformFeedbackEXT", (void (*)(void))glBeginTransformFeedbackEXT},
   {"glBindAttribLocationARB", (void (*)(void))glBindAttribLocationARB},
   {"glBindBufferARB", (void (*)(void))glBindBufferARB},
+  {"glBindBufferBaseEXT", (void (*)(void))glBindBufferBaseEXT},
+  {"glBindBufferRangeEXT", (void (*)(void))glBindBufferRangeEXT},
   {"glBindFramebuffer", (void (*)(void))glBindFramebuffer},
   {"glBindFramebufferOES", (void (*)(void))glBindFramebufferOES},
   {"glBindProgramNV", (void (*)(void))glBindProgramNV},
@@ -16326,6 +16468,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glEnableVertexAttribArray", (void (*)(void))glEnableVertexAttribArray},
   {"glEndConditionalRenderNV", (void (*)(void))glEndConditionalRenderNV},
   {"glEndQueryARB", (void (*)(void))glEndQueryARB},
+  {"glEndTransformFeedbackEXT", (void (*)(void))glEndTransformFeedbackEXT},
   {"glFogCoordPointerEXT", (void (*)(void))glFogCoordPointerEXT},
   {"glFogCoorddEXT", (void (*)(void))glFogCoorddEXT},
   {"glFogCoorddvEXT", (void (*)(void))glFogCoorddvEXT},
@@ -16397,6 +16540,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glGetShaderSourceARB", (void (*)(void))glGetShaderSourceARB},
   {"glGetTexEnvxvOES", (void (*)(void))glGetTexEnvxvOES},
   {"glGetTexParameterxvOES", (void (*)(void))glGetTexParameterxvOES},
+  {"glGetTransformFeedbackVaryingEXT", (void (*)(void))glGetTransformFeedbackVaryingEXT},
   {"glGetUniformLocationARB", (void (*)(void))glGetUniformLocationARB},
   {"glGetUniformfvARB", (void (*)(void))glGetUniformfvARB},
   {"glGetUniformivARB", (void (*)(void))glGetUniformivARB},
@@ -16531,6 +16675,7 @@ const struct sgl_proc sgl_extension_procs[] = {
   {"glTexSubImage1DEXT", (void (*)(void))glTexSubImage1DEXT},
   {"glTexSubImage2DEXT", (void (*)(void))glTexSubImage2DEXT},
   {"glTexSubImage3DEXT", (void (*)(void))glTexSubImage3DEXT},
+  {"glTransformFeedbackVaryingsEXT", (void (*)(void))glTransformFeedbackVaryingsEXT},
   {"glTranslatexOES", (void (*)(void))glTranslatexOES},
   {"glUniform1fARB", (void (*)(void))glUniform1fARB},
   {"glUniform1fvARB", (void (*)(void))glUniform1fvARB},

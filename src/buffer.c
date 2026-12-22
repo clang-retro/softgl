@@ -149,11 +149,12 @@ static sgl_buffer *find_buffer(sgl_shared *s, GLuint name) {
 }
 
 /* Gives the binding of a buffer target, or NULL for an invalid one. */
-static sgl_buffer **binding(sgl_context *c, GLenum target) {
+sgl_buffer **sgl_buffer_binding(sgl_context *c, GLenum target) {
   if (target == GL_ARRAY_BUFFER) return &c->c.array_buffer;
   if (target == GL_ELEMENT_ARRAY_BUFFER) return &c->c.element_buffer;
   if (target == GL_PIXEL_PACK_BUFFER_ARB) return &c->c.pack_buffer;
   if (target == GL_PIXEL_UNPACK_BUFFER_ARB) return &c->c.unpack_buffer;
+  if (target == GL_TRANSFORM_FEEDBACK_BUFFER) return &c->xfb.generic;
   return NULL;
 }
 
@@ -174,7 +175,7 @@ static sgl_buffer *bound_buffer(GLenum target) {
   sgl_context *c = outside();
   sgl_buffer **slot;
   if (!c) return NULL;
-  slot = binding(c, target);
+  slot = sgl_buffer_binding(c, target);
   if (!slot) {
     sgl_error(GL_INVALID_ENUM);
     return NULL;
@@ -207,7 +208,7 @@ void APIENTRY sgl_BindBuffer(GLenum target, GLuint name) {
   sgl_context *c = outside();
   sgl_buffer **slot, *b = NULL;
   if (!c) return;
-  slot = binding(c, target);
+  slot = sgl_buffer_binding(c, target);
   if (!slot) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -250,6 +251,7 @@ void APIENTRY sgl_DeleteBuffers(GLsizei n, const GLuint *buffers) {
     if (c->c.element_buffer == b) sgl_buffer_set(&c->c.element_buffer, NULL);
     if (c->c.pack_buffer == b) sgl_buffer_set(&c->c.pack_buffer, NULL);
     if (c->c.unpack_buffer == b) sgl_buffer_set(&c->c.unpack_buffer, NULL);
+    sgl_xfb_unbind(c, b);
     m = sgl_client_arrays(&c->c, arr);
     for (k = 0; k < m; k++)
       if (arr[k]->buf == b) sgl_buffer_set(&arr[k]->buf, NULL);
@@ -478,6 +480,23 @@ void sgl_query_free_all(sgl_context *c) {
     c->queries[i] = NULL;
   }
   c->query = NULL;
+  c->prim_query[0] = c->prim_query[1] = NULL;
+}
+
+/* Gives the slot of the active query of target, or NULL (with
+ * GL_INVALID_ENUM) for a target that is not a query target. */
+static sgl_query **active_query(sgl_context *c, GLenum target) {
+  switch (target) {
+    case GL_SAMPLES_PASSED: return &c->query;
+    case GL_PRIMITIVES_GENERATED: return &c->prim_query[0];
+    case GL_TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN: return &c->prim_query[1];
+    default: sgl_error(GL_INVALID_ENUM); return NULL;
+  }
+}
+
+/* Tells if query q is active for a target. */
+static int is_active(const sgl_context *c, const sgl_query *q) {
+  return q == c->query || q == c->prim_query[0] || q == c->prim_query[1];
 }
 
 /* glGenQueries: gives n names that no query has. */
@@ -515,6 +534,8 @@ void APIENTRY sgl_DeleteQueries(GLsizei n, const GLuint *ids) {
         sgl_query *q = *pp;
         *pp = q->next;
         if (c->query == q) c->query = NULL;
+        if (c->prim_query[0] == q) c->prim_query[0] = NULL;
+        if (c->prim_query[1] == q) c->prim_query[1] = NULL;
         if (c->cond_query == q) c->cond_query = NULL;
         free(q);
         break;
@@ -529,21 +550,18 @@ GLboolean APIENTRY sgl_IsQuery(GLuint id) {
   return find_query(c, id) ? GL_TRUE : GL_FALSE;
 }
 
-/* glBeginQuery: starts to count the samples that pass the depth test
- * into query id. */
+/* glBeginQuery: starts to count into query id: the samples that pass
+ * the depth test, or (OpenGL 3.0) the primitives that the vertices
+ * make, or the primitives that transform feedback writes. */
 void APIENTRY sgl_BeginQuery(GLenum target, GLuint id) {
   sgl_context *c = outside();
-  sgl_query *q;
-  if (!c) return;
-  if (target != GL_SAMPLES_PASSED) {
-    sgl_error(GL_INVALID_ENUM);
-    return;
-  }
-  if (c->query || id == 0) {
+  sgl_query *q, **slot;
+  if (!c || !(slot = active_query(c, target))) return;
+  q = id ? find_query(c, id) : NULL;
+  if (*slot || id == 0 || (q && (is_active(c, q) || (q->target && q->target != target)))) {
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
-  q = find_query(c, id);
   if (!q) {
     q = (sgl_query *)calloc(1, sizeof *q);
     if (!q) {
@@ -554,36 +572,31 @@ void APIENTRY sgl_BeginQuery(GLenum target, GLuint id) {
     q->next = c->queries[id & 15];
     c->queries[id & 15] = q;
   }
+  q->target = target;
   q->result = 0;
-  c->query = q;
+  *slot = q;
 }
 
 /* glEndQuery: stops the active query. Its result is available at once:
  * the renderer draws before each call returns. */
 void APIENTRY sgl_EndQuery(GLenum target) {
   sgl_context *c = outside();
-  if (!c) return;
-  if (target != GL_SAMPLES_PASSED) {
-    sgl_error(GL_INVALID_ENUM);
-    return;
-  }
-  if (!c->query) {
+  sgl_query **slot;
+  if (!c || !(slot = active_query(c, target))) return;
+  if (!*slot) {
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
-  c->query = NULL;
+  *slot = NULL;
 }
 
 /* glGetQueryiv: gives the active query or the bits of the counter. */
 void APIENTRY sgl_GetQueryiv(GLenum target, GLenum pname, GLint *params) {
   sgl_context *c = outside();
-  if (!c) return;
-  if (target != GL_SAMPLES_PASSED) {
-    sgl_error(GL_INVALID_ENUM);
-    return;
-  }
+  sgl_query **slot;
+  if (!c || !(slot = active_query(c, target))) return;
   switch (pname) {
-    case GL_CURRENT_QUERY: params[0] = c->query ? (GLint)c->query->name : 0; break;
+    case GL_CURRENT_QUERY: params[0] = *slot ? (GLint)(*slot)->name : 0; break;
     case GL_QUERY_COUNTER_BITS: params[0] = 32; break;
     default: sgl_error(GL_INVALID_ENUM); break;
   }
@@ -596,7 +609,7 @@ void APIENTRY sgl_GetQueryObjectuiv(GLuint id, GLenum pname, GLuint *params) {
   sgl_query *q;
   if (!c) return;
   q = id ? find_query(c, id) : NULL;
-  if (!q || q == c->query) {
+  if (!q || is_active(c, q)) {
     sgl_error(GL_INVALID_OPERATION);
     return;
   }

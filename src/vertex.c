@@ -503,6 +503,7 @@ static void program_vertex(sgl_context *c, const GLfloat obj[4], sgl_vertex *v) 
   v->psize = out[SGL_VP_OUT_PSIZ][0];
   v->edge = c->a.edge;
   v->clipmask = clip_mask(c, v);
+  if (c->xfb.active) sgl_xfb_record(c, v, out);
 }
 
 /* Transforms and lights a vertex at object position obj, with the
@@ -833,6 +834,11 @@ void APIENTRY sgl_Begin(GLenum mode) {
     sgl_error(GL_INVALID_ENUM);
     return;
   }
+  if (!sgl_xfb_mode_ok(c, mode)) {
+    /* OpenGL 3.0: the mode does not agree with transform feedback. */
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
   if (!sgl_fb_ready(c)) return;
   if (!sgl_program_begin(c)) {
     /* A program is on, but it is not valid. */
@@ -901,6 +907,41 @@ void APIENTRY sgl_Begin(GLenum mode) {
   c->line_reset = 1;
 }
 
+/* Sends a point, a line or a triangle (n vertices at v) to transform
+ * feedback and to the primitive query, before clipping. Tells if the
+ * renderer draws it: not with GL_RASTERIZER_DISCARD. */
+static int capture(sgl_context *c, sgl_vertex *const *v, int n) {
+  if (c->xfb.active || c->prim_query[0]) sgl_xfb_primitive(c, v, n);
+  return !c->a.enabled[SGL_RASTERIZER_DISCARD];
+}
+
+/* Captures and draws a point (see capture). */
+static void emit_point(sgl_context *c, sgl_vertex *a) {
+  if (capture(c, &a, 1)) sgl_draw_point(c, a);
+}
+
+/* Captures and draws a line from a to b (see capture). */
+static void emit_line(sgl_context *c, sgl_vertex *a, sgl_vertex *b) {
+  sgl_vertex *p[2];
+  p[0] = a;
+  p[1] = b;
+  if (capture(c, p, 2)) sgl_draw_line(c, a, b, 1);
+}
+
+/* Captures a polygon of n vertices as the triangles of a fan, and draws
+ * it (see capture). */
+static void emit_polygon(sgl_context *c, sgl_vertex **v, int n, int provoking) {
+  int draw = 1, i;
+  for (i = 1; i + 1 < n; i++) {
+    sgl_vertex *t[3];
+    t[0] = v[0];
+    t[1] = v[i];
+    t[2] = v[i + 1];
+    draw = capture(c, t, 3);
+  }
+  if (draw) sgl_draw_polygon(c, v, n, provoking);
+}
+
 /* Draws the vertices of the primitive that glEnd ends. */
 static void assemble(sgl_context *c) {
   sgl_vertex *v = c->verts;
@@ -908,25 +949,25 @@ static void assemble(sgl_context *c) {
   int n = c->nverts, i;
   switch (c->prim) {
     case GL_POINTS:
-      for (i = 0; i < n; i++) sgl_draw_point(c, &v[i]);
+      for (i = 0; i < n; i++) emit_point(c, &v[i]);
       break;
     case GL_LINES:
       for (i = 0; i + 1 < n; i += 2) {
         c->line_reset = 1;
-        sgl_draw_line(c, &v[i], &v[i + 1], 1);
+        emit_line(c, &v[i], &v[i + 1]);
       }
       break;
     case GL_LINE_STRIP:
     case GL_LINE_LOOP:
-      for (i = 0; i + 1 < n; i++) sgl_draw_line(c, &v[i], &v[i + 1], 1);
-      if (c->prim == GL_LINE_LOOP && n > 2) sgl_draw_line(c, &v[n - 1], &v[0], 1);
+      for (i = 0; i + 1 < n; i++) emit_line(c, &v[i], &v[i + 1]);
+      if (c->prim == GL_LINE_LOOP && n > 2) emit_line(c, &v[n - 1], &v[0]);
       break;
     case GL_TRIANGLES:
       for (i = 0; i + 2 < n; i += 3) {
         p[0] = &v[i];
         p[1] = &v[i + 1];
         p[2] = &v[i + 2];
-        sgl_draw_polygon(c, p, 3, 2);
+        emit_polygon(c, p, 3, 2);
       }
       break;
     case GL_TRIANGLE_STRIP:
@@ -940,7 +981,7 @@ static void assemble(sgl_context *c) {
           p[1] = &v[i + 1];
           p[2] = &v[i + 2];
         }
-        sgl_draw_polygon(c, p, 3, 2);
+        emit_polygon(c, p, 3, 2);
       }
       break;
     case GL_TRIANGLE_FAN:
@@ -948,7 +989,7 @@ static void assemble(sgl_context *c) {
         p[0] = &v[0];
         p[1] = &v[i];
         p[2] = &v[i + 1];
-        sgl_draw_polygon(c, p, 3, 2);
+        emit_polygon(c, p, 3, 2);
       }
       break;
     case GL_QUADS:
@@ -957,7 +998,7 @@ static void assemble(sgl_context *c) {
         p[1] = &v[i + 1];
         p[2] = &v[i + 2];
         p[3] = &v[i + 3];
-        sgl_draw_polygon(c, p, 4, 3);
+        emit_polygon(c, p, 4, 3);
       }
       break;
     case GL_QUAD_STRIP:
@@ -966,7 +1007,7 @@ static void assemble(sgl_context *c) {
         p[1] = &v[i + 1];
         p[2] = &v[i + 3];
         p[3] = &v[i + 2];
-        sgl_draw_polygon(c, p, 4, 2);
+        emit_polygon(c, p, 4, 2);
       }
       break;
     case GL_POLYGON:
@@ -975,7 +1016,7 @@ static void assemble(sgl_context *c) {
         sgl_vertex **pp = n <= 64 ? small : (sgl_vertex **)malloc((size_t)n * sizeof(void *));
         if (!pp) break;
         for (i = 0; i < n; i++) pp[i] = &v[i];
-        sgl_draw_polygon(c, pp, n, 0);
+        emit_polygon(c, pp, n, 0);
         if (pp != small) free(pp);
       }
       break;

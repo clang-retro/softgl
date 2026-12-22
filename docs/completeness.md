@@ -65,7 +65,8 @@ The status words are:
 | 3.0 | Depth-stencil textures and renderbuffers, float depth | Done | `tests/texformats.c`. `GL_DEPTH_STENCIL_ATTACHMENT`, `GL_UNSIGNED_INT_24_8`. A float depth keeps 30 bits. |
 | 3.0 | Float and integer textures, packed float formats, half-float pixels | Done | `tests/texformats.c`. The samplers of the programs read the values. The fixed function reads them clamped to 8 bits. |
 | 3.0 | Texture arrays, `glFramebufferTextureLayer` | Done | `tests/texarray.c`. `GL_EXT_texture_array`. The samplers of the programs read the arrays. The fixed function does not. |
-| 3.0 | Transform feedback, GLSL 1.30 | Missing | |
+| 3.0 | Transform feedback, `GL_RASTERIZER_DISCARD`, the primitive queries | Done | `tests/xfb.c`. `GL_EXT_transform_feedback`. A GLSL program with a vertex shader is necessary. |
+| 3.0 | GLSL 1.30 | Missing | |
 | 3.0 | `glBlitFramebuffer`, multisample renderbuffers | Missing | |
 
 ## OpenGL ES and OpenGL SC

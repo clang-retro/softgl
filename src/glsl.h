@@ -312,6 +312,14 @@ typedef struct glsl_binding {
   struct glsl_binding *next;
 } glsl_binding;
 
+/* The varyings of glTransformFeedbackVaryings for a link: their names,
+ * and 1 for GL_SEPARATE_ATTRIBS or 0 for GL_INTERLEAVED_ATTRIBS. */
+typedef struct glsl_xfb_request {
+  char **names;
+  int n;
+  int separate;
+} glsl_xfb_request;
+
 /* The result of a link. */
 typedef struct glsl_linked {
   sgl_program *prog[2];       /* the vertex and fragment programs, or NULL */
@@ -320,14 +328,23 @@ typedef struct glsl_linked {
   int nlocations;             /* the locations of all the uniforms */
   glsl_attrib *attribs;
   int nattribs;
+  /* The varyings that transform feedback captures, in the order of the
+   * request, and the buffer mode of the request. */
+  sgl_xfb_varying *xfb;
+  int nxfb, xfb_separate;
 } glsl_linked;
 
 /* Links the vertex shaders vs[0..nvs-1] and the fragment shaders
- * fs[0..nfs-1] with the attribute bindings b. Gives 1 and fills out on
- * success; gives 0 and writes the log on failure. */
-int glsl_link(glsl_unit **vs, int nvs, glsl_unit **fs, int nfs, const glsl_binding *b, glsl_linked *out,
-              sgl_strbuf *log);
+ * fs[0..nfs-1] with the attribute bindings b and the transform feedback
+ * varyings xfb (or NULL). Gives 1 and fills out on success; gives 0 and
+ * writes the log on failure. */
+int glsl_link(glsl_unit **vs, int nvs, glsl_unit **fs, int nfs, const glsl_binding *b,
+              const glsl_xfb_request *xfb, glsl_linked *out, sgl_strbuf *log);
 void glsl_linked_free(glsl_linked *l);
+
+/* shader.c: gives the GL type enum of a GLSL type (GL_FLOAT_VEC3 for a
+ * vec3). */
+GLenum glsl_type_enum(const glsl_type *t);
 
 /* program.c: makes an empty program object for the linker (free it
  * with sgl_program_unref). */
