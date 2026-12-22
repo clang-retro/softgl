@@ -225,8 +225,9 @@ binaries". `<GLSC2/glsc2.h>` declares only the functions of OpenGL SC
 - `glGetGraphicsResetStatus` always gives `GL_NO_ERROR`, because a
   software context is not lost.
 
-softgl does not have the `GL_R8` and `GL_RG8` formats of OpenGL SC 2.0
-yet. They will come with the formats of OpenGL 3.0. The shader functions
+The `GL_R8` and `GL_RG8` formats of OpenGL SC 2.0 are the R and RG
+formats of OpenGL 3.0. Refer to "R and RG textures" in
+[software-opengl.md](software-opengl.md). The shader functions
 of OpenGL ES 2.0 (for example `glCompileShader`) also operate in an
 OpenGL SC 2.0 context.
 

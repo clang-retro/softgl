@@ -279,6 +279,9 @@ typedef struct sgl_level {
   /* A 1D or 2D level with a border: all its texels with the border
    * ((width + 2) x (height + 2), or (width + 2) x 1 for 1D), or NULL. */
   uint32_t *bordered;
+  /* A depth-stencil level (OpenGL 3.0): the stencil value of each texel,
+   * or NULL. The depths are in texels. */
+  uint8_t *stencil;
 } sgl_level;
 
 /* A texture object. */
@@ -869,6 +872,10 @@ struct sgl_context {
   uint32_t *mrt_color[SGL_MAX_DRAW_BUFFERS];
   long mrt_rowpixels[SGL_MAX_DRAW_BUFFERS];
   int mrt;
+  /* The bits of the color of draw buffer k that its format does not
+   * have (green, blue and alpha of an R texture): drawing and glClear
+   * keep them. 0 for the window. */
+  uint32_t fmt_keep[SGL_MAX_DRAW_BUFFERS];
 };
 
 /* The work of a back end that is not finished. */
@@ -939,6 +946,10 @@ void sgl_pack_texels(sgl_context *c, int w, int h, const uint32_t *texels, GLenu
 void sgl_unpack_index(const sgl_pixelstore *ps, int w, int h, GLenum type,
                       const void *pixels, uint8_t *out);
 int sgl_format_components(GLenum format);
+int sgl_unpack_depth_stencil(sgl_context *c, const sgl_pixelstore *ps, int w, int h, GLenum type,
+                             const void *pixels, uint32_t *depth, uint32_t max, uint8_t *stencil);
+void sgl_pack_depth_stencil(size_t n, GLenum type, const uint32_t *depth, uint32_t max, const uint8_t *stencil,
+                            void *out);
 int sgl_unpack_depth(sgl_context *c, const sgl_pixelstore *ps, int w, int h, GLenum type,
                      const void *pixels, uint32_t *out, uint32_t max);
 int sgl_need_stencil(sgl_context *c);

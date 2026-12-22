@@ -45,7 +45,8 @@ static const char kExtensions[] =
     "GL_ARB_shading_language_100 GL_ATI_texture_env_combine3 GL_EXT_texture_mirror_clamp "
     "GL_ATI_texture_mirror_once GL_EXT_framebuffer_sRGB GL_EXT_texture_sRGB GL_ARB_half_float_vertex "
     "GL_ARB_map_buffer_range GL_ARB_vertex_array_object GL_NV_conditional_render GL_EXT_draw_buffers2 "
-    "GL_ARB_ES2_compatibility";
+    "GL_ARB_ES2_compatibility GL_ARB_texture_rg GL_ARB_texture_compression_rgtc GL_EXT_texture_compression_rgtc "
+    "GL_EXT_packed_depth_stencil GL_ARB_depth_buffer_float";
 
 /* The extensions of an OpenGL ES 1.1 context. */
 static const char kExtensionsES1[] =
@@ -55,7 +56,7 @@ static const char kExtensionsES1[] =
     "GL_OES_blend_subtract GL_OES_blend_func_separate GL_OES_blend_equation_separate GL_OES_stencil_wrap "
     "GL_OES_element_index_uint GL_OES_mapbuffer GL_OES_rgb8_rgba8 GL_OES_depth24 GL_OES_stencil8 "
     "GL_OES_framebuffer_object GL_OES_texture_npot GL_EXT_texture_filter_anisotropic GL_EXT_blend_minmax "
-    "GL_EXT_texture_lod_bias GL_EXT_texture_compression_dxt1 GL_EXT_multi_draw_arrays";
+    "GL_EXT_texture_lod_bias GL_EXT_texture_compression_dxt1 GL_EXT_multi_draw_arrays GL_OES_packed_depth_stencil";
 
 /* The extensions of an OpenGL ES 2.0 context. */
 static const char kExtensionsES2[] =
@@ -63,7 +64,7 @@ static const char kExtensionsES2[] =
     "GL_OES_stencil8 GL_OES_depth_texture GL_OES_standard_derivatives GL_OES_fragment_precision_high "
     "GL_OES_vertex_array_object GL_OES_vertex_half_float GL_EXT_texture_filter_anisotropic "
     "GL_EXT_blend_minmax GL_EXT_texture_compression_dxt1 GL_EXT_multi_draw_arrays GL_OES_get_program_binary "
-    "GL_EXT_texture_storage GL_KHR_robustness";
+    "GL_EXT_texture_storage GL_KHR_robustness GL_OES_packed_depth_stencil GL_EXT_texture_rg";
 
 /* The strings of each API (sgl_profile): the version, the extensions,
  * and the shading language version (NULL when the API has none). */

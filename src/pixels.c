@@ -31,6 +31,7 @@ int sgl_format_components(GLenum format) {
     case GL_COLOR_INDEX:
     case GL_STENCIL_INDEX:
     case GL_DEPTH_COMPONENT:
+    case GL_DEPTH_STENCIL:
     case GL_RED:
     case GL_GREEN:
     case GL_BLUE:
@@ -38,6 +39,7 @@ int sgl_format_components(GLenum format) {
     case GL_LUMINANCE:
       return 1;
     case GL_LUMINANCE_ALPHA:
+    case GL_RG:
       return 2;
     case GL_RGB:
     case GL_BGR_EXT:
@@ -61,6 +63,13 @@ static int type_size(GLenum type) {
     case GL_UNSIGNED_INT: case GL_INT: case GL_FLOAT: return 4;
     default: return -1;
   }
+}
+
+/* Gives the size in bytes of a pixel of type for the format
+ * GL_DEPTH_STENCIL (OpenGL 3.0), or 0 for a type that is not valid
+ * with that format. */
+static int ds_size(GLenum type) {
+  return type == GL_UNSIGNED_INT_24_8 ? 4 : type == GL_FLOAT_32_UNSIGNED_INT_24_8_REV ? 8 : 0;
 }
 
 /* A packed pixel type of OpenGL 1.2: all the components of a pixel are
@@ -189,6 +198,7 @@ size_t sgl_image_bytes(const sgl_pixelstore *ps, int w, int h, GLenum format, GL
     comps = 1;
     size = pk->bytes;
   }
+  if (format == GL_DEPTH_STENCIL) size = ds_size(type) ? ds_size(type) : -1;
   if (comps == 0 || size < 0 || w <= 0 || h <= 0) return 0;
   rb = row_bytes(ps, w, comps, size);
   if (size == 0)
@@ -203,6 +213,14 @@ size_t sgl_image3d_bytes(const sgl_pixelstore *ps, int w, int h, int d, GLenum f
   int ih = ps->image_height > 0 ? ps->image_height : h;
   if (w <= 0 || h <= 0 || d <= 0) return 0;
   return sgl_image_bytes(ps, w, (ps->skip_images + d - 1) * ih + h, format, type);
+}
+
+/* Reads a 32-bit word at p, with the bytes swapped when swap is 1. */
+static uint32_t read_u32(const uint8_t *p, int swap) {
+  uint32_t v;
+  memcpy(&v, p, 4);
+  if (swap) v = (v >> 24) | ((v >> 8) & 0xFF00) | ((v << 8) & 0xFF0000) | (v << 24);
+  return v;
 }
 
 /* Reads element i of a row of type type as a value 0 to 1 (a float for
@@ -223,9 +241,7 @@ static GLfloat element(const uint8_t *row, int i, GLenum type, int swap) {
       return v / 65535.0f;
     }
     default: {
-      uint32_t v;
-      memcpy(&v, row + i * 4, 4);
-      if (swap) v = (v >> 24) | ((v >> 8) & 0xFF00) | ((v << 8) & 0xFF0000) | (v << 24);
+      uint32_t v = read_u32(row + i * 4, swap);
       if (type == GL_FLOAT) {
         GLfloat f;
         memcpy(&f, &v, 4);
@@ -414,6 +430,10 @@ int sgl_unpack_rgbaf(const sgl_pixelstore *ps, int w, int h, GLenum format, GLen
             v[0] = v[1] = v[2] = element(row, i0, type, swap);
             v[3] = element(row, i0 + 1, type, swap);
             break;
+          case GL_RG:
+            v[0] = element(row, i0, type, swap);
+            v[1] = element(row, i0 + 1, type, swap);
+            break;
           case GL_ALPHA: v[3] = element(row, i0, type, swap); break;
           case GL_RED: v[0] = element(row, i0, type, swap); break;
           case GL_GREEN: v[1] = element(row, i0, type, swap); break;
@@ -538,6 +558,7 @@ int sgl_unpack_rgba8(const sgl_pixelstore *ps, int w, int h, GLenum format, GLen
           case GL_LUMINANCE: case GL_COLOR_INDEX:
             o[0] = o[1] = o[2] = row[0]; o[3] = 255; break;
           case GL_LUMINANCE_ALPHA: o[0] = o[1] = o[2] = row[0]; o[3] = row[1]; break;
+          case GL_RG: o[0] = row[0]; o[1] = row[1]; o[2] = 0; o[3] = 255; break;
           case GL_ALPHA: o[0] = o[1] = o[2] = 0; o[3] = row[0]; break;
           case GL_RED: o[0] = row[0]; o[1] = o[2] = 0; o[3] = 255; break;
           case GL_GREEN: o[1] = row[0]; o[0] = o[2] = 0; o[3] = 255; break;
@@ -574,6 +595,10 @@ int sgl_unpack_rgba8(const sgl_pixelstore *ps, int w, int h, GLenum format, GLen
         case GL_LUMINANCE_ALPHA:
           v[0] = v[1] = v[2] = element(row, i0, type, swap);
           v[3] = element(row, i0 + 1, type, swap);
+          break;
+        case GL_RG:
+          v[0] = element(row, i0, type, swap);
+          v[1] = element(row, i0 + 1, type, swap);
           break;
         case GL_ALPHA: v[3] = element(row, i0, type, swap); break;
         case GL_RED: v[0] = element(row, i0, type, swap); break;
@@ -760,6 +785,7 @@ static void pack_any(sgl_context *c, int w, int h, const uint32_t *src, const GL
         case GL_ALPHA: out[0] = v[3]; n = 1; break;
         case GL_LUMINANCE: out[0] = sgl_clamp01(v[0] + v[1] + v[2]); n = 1; break;
         case GL_LUMINANCE_ALPHA: out[0] = sgl_clamp01(v[0] + v[1] + v[2]); out[1] = v[3]; n = 2; break;
+        case GL_RG: out[0] = v[0]; out[1] = v[1]; n = 2; break;
         default: out[0] = v[0]; n = 1; break;
       }
       if (pk) {
@@ -1147,6 +1173,7 @@ static void clear_buffers(sgl_context *c, GLbitfield mask, int buf, const GLfloa
   if (mask & GL_COLOR_BUFFER_BIT) {
     uint32_t keep, v = clear_value(c, cc, c->a.color_mask, &keep);
     int k;
+    keep |= c->fmt_keep[0];
     if (buf > 0) {
       /* glClearBuffer of one draw buffer after 0. */
     } else if (planes > 1) {
@@ -1160,6 +1187,7 @@ static void clear_buffers(sgl_context *c, GLbitfield mask, int buf, const GLfloa
     for (k = 1; k < c->mrt && k < SGL_MAX_DRAW_BUFFERS; k++) {
       if (!c->mrt_color[k] || (buf >= 0 && buf != k)) continue;
       v = clear_value(c, cc, c->a.color_mask_i[k], &keep);
+      keep |= c->fmt_keep[k];
       clear_color(c, c->mrt_color[k], c->mrt_rowpixels[k], x0, y0, x1, y1, v, keep);
     }
   }
@@ -1387,6 +1415,58 @@ int sgl_unpack_depth(sgl_context *c, const sgl_pixelstore *ps, int w, int h, GLe
   return 1;
 }
 
+/* Unpacks w x h pixels of the format GL_DEPTH_STENCIL and of type type
+ * (GL_UNSIGNED_INT_24_8 or GL_FLOAT_32_UNSIGNED_INT_24_8_REV): the depths
+ * (0 to max, after the depth scale and bias) into depth and the stencil
+ * values into stencil, rows bottom first. Gives 0 for an invalid type. */
+int sgl_unpack_depth_stencil(sgl_context *c, const sgl_pixelstore *ps, int w, int h, GLenum type,
+                             const void *pixels, uint32_t *depth, uint32_t max, uint8_t *stencil) {
+  int size = ds_size(type), x, y;
+  const uint8_t *base = (const uint8_t *)pixels;
+  size_t rb;
+  if (!size) return 0;
+  rb = row_bytes(ps, w, 1, size);
+  base += (size_t)ps->skip_rows * rb + (size_t)ps->skip_pixels * size;
+  for (y = 0; y < h; y++) {
+    const uint8_t *row = base + (size_t)y * rb;
+    for (x = 0; x < w; x++) {
+      size_t i = (size_t)y * w + x;
+      uint32_t v0 = read_u32(row + (size_t)x * size, ps->swap_bytes);
+      GLfloat d;
+      if (size == 4) {
+        /* 24 bits of depth above 8 bits of stencil. */
+        d = (GLfloat)(v0 >> 8) / 16777215.0f;
+        stencil[i] = (uint8_t)v0;
+      } else {
+        /* A float depth, then a word with the stencil in its low 8 bits. */
+        memcpy(&d, &v0, 4);
+        stencil[i] = (uint8_t)read_u32(row + (size_t)x * size + 4, ps->swap_bytes);
+      }
+      d = sgl_clamp01(d * c->a.depth_scale + c->a.depth_bias);
+      depth[i] = (uint32_t)((double)d * (double)max);
+    }
+  }
+  return 1;
+}
+
+/* Packs n pixels of the format GL_DEPTH_STENCIL and of type type into
+ * out, without the pack store (as glReadPixels packs depths). depth has
+ * the depths (0 to max) and stencil the stencil values. */
+void sgl_pack_depth_stencil(size_t n, GLenum type, const uint32_t *depth, uint32_t max, const uint8_t *stencil,
+                            void *out) {
+  size_t i;
+  for (i = 0; i < n; i++) {
+    double d = (double)depth[i] / (double)max;
+    if (type == GL_UNSIGNED_INT_24_8) {
+      ((GLuint *)out)[i] = ((GLuint)(d * 16777215.0 + 0.5) << 8) | stencil[i];
+    } else {
+      GLfloat f = (GLfloat)d;
+      memcpy((GLuint *)out + i * 2, &f, 4);
+      ((GLuint *)out)[i * 2 + 1] = stencil[i];
+    }
+  }
+}
+
 /* Applies the stages of the imaging subset to w x h RGBA floats *f and
  * draws the result at the raster position. The convolution can change
  * the size and the buffer (*f). A histogram or minmax sink draws
@@ -1413,7 +1493,8 @@ static void drawpixels_rect(GLsizei w, GLsizei h, GLenum format, GLenum type, co
     sgl_error(GL_INVALID_VALUE);
     return;
   }
-  if (sgl_format_components(format) == 0 || (type_size(type) < 0 && !packed_of(type)) ||
+  if (sgl_format_components(format) == 0 || (format == GL_DEPTH_STENCIL) != (ds_size(type) != 0) ||
+      (type_size(type) < 0 && !packed_of(type) && !ds_size(type)) ||
       (type == GL_BITMAP && format != GL_COLOR_INDEX && format != GL_STENCIL_INDEX)) {
     sgl_error(GL_INVALID_ENUM);
     return;
@@ -1464,6 +1545,24 @@ static void drawpixels_rect(GLsizei w, GLsizei h, GLenum format, GLenum type, co
     }
     if (sgl_unpack_depth(c, &c->c.unpack, w, h, type, pixels, (uint32_t *)v, SGL_Z_MAX)) draw_rect(c, RECT_DEPTH, w, h, NULL, v);
     free(v);
+  } else if (format == GL_DEPTH_STENCIL) {
+    /* OpenGL 3.0: the depths, then the stencil values. */
+    int32_t *v = (int32_t *)malloc(n * sizeof(int32_t));
+    uint8_t *s = (uint8_t *)malloc(n);
+    size_t i;
+    if (!v || !s || !sgl_need_stencil(c)) {
+      free(v);
+      free(s);
+      sgl_error(GL_OUT_OF_MEMORY);
+      return;
+    }
+    if (sgl_unpack_depth_stencil(c, &c->c.unpack, w, h, type, pixels, (uint32_t *)v, SGL_Z_MAX, s)) {
+      draw_rect(c, RECT_DEPTH, w, h, NULL, v);
+      for (i = 0; i < n; i++) v[i] = shift_index(c, s[i], c->a.map_stencil, MAP_S_TO_S);
+      draw_rect(c, RECT_STENCIL, w, h, NULL, v);
+    }
+    free(v);
+    free(s);
   } else if (sgl_imaging_on(c)) {
     /* The imaging subset: the convolution can change the size, and a
      * histogram or minmax sink takes the pixels. */
@@ -1557,7 +1656,8 @@ void sgl_read_depth(sgl_context *c, int x, int y, int w, int h, int32_t *out) {
 /* Gives the bytes that glReadPixels writes for w x h pixels, for the
  * pixel pack buffer. A depth image has no pack store skips. */
 static size_t pack_bytes(const sgl_context *c, int w, int h, GLenum format, GLenum type) {
-  return sgl_image_bytes(format == GL_DEPTH_COMPONENT ? &sgl_tight_store : &c->c.pack, w, h, format, type);
+  return sgl_image_bytes(format == GL_DEPTH_COMPONENT || format == GL_DEPTH_STENCIL ? &sgl_tight_store : &c->c.pack,
+                         w, h, format, type);
 }
 
 /* glReadnPixels (OpenGL SC 2.0, GL_KHR_robustness): glReadPixels, when
@@ -1591,8 +1691,35 @@ void APIENTRY sgl_ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum form
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
+  if (format == GL_DEPTH_STENCIL && !ds_size(type)) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
   if (w == 0 || h == 0) return;
   n = (size_t)w * h;
+  if (format == GL_DEPTH_STENCIL) {
+    /* OpenGL 3.0: the depth and the stencil of each pixel in one value. */
+    int32_t *d = (int32_t *)malloc(n * sizeof(int32_t)), *s = (int32_t *)malloc(n * sizeof(int32_t));
+    uint8_t *s8 = (uint8_t *)malloc(n);
+    if (!d || !s || !s8) {
+      free(d);
+      free(s);
+      free(s8);
+      sgl_error(GL_OUT_OF_MEMORY);
+      return;
+    }
+    sgl_read_depth(c, x, y, w, h, d);
+    read_stencil(c, x, y, w, h, s);
+    for (i = 0; i < n; i++) s8[i] = (uint8_t)s[i];
+    /* The far plane of a 16-bit depth buffer is SGL_Z_MAX without its low
+     * bits. */
+    sgl_pack_depth_stencil(n, type, (const uint32_t *)d, (uint32_t)SGL_Z_MAX >> SGL_DEPTH_SHIFT << SGL_DEPTH_SHIFT,
+                           s8, pixels);
+    free(d);
+    free(s);
+    free(s8);
+    return;
+  }
   if (format == GL_DEPTH_COMPONENT) {
     /* Depth as floats or the integer types, without the pack store's
      * skips. */
@@ -1777,7 +1904,13 @@ void APIENTRY sgl_CopyPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum type
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
-  copypixels_rect(x, y, w, h, type);
+  if (type == GL_DEPTH_STENCIL) {
+    /* OpenGL 3.0: the depth and the stencil buffers. */
+    copypixels_rect(x, y, w, h, GL_DEPTH);
+    copypixels_rect(x, y, w, h, GL_STENCIL);
+  } else {
+    copypixels_rect(x, y, w, h, type);
+  }
   c->fp = NULL;
 }
 

@@ -61,9 +61,11 @@ The status words are:
 | 3.0 | `glColorMaski`, `glEnablei`, `glGetIntegeri_v` and the other indexed functions | Done | `tests/gl30.c`. The mask and the blending of each draw buffer. |
 | 3.0 | `glClearBuffer` | Done | `tests/gl30.c`. The color buffers have no integer formats: an integer color becomes a float. |
 | 3.0 | `glGetStringi`, `GL_NUM_EXTENSIONS`, `GL_MAJOR_VERSION`, `GL_MINOR_VERSION` | Done | `tests/gl30.c`. The version stays 2.1 until all of OpenGL 3.0 is done. |
-| 3.0 | Float, integer, R and RG textures; float depth; packed float formats; RGTC | Missing | |
+| 3.0 | R and RG textures, RGTC | Done | `tests/texformats.c`. Each component keeps 8 bits. An R or RG texture can be a color attachment. |
+| 3.0 | Depth-stencil textures and renderbuffers, float depth | Done | `tests/texformats.c`. `GL_DEPTH_STENCIL_ATTACHMENT`, `GL_UNSIGNED_INT_24_8`. A float depth keeps 30 bits. |
+| 3.0 | Float and integer textures, packed float formats | Missing | |
 | 3.0 | Texture arrays, transform feedback, GLSL 1.30 | Missing | |
-| 3.0 | `glBlitFramebuffer`, multisample renderbuffers, packed depth and stencil | Missing | |
+| 3.0 | `glBlitFramebuffer`, multisample renderbuffers | Missing | |
 
 ## OpenGL ES and OpenGL SC
 
@@ -83,7 +85,7 @@ Refer to [opengl-es.md](opengl-es.md).
 | ES 2.0 | `GL_FIXED` and half-float attributes, the OES extensions, `<GLES2/gl2.h>` | Done | `tests/es2.c` |
 | SC 1.0 | The context, `<GLSC/gl.h>` | Done | `tests/sc1.c`. The limits of OpenGL SC are not errors. |
 | SC 2.0 | Program binaries, `glTexStorage2D`, the robust functions, `<GLSC2/glsc2.h>` | Done | `tests/sc2.c`. A binary keeps the text of the shaders. |
-| SC 2.0 | `GL_R8` and `GL_RG8` textures | Missing | They come with the formats of OpenGL 3.0. |
+| SC 2.0 | `GL_R8` and `GL_RG8` textures | Done | `tests/sc2.c`, `tests/texformats.c` |
 | EGL 1.4 | Display, configs, window and pbuffer surfaces, contexts | Done | `tests/egl.c`, `tests/es2.c`. OpenGL ES 1.1 and 2.0. No native pixmaps. |
 
 ## GLU

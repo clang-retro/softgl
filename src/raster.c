@@ -272,7 +272,9 @@ static void setup_texture(frag *f, int k, int u, const sgl_texture *t, GLfloat r
   }
   x->linear = linear;
   x->env = ua->env_mode;
-  x->base = lv->base;
+  /* An R or RG texel has 0 in the components that it does not have and
+   * 1 in alpha: the texture environment uses it as RGB. */
+  x->base = lv->base == GL_RED || lv->base == GL_RG ? GL_RGB : lv->base;
   x->one_d = t->target == GL_TEXTURE_1D;
   x->rect = t->target == GL_TEXTURE_RECTANGLE_ARB;
   x->depth = lv->base == GL_DEPTH_COMPONENT;
@@ -410,7 +412,7 @@ static void setup_frag(frag *f, sgl_context *c) {
     f->st.zfail = a->stencil_zfail;
     f->st.zpass = a->stencil_zpass;
   }
-  f->keep = keep_bits(a->color_mask);
+  f->keep = keep_bits(a->color_mask) | c->fmt_keep[0];
   f->masked = f->keep != 0;
   f->mrt = c->index_mode ? 0 : c->mrt;
   f->write_color = f->keep != 0xFFFFFFFFu && a->draw_buffers[0] != GL_NONE;
@@ -419,7 +421,7 @@ static void setup_frag(frag *f, sgl_context *c) {
      * has a mask that is not all off. */
     int k;
     for (k = 1; k < f->mrt && k < SGL_MAX_DRAW_BUFFERS; k++) {
-      f->keep_i[k] = keep_bits(a->color_mask_i[k]);
+      f->keep_i[k] = keep_bits(a->color_mask_i[k]) | c->fmt_keep[k];
       f->blend_i[k] = (uint8_t)(f->blend_on && a->blend_i[k]);
       if (f->keep_i[k] != 0xFFFFFFFFu) f->write_color = 1;
     }

@@ -46,7 +46,7 @@ struct sgl_renderbuffer {
   GLuint name;
   int refs;
   GLenum internal;           /* the internal format that was asked for */
-  GLenum base;               /* GL_RGBA, GL_DEPTH_COMPONENT or GL_STENCIL_INDEX */
+  GLenum base;               /* GL_RGBA, GL_DEPTH_COMPONENT, GL_STENCIL_INDEX or GL_DEPTH_STENCIL */
   int width, height;
   uint32_t *color;           /* the buffer of the base format, top row first */
   sgl_depth_t *depth;
@@ -72,6 +72,10 @@ struct sgl_framebuffer {
   sgl_depth_t *tdepth;       /* the depth buffer of a depth texture */
   size_t tdepth_size;
   int tdepth_loaded;         /* tdepth has the depths of the texture */
+  /* The stencil buffer of a depth-stencil texture (OpenGL 3.0). */
+  uint8_t *tstencil;
+  size_t tstencil_size;
+  int tstencil_loaded;
   struct sgl_framebuffer *next;
 };
 
@@ -222,8 +226,10 @@ static GLenum rb_base(GLenum f) {
     case 0x8D62: /* GL_RGB565_OES of GL_OES_framebuffer_object */
       return GL_RGBA;
     case GL_DEPTH_COMPONENT: case GL_DEPTH_COMPONENT16: case GL_DEPTH_COMPONENT24:
-    case GL_DEPTH_COMPONENT32:
+    case GL_DEPTH_COMPONENT32: case GL_DEPTH_COMPONENT32F:
       return GL_DEPTH_COMPONENT;
+    case GL_DEPTH_STENCIL: case GL_DEPTH24_STENCIL8: case GL_DEPTH32F_STENCIL8:
+      return GL_DEPTH_STENCIL;
     case GL_STENCIL_INDEX: case GL_STENCIL_INDEX1_EXT: case GL_STENCIL_INDEX4_EXT:
     case GL_STENCIL_INDEX8_EXT: case GL_STENCIL_INDEX16_EXT:
       return GL_STENCIL_INDEX;
@@ -239,7 +245,9 @@ void APIENTRY sgl_RenderbufferStorageEXT(GLenum target, GLenum internal, GLsizei
   sgl_renderbuffer *r;
   GLenum base = rb_base(internal);
   size_t n;
-  void *p = NULL;
+  uint32_t *color = NULL;
+  sgl_depth_t *depth = NULL;
+  uint8_t *stencil = NULL;
   if (!c) return;
   if (target != GL_RENDERBUFFER_EXT || !base) {
     sgl_error(GL_INVALID_ENUM);
@@ -256,24 +264,27 @@ void APIENTRY sgl_RenderbufferStorageEXT(GLenum target, GLenum internal, GLsizei
   }
   n = (size_t)w * (size_t)h;
   if (n) {
-    if (base == GL_RGBA)
-      p = calloc(n, sizeof(uint32_t));
-    else if (base == GL_DEPTH_COMPONENT)
-      p = malloc(n * sizeof(sgl_depth_t));
-    else
-      p = calloc(n, 1);
-    if (!p) {
+    /* A depth-stencil buffer has a depth part and a stencil part. */
+    int has_depth = base == GL_DEPTH_COMPONENT || base == GL_DEPTH_STENCIL;
+    int has_stencil = base == GL_STENCIL_INDEX || base == GL_DEPTH_STENCIL;
+    if (base == GL_RGBA) color = (uint32_t *)calloc(n, sizeof(uint32_t));
+    if (has_depth) depth = (sgl_depth_t *)malloc(n * sizeof(sgl_depth_t));
+    if (has_stencil) stencil = (uint8_t *)calloc(n, 1);
+    if ((base == GL_RGBA && !color) || (has_depth && !depth) || (has_stencil && !stencil)) {
+      free(color);
+      free(depth);
+      free(stencil);
       sgl_error(GL_OUT_OF_MEMORY);
       return;
     }
-    if (base == GL_DEPTH_COMPONENT) memset(p, 0xFF, n * sizeof(sgl_depth_t));
+    if (depth) memset(depth, 0xFF, n * sizeof(sgl_depth_t));
   }
   free(r->color);
   free(r->depth);
   free(r->stencil);
-  r->color = base == GL_RGBA ? (uint32_t *)p : NULL;
-  r->depth = base == GL_DEPTH_COMPONENT ? (sgl_depth_t *)p : NULL;
-  r->stencil = base == GL_STENCIL_INDEX ? (uint8_t *)p : NULL;
+  r->color = color;
+  r->depth = depth;
+  r->stencil = stencil;
   r->internal = internal;
   r->base = base;
   r->width = w;
@@ -304,8 +315,8 @@ void APIENTRY sgl_GetRenderbufferParameterivEXT(GLenum target, GLenum pname, GLi
     case GL_RENDERBUFFER_BLUE_SIZE_EXT: case GL_RENDERBUFFER_ALPHA_SIZE_EXT:
       *params = r->base == GL_RGBA ? 8 : 0;
       break;
-    case GL_RENDERBUFFER_DEPTH_SIZE_EXT: *params = r->base == GL_DEPTH_COMPONENT ? SGL_DEPTH_BITS : 0; break;
-    case GL_RENDERBUFFER_STENCIL_SIZE_EXT: *params = r->base == GL_STENCIL_INDEX ? 8 : 0; break;
+    case GL_RENDERBUFFER_DEPTH_SIZE_EXT: *params = r->depth || r->base == GL_DEPTH_COMPONENT ? SGL_DEPTH_BITS : 0; break;
+    case GL_RENDERBUFFER_STENCIL_SIZE_EXT: *params = r->stencil || r->base == GL_STENCIL_INDEX ? 8 : 0; break;
     default: sgl_error(GL_INVALID_ENUM); break;
   }
 }
@@ -349,10 +360,10 @@ static int image_of(const sgl_attach *a, att_image *im) {
     if (!lv || !lv->texels || lv->indices || lv->compressed || lv->border) return 0;
     im->width = lv->width;
     im->height = lv->height;
-    if (lv->base == GL_RGB || lv->base == GL_RGBA)
+    if (lv->base == GL_RGB || lv->base == GL_RGBA || lv->base == GL_RED || lv->base == GL_RG)
       im->base = GL_RGBA;
     else if (lv->base == GL_DEPTH_COMPONENT)
-      im->base = GL_DEPTH_COMPONENT;
+      im->base = lv->stencil ? GL_DEPTH_STENCIL : GL_DEPTH_COMPONENT;
     else
       return 0;
     if (a->tex->target == GL_TEXTURE_3D && (a->zoffset < 0 || a->zoffset >= lv->depth)) return 0;
@@ -370,8 +381,11 @@ static GLenum fb_status(const sgl_context *c, int *w, int *h) {
   for (i = 0; i < ATT_COUNT; i++) {
     att_image im;
     if (f->att[i].type == GL_NONE) continue;
-    if (!image_of(&f->att[i], &im) ||
-        im.base != (i == ATT_DEPTH ? GL_DEPTH_COMPONENT : i == ATT_STENCIL ? GL_STENCIL_INDEX : GL_RGBA))
+    if (!image_of(&f->att[i], &im)) return GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT_EXT;
+    /* A depth-stencil image is both a depth image and a stencil image. */
+    if (im.base == GL_DEPTH_STENCIL && (i == ATT_DEPTH || i == ATT_STENCIL))
+      im.base = i == ATT_DEPTH ? GL_DEPTH_COMPONENT : GL_STENCIL_INDEX;
+    if (im.base != (i == ATT_DEPTH ? GL_DEPTH_COMPONENT : i == ATT_STENCIL ? GL_STENCIL_INDEX : GL_RGBA))
       return GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT_EXT;
     if (n == 0) {
       *w = im.width;
@@ -421,6 +435,23 @@ static void store_tdepth(sgl_framebuffer *f, int w, int h) {
   }
 }
 
+/* Copies the stencil part of the depth-stencil texture of the stencil
+ * attachment of f into the stencil buffer of f (w x h), with the rows
+ * in the other order. store is 1 to copy the stencil buffer back into
+ * the texture. */
+static void copy_tstencil(sgl_framebuffer *f, int w, int h, int store) {
+  sgl_level *lv = att_level(&f->att[ATT_STENCIL]);
+  int y;
+  for (y = 0; y < h; y++) {
+    uint8_t *tex = lv->stencil + (size_t)y * w, *buf = f->tstencil + (size_t)(h - 1 - y) * w;
+    if (store)
+      memcpy(tex, buf, (size_t)w);
+    else
+      memcpy(buf, tex, (size_t)w);
+  }
+  f->tstencil_loaded = 1;
+}
+
 /* Gives the serial of the image of attachment a: it changes when the
  * texture or the renderbuffer changes. */
 static unsigned long att_serial(const sgl_attach *a) {
@@ -435,6 +466,7 @@ static void resolve(sgl_context *c) {
   int i;
   if (!f || c->fb_status != GL_FRAMEBUFFER_COMPLETE_EXT) return;
   if (f->att[ATT_DEPTH].type == GL_TEXTURE && f->tdepth_loaded) store_tdepth(f, c->width, c->height);
+  if (f->att[ATT_STENCIL].type == GL_TEXTURE && f->tstencil_loaded) copy_tstencil(f, c->width, c->height, 1);
   for (i = 0; i < ATT_COUNT; i++)
     if (f->att[i].type == GL_TEXTURE) {
       sgl_texture_touch(f->att[i].tex);
@@ -476,6 +508,14 @@ uint32_t *sgl_read_color(sgl_context *c, long *rowpixels) {
   return p;
 }
 
+/* Gives the bits of a texel that color attachment a does not have:
+ * green, blue and alpha for an R texture, blue and alpha for RG. */
+static uint32_t att_keep(const sgl_attach *a) {
+  const sgl_level *lv = a->type == GL_TEXTURE ? att_level(a) : NULL;
+  if (!lv) return 0;
+  return lv->base == GL_RED ? 0xFF00FFFFu : lv->base == GL_RG ? 0xFF0000FFu : 0;
+}
+
 /* Points the buffers of c to the attachments of the bound framebuffer. */
 static void apply(sgl_context *c) {
   sgl_framebuffer *f = c->fbo;
@@ -494,7 +534,12 @@ static void apply(sgl_context *c) {
   c->width = c->height = 0;
   c->rowpixels = 0;
   c->mrt = 0;
+  memset(c->fmt_keep, 0, sizeof c->fmt_keep);
   if (c->fb_status != GL_FRAMEBUFFER_COMPLETE_EXT) return;
+  for (i = 0; i < SGL_MAX_DRAW_BUFFERS; i++) {
+    int k = color_index(c->a.draw_buffers[i]);
+    if (k >= 0) c->fmt_keep[i] = att_keep(&f->att[k]);
+  }
   c->width = w;
   c->height = h;
   c->depth_size = (size_t)w * (size_t)h;
@@ -541,7 +586,22 @@ static void apply(sgl_context *c) {
       c->depth = f->tdepth;
     }
   }
-  if (f->att[ATT_STENCIL].type == GL_RENDERBUFFER_EXT) c->stencil = f->att[ATT_STENCIL].rb->stencil;
+  if (f->att[ATT_STENCIL].type == GL_RENDERBUFFER_EXT) {
+    c->stencil = f->att[ATT_STENCIL].rb->stencil;
+  } else if (f->att[ATT_STENCIL].type == GL_TEXTURE) {
+    if (f->tstencil_size != c->depth_size) {
+      uint8_t *p = (uint8_t *)realloc(f->tstencil, c->depth_size);
+      if (!p) {
+        sgl_error(GL_OUT_OF_MEMORY);
+        c->fb_status = GL_FRAMEBUFFER_UNSUPPORTED_EXT;
+        return;
+      }
+      f->tstencil = p;
+      f->tstencil_size = c->depth_size;
+    }
+    copy_tstencil(f, w, h, 0);
+    c->stencil = f->tstencil;
+  }
 }
 
 /* Makes sure that the buffers of c are those of the bound framebuffer
@@ -604,6 +664,7 @@ static void restore_window(sgl_context *c) {
   memcpy(c->mrt_color, w->mrt_color, sizeof c->mrt_color);
   memcpy(c->mrt_rowpixels, w->mrt_rowpixels, sizeof c->mrt_rowpixels);
   c->mrt = w->mrt;
+  memset(c->fmt_keep, 0, sizeof c->fmt_keep);
   c->a.read_buffer = w->read_buffer;
 }
 
@@ -702,6 +763,7 @@ static void free_fb(sgl_framebuffer *f) {
   for (i = 0; i < ATT_COUNT; i++)
     if (f->att[i].type == GL_RENDERBUFFER_EXT) release_rb(f->att[i].rb);
   free(f->tdepth);
+  free(f->tstencil);
   free(f);
 }
 
@@ -778,6 +840,9 @@ static int att_index(GLenum attachment) {
   switch (attachment) {
     case GL_DEPTH_ATTACHMENT_EXT: return ATT_DEPTH;
     case GL_STENCIL_ATTACHMENT_EXT: return ATT_STENCIL;
+    /* OpenGL 3.0: a query of GL_DEPTH_STENCIL_ATTACHMENT gives the depth
+     * attachment (the two are the same object). */
+    case GL_DEPTH_STENCIL_ATTACHMENT: return ATT_DEPTH;
     default:
       sgl_error(attachment >= GL_COLOR_ATTACHMENT0_EXT && attachment <= GL_COLOR_ATTACHMENT0_EXT + 15
                     ? GL_INVALID_VALUE
@@ -807,6 +872,7 @@ static sgl_attach *change_att(sgl_context *c, GLenum target, GLenum attachment) 
   if (a->type == GL_RENDERBUFFER_EXT) release_rb(a->rb);
   memset(a, 0, sizeof *a);
   c->fbo->tdepth_loaded = 0;
+  c->fbo->tstencil_loaded = 0;
   c->fb_dirty = 1;
   return a;
 }
@@ -821,6 +887,12 @@ static void attach_texture(GLenum target, GLenum attachment, GLenum textarget, G
   GLenum want;
   int ok;
   if (!c) return;
+  if (attachment == GL_DEPTH_STENCIL_ATTACHMENT) {
+    /* OpenGL 3.0: the image is both the depth and the stencil attachment. */
+    attach_texture(target, GL_DEPTH_ATTACHMENT_EXT, textarget, name, level, zoffset, dims);
+    attach_texture(target, GL_STENCIL_ATTACHMENT_EXT, textarget, name, level, zoffset, dims);
+    return;
+  }
   if (name == 0) {
     change_att(c, target, attachment);
     return;
@@ -889,6 +961,12 @@ void APIENTRY sgl_FramebufferRenderbufferEXT(GLenum target, GLenum attachment, G
   if (!c) return;
   if (rbtarget != GL_RENDERBUFFER_EXT) {
     sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  if (attachment == GL_DEPTH_STENCIL_ATTACHMENT) {
+    /* OpenGL 3.0: the buffer is both the depth and the stencil attachment. */
+    sgl_FramebufferRenderbufferEXT(target, GL_DEPTH_ATTACHMENT_EXT, rbtarget, name);
+    sgl_FramebufferRenderbufferEXT(target, GL_STENCIL_ATTACHMENT_EXT, rbtarget, name);
     return;
   }
   if (name) {
