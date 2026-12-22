@@ -368,6 +368,14 @@ void glsl_linked_free(glsl_linked *l);
  * vec3). */
 GLenum glsl_type_enum(const glsl_type *t);
 
+/* Gives component i of the constant node n as an int: an int or a uint
+ * from its bits, a float cut toward 0 (glslparse.c). */
+int glsl_const_int(const glsl_node *n, int i);
+
+/* Gives the IOP_ function (see progir.h) of the binary operator op (TK_)
+ * on values of base B_INT or B_UINT (glslparse.c). */
+int glsl_int_iop(int op, int base);
+
 /* program.c: makes an empty program object for the linker (free it
  * with sgl_program_unref). */
 sgl_program *sgl_program_new_glsl(GLenum target);

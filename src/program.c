@@ -1679,11 +1679,11 @@ int sgl_program_reads(const sgl_program *p, int r) { return (p->inputs >> r) & 1
 /* ---- The interpreter ---- */
 
 /* Reads source operand s into r. */
-static inline void fetch_src(const sgl_program *p, const src_op *s, const GLfloat (*in)[4],
+static SGL_ALWAYS_INLINE void fetch_src(const sgl_program *p, const src_op *s, const GLfloat (*in)[4],
                              GLfloat (*tmp)[4], int a0, GLfloat r[4]) {
   static const GLfloat zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
   const GLfloat *v;
-  GLfloat full[6];
+  uint32_t full[6];
   int k;
   switch (s->file) {
     case RF_TEMP:
@@ -1706,15 +1706,17 @@ static inline void fetch_src(const sgl_program *p, const src_op *s, const GLfloa
       break;
     default: v = zero; break;
   }
-  full[0] = v[0];
-  full[1] = v[1];
-  full[2] = v[2];
-  full[3] = v[3];
-  full[SWZ_ZERO] = 0.0f;
-  full[SWZ_ONE] = 1.0f;
+  /* The copy is of the bits, so an int register does not change (see
+   * IOP_ in progir.h). A negation changes the sign bit. */
+  /* Each copy is of 4 bytes: a read of 16 bytes after writes of 4
+   * bytes stalls the processor (no store forwarding). */
+  for (k = 0; k < 4; k++) memcpy(&full[k], &v[k], sizeof full[k]);
+  full[SWZ_ZERO] = 0u;
+  full[SWZ_ONE] = 0x3F800000u;
   for (k = 0; k < 4; k++) {
-    r[k] = full[s->swz[k]];
-    if (s->neg & (1 << k)) r[k] = -r[k];
+    uint32_t w = full[s->swz[k]];
+    if (s->neg & (1 << k)) w ^= 0x80000000u;
+    memcpy(&r[k], &w, sizeof w);
   }
 }
 
@@ -1724,46 +1726,138 @@ static inline GLfloat ex2(GLfloat x) { return (GLfloat)pow(2.0, (double)x); }
 /* Gives the logarithm of base 2 of x. */
 static inline GLfloat lg2(GLfloat x) { return x > 0.0f ? (GLfloat)(log((double)x) * 1.4426950408889634) : -HUGE_VALF; }
 
-/* Gives the int32 of an int value v (a float), clamped. */
+/* Gives the bits of the float v. */
+static inline uint32_t bits_of(GLfloat v) {
+  uint32_t u;
+  memcpy(&u, &v, sizeof u);
+  return u;
+}
+
+/* Gives the float of the bits u. */
+static inline GLfloat float_of(uint32_t u) {
+  GLfloat v;
+  memcpy(&v, &u, sizeof v);
+  return v;
+}
+
+/* The bits of the float values 1 and 0: the bools of the comparisons. */
+#define BITS_TRUE 0x3F800000u
+#define BITS_FALSE 0u
+
+/* Gives the int32 of the float v, cut toward 0 and clamped (NaN gives
+ * 0). */
 static int32_t to_i32(GLfloat v) {
   if (!(v > -2147483648.0f)) return v != v ? 0 : INT32_MIN;
   return v >= 2147483647.0f ? INT32_MAX : (int32_t)v;
 }
 
-/* Gives the uint32 of a uint value v (a float), clamped. */
+/* Gives the uint32 of the float v, cut toward 0 and clamped. */
 static uint32_t to_u32(GLfloat v) {
   if (!(v > 0.0f)) return 0;
   return v >= 4294967295.0f ? 0xFFFFFFFFu : (uint32_t)v;
 }
 
-/* Gives the integer function fn (FN_AND to FN_UREM, FN_NOT or FN_UNOT)
- * of a and b, values of int or uint. The operations are on 32 bits. */
-static GLfloat int_function(int fn, GLfloat a, GLfloat b) {
-  int is_u = fn >= FN_UAND || fn == FN_UNOT;
-  uint32_t x = is_u ? to_u32(a) : (uint32_t)to_i32(a), y = is_u ? to_u32(b) : (uint32_t)to_i32(b), r;
-  int base = is_u && fn != FN_UNOT ? fn - (FN_UAND - FN_AND) : fn;
-  switch (base) {
-    case FN_NOT: case FN_UNOT: r = ~x; break;
-    case FN_AND: r = x & y; break;
-    case FN_OR: r = x | y; break;
-    case FN_XOR: r = x ^ y; break;
-    case FN_SHL: r = x << (y & 31u); break;
-    case FN_SHR:
-      /* An int shifts in the sign bit. */
-      r = is_u || !(x & 0x80000000u) ? x >> (y & 31u) : ~(~x >> (y & 31u));
-      break;
-    default: /* FN_REM: the sign of an int remainder is the sign of a */
-      if (y == 0) {
-        r = 0;
-      } else if (is_u) {
-        r = x % y;
-      } else {
-        int32_t sx = (int32_t)x, sy = (int32_t)y;
-        r = sy == -1 ? 0u : (uint32_t)(sx % sy);
-      }
-      break;
+/* Gives the int division a / b of the bits a and b, cut toward 0. A
+ * division by 0 gives the largest value of the sign of a. */
+static inline uint32_t idiv(uint32_t a, uint32_t b) {
+  int32_t sa = (int32_t)a, sb = (int32_t)b;
+  if (!b) return sa < 0 ? 0x80000000u : 0x7FFFFFFFu;
+  return sb == -1 ? 0u - a : (uint32_t)(sa / sb);
+}
+
+/* Gives the int remainder of a / b: its sign is the sign of a. */
+static inline uint32_t irem(uint32_t a, uint32_t b) {
+  int32_t sb = (int32_t)b;
+  return !b || sb == -1 ? 0u : (uint32_t)((int32_t)a % sb);
+}
+
+/* Gives the int a shifted right by b modulo 32: the sign bit shifts in. */
+static inline uint32_t ishr(uint32_t a, uint32_t b) {
+  return (int32_t)a < 0 ? ~(~a >> (b & 31u)) : a >> (b & 31u);
+}
+
+/* The bool (a float value) of a test. */
+#define IBOOL(test) ((test) ? BITS_TRUE : BITS_FALSE)
+
+/* The integer functions (IOP_, see progir.h): X(iop, value) for each,
+ * where value uses the bits a and b and their int values sa and sb.
+ * sgl_iop_eval and iop4 make their code from this one list. The
+ * arithmetic is on uint32, which wraps; the int results are the same
+ * bits. */
+#define IOP_LIST                                                            \
+  X(IOP_NEG, 0u - a)                                                        \
+  X(IOP_NOT, ~a)                                                            \
+  X(IOP_ABS, sa < 0 ? 0u - a : a)                                           \
+  X(IOP_SIGN, sa > 0 ? 1u : sa < 0 ? 0xFFFFFFFFu : 0u)                      \
+  X(IOP_I2F, bits_of((GLfloat)sa))                                          \
+  X(IOP_U2F, bits_of((GLfloat)a))                                           \
+  X(IOP_F2I, (uint32_t)to_i32(float_of(a)))                                 \
+  X(IOP_F2U, to_u32(float_of(a)))                                           \
+  X(IOP_I2B, IBOOL(a))                                                      \
+  X(IOP_ADD, a + b)                                                         \
+  X(IOP_SUB, a - b)                                                         \
+  X(IOP_MUL, a * b)                                                         \
+  X(IOP_DIV, idiv(a, b))                                                    \
+  X(IOP_UDIV, b ? a / b : 0xFFFFFFFFu)                                      \
+  X(IOP_REM, irem(a, b))                                                    \
+  X(IOP_UREM, b ? a % b : 0u)                                               \
+  X(IOP_AND, a & b)                                                         \
+  X(IOP_OR, a | b)                                                          \
+  X(IOP_XOR, a ^ b)                                                         \
+  X(IOP_SHL, a << (b & 31u))                                                \
+  X(IOP_SHR, ishr(a, b))                                                    \
+  X(IOP_USHR, a >> (b & 31u))                                               \
+  X(IOP_LT, IBOOL(sa < sb))                                                 \
+  X(IOP_ULT, IBOOL(a < b))                                                  \
+  X(IOP_LE, IBOOL(sa <= sb))                                                \
+  X(IOP_ULE, IBOOL(a <= b))                                                 \
+  X(IOP_GT, IBOOL(sa > sb))                                                 \
+  X(IOP_UGT, IBOOL(a > b))                                                  \
+  X(IOP_GE, IBOOL(sa >= sb))                                                \
+  X(IOP_UGE, IBOOL(a >= b))                                                 \
+  X(IOP_EQ, IBOOL(a == b))                                                  \
+  X(IOP_NE, IBOOL(a != b))                                                  \
+  X(IOP_MIN, sa < sb ? a : b)                                               \
+  X(IOP_UMIN, a < b ? a : b)                                                \
+  X(IOP_MAX, sa > sb ? a : b)                                               \
+  X(IOP_UMAX, a > b ? a : b)
+
+/* Gives the integer function iop of the bits a and b (see progir.h). */
+uint32_t sgl_iop_eval(int iop, uint32_t a, uint32_t b) {
+  int32_t sa = (int32_t)a, sb = (int32_t)b;
+  (void)sb;
+  switch (iop) {
+#define X(op, value) case op: return value;
+    IOP_LIST
+#undef X
+    default: return 0u;
   }
-  return is_u ? (GLfloat)r : (GLfloat)(int32_t)r;
+}
+
+/* Gives in r the integer function iop of each component of ra and rb
+ * (registers with bits). One switch serves the four components. Each
+ * copy is of 4 bytes (see fetch_src). */
+static SGL_ALWAYS_INLINE void iop4(int iop, const GLfloat *ra, const GLfloat *rb, GLfloat *r) {
+  int k;
+  switch (iop) {
+#define X(op, value)                                    \
+  case op:                                              \
+    for (k = 0; k < 4; k++) {                           \
+      uint32_t a, b, v;                                 \
+      int32_t sa, sb;                                   \
+      memcpy(&a, &ra[k], sizeof a);                     \
+      memcpy(&b, &rb[k], sizeof b);                     \
+      sa = (int32_t)a;                                  \
+      sb = (int32_t)b;                                  \
+      (void)b, (void)sa, (void)sb;                      \
+      v = value;                                        \
+      memcpy(&r[k], &v, sizeof v);                      \
+    }                                                   \
+    break;
+    IOP_LIST
+#undef X
+    default: memset(r, 0, 4 * sizeof(GLfloat)); break;
+  }
 }
 
 /* Gives x rounded to the nearest integer; a half goes to the even one. */
@@ -1786,10 +1880,6 @@ static GLfloat function(int fn, GLfloat a, GLfloat b) {
     case FN_ROUNDEVEN: return round_even(a);
     case FN_ISNAN: return a != a ? 1.0f : 0.0f;
     case FN_ISINF: return a == HUGE_VALF || a == -HUGE_VALF ? 1.0f : 0.0f;
-    case FN_UWRAP: return a < 0.0f || a >= 4294967296.0f ? a - 4294967296.0f * floorf(a / 4294967296.0f) : a;
-    case FN_ITOU: return a < 0.0f ? a + 4294967296.0f : a;
-    case FN_UTOI: return a >= 2147483648.0f ? a - 4294967296.0f : a;
-    case FN_NOT: case FN_UNOT: return int_function(fn, a, b);
     case FN_TAN: return tanf(a);
     case FN_ASIN: return asinf(a < -1.0f ? -1.0f : a > 1.0f ? 1.0f : a);
     case FN_ACOS: return acosf(a < -1.0f ? -1.0f : a > 1.0f ? 1.0f : a);
@@ -1808,8 +1898,7 @@ static GLfloat function(int fn, GLfloat a, GLfloat b) {
     case FN_RCP: return a != 0.0f ? 1.0f / a : HUGE_VALF;
     case FN_ATAN2: return atan2f(a, b);
     case FN_POW: return (GLfloat)pow((double)a, (double)b);
-    case FN_MOD: return b != 0.0f ? a - b * floorf(a / b) : 0.0f;
-    default: return int_function(fn, a, b);
+    default: /* FN_MOD */ return b != 0.0f ? a - b * floorf(a / b) : 0.0f;
   }
 }
 
@@ -1900,7 +1989,9 @@ static SGL_ALWAYS_INLINE int step(const sgl_program *p, const inst *x, const GLf
   int k;
   fetch_src(p, &x->s[0], in, tmp, *a0, a);
   switch (x->op) {
-    case OP_ARL: *a0 = (int)floorf(a[0]); return STEP_NEXT;
+    /* Unit 1: the address is an int (GLSL). */
+    case OP_ARL: *a0 = x->unit ? (int)(int32_t)bits_of(a[0]) : (int)floorf(a[0]); return STEP_NEXT;
+    case OP_IOP1: iop4(x->unit, a, a, r); break;
     case OP_JZ: return a[0] == 0.0f ? STEP_JUMP : STEP_NEXT;
     case OP_FN1: for (k = 0; k < 4; k++) r[k] = function(x->unit, a[k], 0.0f); break;
     case OP_KIL:
@@ -1981,6 +2072,7 @@ static SGL_ALWAYS_INLINE int step(const sgl_program *p, const inst *x, const GLf
           for (k = 0; k < 4; k++) r[k] = b[k] != 0.0f ? a[k] / b[k] : (a[k] < 0.0f ? -HUGE_VALF : HUGE_VALF);
           break;
         case OP_FN2: for (k = 0; k < 4; k++) r[k] = function(x->unit, a[k], b[k]); break;
+        case OP_IOP2: iop4(x->unit, a, b, r); break;
         case OP_DP3: r[0] = r[1] = r[2] = r[3] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; break;
         case OP_DP4: r[0] = r[1] = r[2] = r[3] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]; break;
         case OP_DPH: r[0] = r[1] = r[2] = r[3] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + b[3]; break;
@@ -2018,11 +2110,11 @@ static SGL_ALWAYS_INLINE int step(const sgl_program *p, const inst *x, const GLf
   } else {
     dst = x->d.file == RF_TEMP ? tmp[x->d.index] : out[x->d.index];
   }
-  for (k = 0; k < 4; k++) {
-    if (!(x->d.mask & (1 << k))) continue;
-    if (x->sat) r[k] = r[k] < 0.0f ? 0.0f : r[k] > 1.0f ? 1.0f : r[k];
-    dst[k] = r[k];
-  }
+  if (x->sat)
+    for (k = 0; k < 4; k++) r[k] = r[k] < 0.0f ? 0.0f : r[k] > 1.0f ? 1.0f : r[k];
+  /* A copy of the bits (see fetch_src). */
+  for (k = 0; k < 4; k++)
+    if (x->d.mask & (1 << k)) memcpy(&dst[k], &r[k], sizeof dst[k]);
   return STEP_NEXT;
 }
 
@@ -2669,11 +2761,23 @@ static void current_attrib(sgl_context *c, int i, GLfloat out[4]) {
 /* Fills the inputs of a vertex program for a vertex at obj from the
  * current attributes (see sgl.h). */
 void sgl_program_inputs(sgl_context *c, const GLfloat obj[4], GLfloat (*in)[4]) {
-  int i;
+  const sgl_program *p = c->vp;
+  int32_t id = c->vertex_id;
+  int i, k;
   for (i = 0; i < SGL_MAX_VERTEX_ATTRIBS; i++)
-    if (c->vp->inputs & (1u << i)) current_attrib(c, i, in[i]);
+    if (p->inputs & (1u << i)) current_attrib(c, i, in[i]);
   memcpy(in[SGL_VP_IN_POS], obj, 16);
-  in[SGL_VP_IN_VERTEXID][0] = (GLfloat)c->vertex_id;
+  /* The int inputs hold bits. */
+  memcpy(in[SGL_VP_IN_VERTEXID], &id, sizeof id);
+  if (p->int_inputs | p->uint_inputs)
+    for (i = 0; i < SGL_MAX_VERTEX_ATTRIBS; i++) {
+      int iop = p->int_inputs & (1u << i) ? IOP_F2I : p->uint_inputs & (1u << i) ? IOP_F2U : -1;
+      if (iop < 0) continue;
+      for (k = 0; k < 4; k++) {
+        uint32_t w = sgl_iop_eval(iop, bits_of(in[i][k]), 0u);
+        memcpy(&in[i][k], &w, sizeof w);
+      }
+    }
 }
 
 /* GLSL 1.30: gives the varying slots of fragment program p that are

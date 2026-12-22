@@ -30,25 +30,49 @@ enum {
   OP_TXL,  /* a texture sample at the level of detail s[0].w */
   OP_DDX,  /* the change of s[0] to the pixel at the right (dFdx) */
   OP_DDY,  /* the change of s[0] to the pixel above (dFdy) */
-  OP_NOISE /* noise of the first unit components of s[0]: a value for each component */
+  OP_NOISE, /* noise of the first unit components of s[0]: a value for each component */
+  OP_IOP1, /* the integer unit (IOP_) of s[0], for each component */
+  OP_IOP2  /* the integer unit (IOP_) of s[0] and s[1], for each component */
 };
+
+/* The functions of OP_IOP1 and OP_IOP2 (GLSL int and uint). A register
+ * holds an int or a uint as its 32 bits, not as a float value. A bool
+ * is a float value (1 or 0) and a float is a float. The interpreter
+ * copies registers bit by bit, so an int that has the bits of a
+ * signaling NaN does not change. */
+enum {
+  /* One value. */
+  IOP_NEG,   /* -a */
+  IOP_NOT,   /* ~a */
+  IOP_ABS,   /* the absolute value of an int */
+  IOP_SIGN,  /* the sign of an int: -1, 0 or 1 */
+  IOP_I2F,   /* an int as a float */
+  IOP_U2F,   /* a uint as a float */
+  IOP_F2I,   /* a float (or a bool) as an int, cut toward 0 and clamped */
+  IOP_F2U,   /* a float (or a bool) as a uint, cut toward 0 and clamped */
+  IOP_I2B,   /* an int or a uint as a bool: 1 when it is not 0 */
+  /* Two values. A comparison gives a bool. */
+  IOP_ADD, IOP_SUB, IOP_MUL,
+  IOP_DIV, IOP_UDIV,    /* cut toward 0; a division by 0 gives the largest value */
+  IOP_REM, IOP_UREM,    /* the sign of an int remainder is the sign of a */
+  IOP_AND, IOP_OR, IOP_XOR,
+  IOP_SHL, IOP_SHR, IOP_USHR, /* the count is b modulo 32 */
+  IOP_LT, IOP_ULT, IOP_LE, IOP_ULE, IOP_GT, IOP_UGT, IOP_GE, IOP_UGE,
+  IOP_EQ, IOP_NE,
+  IOP_MIN, IOP_UMIN, IOP_MAX, IOP_UMAX
+};
+
+/* Gives the integer function iop (IOP_) of the bits a and b (program.c).
+ * The GLSL compiler uses it for its constants. */
+uint32_t sgl_iop_eval(int iop, uint32_t a, uint32_t b);
 
 /* The functions of OP_FN1 and OP_FN2. */
 enum {
   FN_TAN, FN_ASIN, FN_ACOS, FN_ATAN, FN_EXP, FN_LOG, FN_EXP2, FN_LOG2, FN_SQRT, FN_RSQ, FN_SIGN,
   FN_CEIL, FN_TRUNC, FN_SIN, FN_COS, FN_RCP,
-  /* GLSL 1.30: the functions of one value. The integer functions take
-   * and give the values of int (FN_NOT) or uint (FN_UNOT) as floats. */
+  /* GLSL 1.30: the functions of one value. */
   FN_SINH, FN_COSH, FN_TANH, FN_ASINH, FN_ACOSH, FN_ATANH, FN_ROUND, FN_ROUNDEVEN, FN_ISNAN, FN_ISINF,
-  FN_NOT, FN_UNOT,
-  FN_UWRAP,  /* a value of uint: the value modulo 2^32 */
-  FN_ITOU,   /* an int as the uint of the same bits */
-  FN_UTOI,   /* a uint as the int of the same bits */
-  FN_ATAN2, FN_POW, FN_MOD,
-  /* GLSL 1.30: the integer functions of two values, of int then of
-   * uint (FN_UAND - FN_AND is FN_UNOT - FN_NOT). */
-  FN_AND, FN_OR, FN_XOR, FN_SHL, FN_SHR, FN_REM,
-  FN_UAND, FN_UOR, FN_UXOR, FN_USHL, FN_USHR, FN_UREM
+  FN_ATAN2, FN_POW, FN_MOD
 };
 
 /* Gives function fn (FN_) of a and b (program.c). */
@@ -134,6 +158,9 @@ struct sgl_program {
   GLfloat local[SGL_MAX_PROGRAM_LOCAL][4];
   int ntemps, naddr, nattribs, nalu, ntex, nindirect;
   unsigned inputs, outputs;  /* the input and output registers that the program uses */
+  /* GLSL 1.30: the inputs of int and uint attributes. Their registers
+   * hold bits (see IOP_), and the attributes hold float values. */
+  unsigned int_inputs, uint_inputs;
   /* GLSL 1.30: the varying slots (bits from slot 0) of a fragment
    * program that are flat or noperspective. */
   unsigned var_flat, var_noperspective;

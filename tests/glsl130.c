@@ -110,6 +110,98 @@ static void test_integers(void) {
   glDeleteProgram(p);
 }
 
+/* Tests that int and uint values are exact on 32 bits: large values,
+ * a hash, and an int with the bits of a signaling NaN through a
+ * uniform, a flat varying, an array with an index that is not a
+ * constant and a function. Green when all are correct. */
+static void test_exact(void) {
+  static const char vs[] =
+      "#version 130\n"
+      "in vec4 pos;\n"
+      "in int ia;\n"
+      "uniform int s;\n"
+      "flat out int sv;\n"
+      "flat out int iav;\n"
+      "void main() { gl_Position = pos; sv = s; iav = ia; }\n";
+  static const char fs[] =
+      "#version 130\n"
+      "uniform int s;\n"
+      "uniform uint hash;\n"
+      "uniform int k;\n"
+      "flat in int sv;\n"
+      "flat in int iav;\n"
+      "out vec4 color;\n"
+      "int same(int x) { return x; }\n"
+      "void main() {\n"
+      "  int bad = 0;\n"
+      "  uint w = 0u - 1u;\n"
+      "  if (w != 0xFFFFFFFFu || int(w) != -1 || w - 0xFFFFFFFEu != 1u) bad |= 1;\n"
+      "  int big = 16777217;\n"
+      "  if (big + 1 != 16777218 || big % 2 != 1 || (big >> 24) != 1) bad |= 2;\n"
+      "  uint h = 2166136261u;\n"
+      "  for (int i = 0; i < 4; i++) { h ^= uint(65 + i); h *= 16777619u; }\n"
+      "  if (h != hash) bad |= 4;\n"
+      "  int a[3];\n"
+      "  a[0] = 0; a[1] = 0; a[2] = 0;\n"
+      "  a[k] = s;\n"
+      "  if (sv != s || a[k] != -5000000 || same(s) != -5000000 || s + 1 != -4999999) bad |= 8;\n"
+      "  ivec3 iv = ivec3(1, 2, 3);\n"
+      "  iv[k - 1] = s;\n"
+      "  if (iv[k - 1] != -5000000 || iv[k] != 3 || iv[k - 2] != 1 || iv.y != s) bad |= 32;\n"
+      "  if (iav != 123456) bad |= 64;\n"
+      "  if (2147483647 + 1 != -2147483647 - 1 || -2147483647 / -1 != 2147483647) bad |= 16;\n"
+      "  color = bad == 0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(float(bad) / 255.0, 0.0, 0.0, 1.0);\n"
+      "}\n";
+  GLuint p, h = 2166136261u;
+  GLint gi = 0;
+  GLuint gu = 0;
+  int i;
+  reset();
+  /* The FNV-1a hash of "ABCD". */
+  for (i = 0; i < 4; i++) {
+    h ^= (GLuint)(65 + i);
+    h *= 16777619u;
+  }
+  p = glCreateProgram();
+  {
+    GLuint v = shader(GL_VERTEX_SHADER, vs), f = shader(GL_FRAGMENT_SHADER, fs);
+    GLint ok = 0;
+    if (!v || !f) {
+      printf("FAIL: shader: %s\n", info);
+      failures++;
+      return;
+    }
+    glAttachShader(p, v);
+    glAttachShader(p, f);
+    glDeleteShader(v);
+    glDeleteShader(f);
+    glBindAttribLocation(p, 0, "pos");
+    glBindAttribLocation(p, 1, "ia");
+    glLinkProgram(p);
+    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok) {
+      glGetProgramInfoLog(p, sizeof info, NULL, info);
+      printf("FAIL: link: %s\n", info);
+      failures++;
+      return;
+    }
+  }
+  /* An int attribute takes the float value of the current attribute. */
+  glVertexAttrib1f(1, 123456.0f);
+  glUseProgram(p);
+  glUniform1i(glGetUniformLocation(p, "s"), -5000000);
+  glUniform1ui(glGetUniformLocation(p, "hash"), h);
+  glUniform1i(glGetUniformLocation(p, "k"), 2);
+  glGetUniformiv(p, glGetUniformLocation(p, "s"), &gi);
+  glGetUniformuiv(p, glGetUniformLocation(p, "hash"), &gu);
+  check("glGetUniformiv of a large int", gi == -5000000);
+  check("glGetUniformuiv of a large uint", gu == h);
+  quad();
+  glUseProgram(0);
+  expect("exact 32-bit integers", 32, 32, 0x00FF00, 0);
+  glDeleteProgram(p);
+}
+
 /* Tests switch: fall through, default, break, and continue in a loop. */
 static void test_switch(void) {
   static const char fs[] =
@@ -345,6 +437,7 @@ int main(int argc, char **argv) {
   if (argc > 1) prefix = argv[1];
   ctx = make_context(0);
   test_integers();
+  test_exact();
   test_switch();
   test_interpolation();
   test_fragouts();

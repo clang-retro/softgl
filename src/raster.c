@@ -1981,6 +1981,7 @@ typedef struct fpstate {
   int data_out;                 /* the program writes gl_FragData[1] and more */
   /* GLSL 1.30: the inputs (bits) that are flat or noperspective. */
   unsigned flat, noper;
+  unsigned smooth;             /* the inputs that the program reads and that are not flat */
 } fpstate;
 
 /* Gives the texture object of unit u for a texture target (SGL_TT_) of
@@ -2135,6 +2136,7 @@ static int fp_setup(fpstate *s, sgl_context *c) {
   sgl_program_interp(c->fp, &s->flat, &s->noper);
   s->flat <<= SGL_FP_IN_VAR0;
   s->noper <<= SGL_FP_IN_VAR0;
+  s->smooth = s->reads & ~s->flat;
   for (u = 0; u < SGL_MAX_TEXTURE_UNITS; u++) {
     for (k = 0; k < SGL_TT_COUNT; k++) s->tex[u][k].state = 0;
     for (k = 0; k < 6; k++) s->grad[u][k] = 0.0f;
@@ -2282,9 +2284,14 @@ static GLfloat fp_tri_at(const fpstate *s, const sgl_vertex *const v[3], GLfloat
   for (r = 1; r < SGL_FP_INPUTS; r++) {
     /* GLSL 1.30: a noperspective varying uses the window weights. */
     const GLfloat *wr = s->noper & (1u << r) ? b : w;
-    if (!(s->reads & (1u << r))) continue;
+    if (!(s->smooth & (1u << r))) continue;
     for (k = 0; k < 4; k++) in[r][k] = wr[0] * vin[0][r][k] + wr[1] * vin[1][r][k] + wr[2] * vin[2][r][k];
   }
+  /* A flat varying is the same at each vertex (fp_flat_inputs): a copy
+   * keeps the bits of an int. */
+  if (s->flat)
+    for (r = SGL_FP_IN_VAR0; r < SGL_FP_INPUTS; r++)
+      if (s->flat & (1u << r)) memcpy(in[r], vin[0][r], sizeof in[r]);
   return z;
 }
 
@@ -2433,12 +2440,15 @@ static void fp_line_at(const fpstate *s, const sgl_vertex *a, const sgl_vertex *
     wb /= sum;
   }
   for (r = 1; r < SGL_FP_INPUTS; r++) {
-    if (!(s->reads & (1u << r))) continue;
+    if (!(s->smooth & (1u << r))) continue;
     if (s->noper & (1u << r))
       for (k = 0; k < 4; k++) in[r][k] = (1.0f - u) * va[r][k] + u * vb[r][k];
     else
       for (k = 0; k < 4; k++) in[r][k] = wa * va[r][k] + wb * vb[r][k];
   }
+  if (s->flat)
+    for (r = SGL_FP_IN_VAR0; r < SGL_FP_INPUTS; r++)
+      if (s->flat & (1u << r)) memcpy(in[r], va[r], sizeof in[r]);
 }
 
 /* Draws the pixels of a row of an antialiased point or line of a

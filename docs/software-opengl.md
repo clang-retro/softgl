@@ -600,8 +600,16 @@ GLSL 1.30 (part 1):
   `out`, `flat`, `switch` and the others) are names in a shader of
   version 1.10 or 1.20.
 - `uint`, `uvec2`, `uvec3` and `uvec4`, and the `u` suffix of a
-  literal. An operation on `uint` wraps modulo 2^32. The constructors
-  convert between `int`, `uint`, `float` and `bool`.
+  literal. The constructors convert between `int`, `uint`, `float` and
+  `bool`.
+- An `int` and a `uint` have 32 bits, and all their values are exact.
+  The operations wrap modulo 2^32. A register of the interpreter holds
+  the bits of an integer, and the interpreter copies registers bit by
+  bit. Thus an integer keeps its value also when its bits are the bits
+  of a float NaN, on all processors. A `bool` is a float value (1 or
+  0).
+- An `int` or a `uint` vertex input gets the value of its attribute,
+  cut toward 0 (the attributes hold float values).
 - The integer operators: `%`, `&`, `|`, `^`, `~`, `<<` and `>>`, and
   their compound assignments. The two operands of `&`, `|`, `^` and
   `%` have the same signedness. `>>` of an `int` keeps the sign.
@@ -647,12 +655,11 @@ Limits:
 - A function cannot give an array. An array has no size from its
   largest index: a declaration needs a size or an initializer.
 - An array of samplers needs a constant index.
-- An `int` or a `uint` is a float value in the interpreter. Thus a
-  value is exact only from -2^24 to 2^24. The bit operators (`&`, `|`,
-  `^`, `~`, `<<`, `>>`) and `%` operate on 32 bits, but their result
-  is a float value again. A value that is not in the range of the type
-  changes to the nearest value of the range (for example, `int(3e9)`
-  gives 2147483647).
+- A conversion of a float to an `int` or a `uint` cuts toward 0. A
+  value that is not in the range of the type changes to the nearest
+  value of the range (for example, `int(3e9)` gives 2147483647).
+- An integer division by 0 gives the largest value of the sign of the
+  dividend, and `%` by 0 gives 0. A shift count is modulo 32.
 - Each shader can use 128 temporary registers and 512 uniform
   registers (2048 uniform components).
 - An array uniform has the name of the array, without `[0]`.
