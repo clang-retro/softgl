@@ -1048,6 +1048,12 @@ void APIENTRY sgl_GetTexImage(GLenum target, GLint level, GLenum format, GLenum 
   sgl_pack_texels(c, lv->width, lv->height * lv->depth, lv->texels, format, type, pixels);
 }
 
+/* Tells if v is a wrap mode of GL_EXT_texture_mirror_clamp (the first
+ * two are also those of GL_ATI_texture_mirror_once). */
+static int mirror_clamp(GLenum v) {
+  return v == GL_MIRROR_CLAMP_EXT || v == GL_MIRROR_CLAMP_TO_EDGE_EXT || v == GL_MIRROR_CLAMP_TO_BORDER_EXT;
+}
+
 /* glTexParameterfv: sets a parameter of the bound texture of target. */
 void APIENTRY sgl_TexParameterfv(GLenum target, GLenum pname, const GLfloat *params) {
   sgl_texture *t = is_face(target) ? NULL : bound(sgl_ctx, target);
@@ -1081,11 +1087,11 @@ void APIENTRY sgl_TexParameterfv(GLenum target, GLenum pname, const GLfloat *par
     case GL_TEXTURE_WRAP_T:
     case GL_TEXTURE_WRAP_R:
       if (v != GL_REPEAT && v != GL_CLAMP && v != GL_CLAMP_TO_EDGE && v != GL_CLAMP_TO_BORDER &&
-          v != GL_MIRRORED_REPEAT) {
+          v != GL_MIRRORED_REPEAT && !mirror_clamp(v)) {
         sgl_error(GL_INVALID_ENUM);
         return;
       }
-      if (t->target == GL_TEXTURE_RECTANGLE_ARB && (v == GL_REPEAT || v == GL_MIRRORED_REPEAT)) {
+      if (t->target == GL_TEXTURE_RECTANGLE_ARB && (v == GL_REPEAT || v == GL_MIRRORED_REPEAT || mirror_clamp(v))) {
         sgl_error(GL_INVALID_ENUM);
         return;
       }
@@ -1335,7 +1341,8 @@ void APIENTRY sgl_TexEnvfv(GLenum target, GLenum pname, const GLfloat *params) {
   } else if ((p = combine_param(u, pname, &alpha)) != NULL) {
     if (pname == GL_COMBINE_RGB || pname == GL_COMBINE_ALPHA)
       ok = v == GL_REPLACE || v == GL_MODULATE || v == GL_ADD || v == GL_ADD_SIGNED ||
-           v == GL_INTERPOLATE || v == GL_SUBTRACT ||
+           v == GL_INTERPOLATE || v == GL_SUBTRACT || v == GL_MODULATE_ADD_ATI ||
+           v == GL_MODULATE_SIGNED_ADD_ATI || v == GL_MODULATE_SUBTRACT_ATI ||
            (pname == GL_COMBINE_RGB && (v == GL_DOT3_RGB || v == GL_DOT3_RGBA));
     else if (pname >= GL_SOURCE0_RGB && pname <= GL_SOURCE2_ALPHA)
       ok = valid_source(v);

@@ -304,8 +304,8 @@ static int can_draw(w3d_state *s, sgl_context *c, int kind) {
         a->blend_dst != a->blend_dst_alpha || !blend_factor(a->blend_src) || !blend_factor(a->blend_dst))
       return 0;
   }
-  /* The card has units 0 and 1 only. */
-  if (sgl_texture_units(c) >> 2) return 0;
+  /* The card has units 0 and 1 only, and no sRGB writes. */
+  if (sgl_texture_units(c) >> 2 || a->enabled[SGL_FRAMEBUFFER_SRGB]) return 0;
   if (usable_texture(s, c, 0) == (sgl_texture *)1) return 0;
   t1 = usable_texture(s, c, 1);
   if (t1 == (sgl_texture *)1) return 0;

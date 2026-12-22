@@ -279,8 +279,8 @@ static int can_draw(gr_state *s, sgl_context *c, int kind) {
       return 0;
   }
   if (!limits_allow(s, c)) return 0;
-  /* The TMUs are units 0 and 1 only. */
-  if (sgl_texture_units(c) >> 2) return 0;
+  /* The TMUs are units 0 and 1 only, and the card has no sRGB writes. */
+  if (sgl_texture_units(c) >> 2 || a->enabled[SGL_FRAMEBUFFER_SRGB]) return 0;
   t0 = usable_texture(s, c, 0);
   t1 = usable_texture(s, c, 1);
   if (t0 == (sgl_texture *)1 || t1 == (sgl_texture *)1) return 0;

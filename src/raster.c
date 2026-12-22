@@ -22,8 +22,14 @@
  * coordinate is clamped to [0, 1], and the linear filter mixes the
  * texels of the edge with the border. WRAP_REPEAT_N and WRAP_MIRROR_N
  * are GL_REPEAT and GL_MIRRORED_REPEAT for a size that is not a power
- * of two (GL_ARB_texture_non_power_of_two). */
-enum { WRAP_REPEAT, WRAP_EDGE, WRAP_BORDER, WRAP_MIRROR, WRAP_CLAMP, WRAP_REPEAT_N, WRAP_MIRROR_N };
+ * of two (GL_ARB_texture_non_power_of_two). WRAP_MO_EDGE, WRAP_MO_BORDER
+ * and WRAP_MO_CLAMP mirror the coordinate one time (about 0) and then
+ * clamp it as WRAP_EDGE, WRAP_BORDER and WRAP_CLAMP do
+ * (GL_EXT_texture_mirror_clamp). */
+enum {
+  WRAP_REPEAT, WRAP_EDGE, WRAP_BORDER, WRAP_MIRROR, WRAP_CLAMP, WRAP_REPEAT_N, WRAP_MIRROR_N,
+  WRAP_MO_EDGE, WRAP_MO_BORDER, WRAP_MO_CLAMP
+};
 
 /* Changes a wrap mode for an axis of size n: GL_REPEAT and
  * GL_MIRRORED_REPEAT need a division when n is not a power of two. */
@@ -42,6 +48,9 @@ static int wrap_of(GLenum mode) {
     case GL_CLAMP_TO_BORDER: return WRAP_BORDER;
     case GL_MIRRORED_REPEAT: return WRAP_MIRROR;
     case GL_CLAMP: return WRAP_CLAMP;
+    case GL_MIRROR_CLAMP_EXT: return WRAP_MO_CLAMP;
+    case GL_MIRROR_CLAMP_TO_EDGE_EXT: return WRAP_MO_EDGE;
+    case GL_MIRROR_CLAMP_TO_BORDER_EXT: return WRAP_MO_BORDER;
     default: return WRAP_EDGE;
   }
 }
@@ -122,6 +131,7 @@ typedef struct frag {
   uint32_t keep;                /* the bits of the old pixel that the color mask keeps */
   int write_color;              /* some color is written */
   int logic;                    /* the logical operation is on */
+  int srgb;                     /* GL_FRAMEBUFFER_SRGB_EXT: the pixels are sRGB */
   GLenum logic_op;
   int index_mode;               /* color index mode: rgba[0] is the index */
   uint32_t imask;               /* the index bits that can change */
@@ -197,6 +207,8 @@ static void setup_texture(frag *f, int k, int u, const sgl_texture *t, GLfloat r
     /* The faces of a cube map have no border. */
     if (x->wrap_s == WRAP_CLAMP) x->wrap_s = WRAP_EDGE;
     if (x->wrap_t == WRAP_CLAMP) x->wrap_t = WRAP_EDGE;
+    if (x->wrap_s == WRAP_MO_CLAMP) x->wrap_s = WRAP_MO_EDGE;
+    if (x->wrap_t == WRAP_MO_CLAMP) x->wrap_t = WRAP_MO_EDGE;
   }
   x->hlog = lv->hlog;
   x->dmask = lv->depth - 1;
@@ -283,6 +295,26 @@ static void finish_textures(frag *f) {
   }
 }
 
+/* GL_EXT_framebuffer_sRGB: the sRGB value of each linear value, and the
+ * linear value of each sRGB value (0 to 255). srgb_init fills them. */
+static uint8_t linear_to_srgb[256], srgb_to_linear[256];
+
+/* Fills the sRGB tables, one time. A second fill in another thread
+ * writes the same values. */
+static void srgb_init(void) {
+  static volatile int done;
+  int i;
+  if (done) return;
+  for (i = 0; i < 256; i++) {
+    float v = (float)i / 255.0f, s, l;
+    s = v <= 0.0031308f ? v * 12.92f : 1.055f * powf(v, 1.0f / 2.4f) - 0.055f;
+    l = v <= 0.04045f ? v / 12.92f : powf((v + 0.055f) / 1.055f, 2.4f);
+    linear_to_srgb[i] = (uint8_t)(s * 255.0f + 0.5f);
+    srgb_to_linear[i] = (uint8_t)(l * 255.0f + 0.5f);
+  }
+  done = 1;
+}
+
 /* Fills the fragment state of a primitive from the context. */
 static void setup_frag(frag *f, sgl_context *c) {
   const sgl_attrib *a = &c->a;
@@ -362,6 +394,8 @@ static void setup_frag(frag *f, sgl_context *c) {
     f->logic = a->enabled[SGL_COLOR_LOGIC_OP] && a->logic_op != GL_COPY;
     /* The logical operation replaces blending. */
     if (f->logic) f->blend = 0;
+    f->srgb = a->enabled[SGL_FRAMEBUFFER_SRGB];
+    if (f->srgb) srgb_init();
   }
   /* The stencil and the depth tests come after the alpha test. Without
    * the alpha test, they come first: a fragment that fails them gets
@@ -440,6 +474,13 @@ static inline int wrap_coord(int x, int mask, int mode) {
       return p > mask ? 2 * mask + 1 - p : p;
     }
     case WRAP_BORDER: case WRAP_CLAMP: return x < 0 ? -1 : (x > mask ? mask + 1 : x);
+    /* Texel x < 0 is the mirror of texel -1 - x. */
+    case WRAP_MO_BORDER: case WRAP_MO_CLAMP:
+      if (x < 0) x = -1 - x;
+      return x > mask ? mask + 1 : x;
+    case WRAP_MO_EDGE:
+      if (x < 0) x = -1 - x;
+      return x > mask ? mask : x;
     default: return x < 0 ? 0 : (x > mask ? mask : x);
   }
 }
@@ -458,10 +499,19 @@ static inline uint32_t texel_at(const tunit *f, const uint32_t *img, int x, int 
   return img[ROW(f, y) + x];
 }
 
-/* Clamps s (texel units, 16.16) to [0, size] for GL_CLAMP. */
-static inline int32_t clamp_st(int32_t s, int mask) {
+/* Gives the wrap mode for the nearest filter: GL_CLAMP gives the texel
+ * of the edge. */
+static inline int nearest_wrap(int mode) {
+  return mode == WRAP_CLAMP ? WRAP_EDGE : (mode == WRAP_MO_CLAMP ? WRAP_MO_EDGE : mode);
+}
+
+/* Clamps s (texel units, 16.16) for GL_CLAMP to [0, size], and for
+ * GL_MIRROR_CLAMP_EXT to [-size, size]. Other modes keep s. */
+static inline int32_t clamp_wrap(int32_t s, int mask, int mode) {
   int32_t top = (int32_t)(mask + 1) << 16;
-  return s < 0 ? 0 : (s > top ? top : s);
+  if (mode == WRAP_CLAMP) return s < 0 ? 0 : (s > top ? top : s);
+  if (mode == WRAP_MO_CLAMP) return s < -top ? -top : (s > top ? top : s);
+  return s;
 }
 
 /* Gives a texel of image img of the texture of a unit at s, t (texel
@@ -472,12 +522,12 @@ static inline uint32_t fetch_at(const tunit *f, const uint32_t *img, int32_t s, 
     if (f->wrap_s == WRAP_REPEAT && f->wrap_t == WRAP_REPEAT)
       return img[ROW(f, y & f->hmask) + (x & f->wmask)];
     /* The nearest filter with GL_CLAMP gives the texel of the edge. */
-    return texel_at(f, img, wrap_coord(x, f->wmask, f->wrap_s == WRAP_CLAMP ? WRAP_EDGE : f->wrap_s),
-                    wrap_coord(y, f->hmask, f->wrap_t == WRAP_CLAMP ? WRAP_EDGE : f->wrap_t));
+    return texel_at(f, img, wrap_coord(x, f->wmask, nearest_wrap(f->wrap_s)),
+                    wrap_coord(y, f->hmask, nearest_wrap(f->wrap_t)));
   } else {
     int32_t u, v;
-    if (f->wrap_s == WRAP_CLAMP) s = clamp_st(s, f->wmask);
-    if (f->wrap_t == WRAP_CLAMP) t = clamp_st(t, f->hmask);
+    s = clamp_wrap(s, f->wmask, f->wrap_s);
+    t = clamp_wrap(t, f->hmask, f->wrap_t);
     u = s - 0x8000;
     v = t - 0x8000;
     int x0 = u >> 16, y0 = v >> 16;
@@ -516,10 +566,10 @@ static uint32_t fetch3(const tunit *f, int32_t s, int32_t t, int32_t r) {
   uint32_t p0, p1, out = 0;
   int z0, fz, shift;
   if (!f->linear) {
-    i0 = image_of(f, wrap_coord(r >> 16, f->dmask, f->wrap_r));
+    i0 = image_of(f, wrap_coord(r >> 16, f->dmask, nearest_wrap(f->wrap_r)));
     return i0 ? fetch_at(f, i0, s, t) : f->border;
   }
-  if (f->wrap_r == WRAP_CLAMP) r = clamp_st(r, f->dmask);
+  r = clamp_wrap(r, f->dmask, f->wrap_r);
   r -= 0x8000;
   z0 = r >> 16;
   fz = (r >> 8) & 0xFF;
@@ -754,6 +804,10 @@ static inline int combine_value(GLenum fn, int a0, int a1, int a2) {
     case GL_ADD_SIGNED: v = a0 + a1 - 128; break;
     case GL_INTERPOLATE: return mul255(a0, a2) + mul255(a1, 255 - a2);
     case GL_SUBTRACT: v = a0 - a1; break;
+    /* GL_ATI_texture_env_combine3. */
+    case GL_MODULATE_ADD_ATI: v = mul255(a0, a2) + a1; break;
+    case GL_MODULATE_SIGNED_ADD_ATI: v = mul255(a0, a2) + a1 - 128; break;
+    case GL_MODULATE_SUBTRACT_ATI: v = mul255(a0, a2) - a1; break;
     default: return mul255(a0, a1); /* GL_MODULATE */
   }
   return v < 0 ? 0 : (v > 255 ? 255 : v);
@@ -938,6 +992,9 @@ static inline void finish(const frag *f, uint32_t *px, int rgba[4], int fogf) {
     dc[0] = (int)((d >> 16) & 0xFF);
     dc[1] = (int)((d >> 8) & 0xFF);
     dc[2] = (int)(d & 0xFF);
+    /* sRGB: blending is linear. */
+    if (f->srgb)
+      for (i = 0; i < 3; i++) dc[i] = srgb_to_linear[dc[i]];
     for (i = 0; i < 3; i++) {
       int s = rgba[i];
       rgba[i] = blend_eq(f->beq, s, dc[i], factor(f->bsrc, s, dc[i], sa, da, f->bc[i], ca),
@@ -948,6 +1005,10 @@ static inline void finish(const frag *f, uint32_t *px, int rgba[4], int fogf) {
     rgba[3] = blend_eq(f->beq_a, sa, da,
                        f->bsrc_a == GL_SRC_ALPHA_SATURATE ? 255 : factor(f->bsrc_a, sa, da, sa, da, ca, ca),
                        factor(f->bdst_a, sa, da, sa, da, ca, ca));
+  }
+  if (f->srgb) {
+    int i;
+    for (i = 0; i < 3; i++) rgba[i] = linear_to_srgb[rgba[i]];
   }
   out = ((uint32_t)rgba[3] << 24) | ((uint32_t)rgba[0] << 16) | ((uint32_t)rgba[1] << 8) | (uint32_t)rgba[2];
   if (f->logic) out = logic(f->logic_op, out, *px);
@@ -2196,7 +2257,7 @@ void sgl_raster_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *
   /* A triangle of one color with no test and no operation on the
    * fragments is a fill of each span with one value. */
   if (!f.aa && !t.smooth && !f.ntex && !f.depth_test && !f.stencil && !f.blend && !f.alpha_test && !f.fog &&
-      !f.masked && f.write_color && !f.stipple && !f.logic &&
+      !f.masked && f.write_color && !f.stipple && !f.logic && !f.srgb &&
       (!f.index_mode || f.imask == f.index_max)) {
     if (f.index_mode) {
       value = (uint32_t)(t.flat[0] < 0 ? 0 : t.flat[0]) & f.index_max;

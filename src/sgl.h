@@ -97,13 +97,27 @@ typedef uint32_t sgl_depth_t;
 #define SGL_MAX_TEXTURE_SIZE 1024
 /* GL_MAX_RENDERBUFFER_SIZE_EXT: the largest side of a renderbuffer. */
 #define SGL_MAX_RENDERBUFFER_SIZE 4096
-/* The largest 3D texture: 64 x 64 x 64 texels are 1 MB. */
-/* The largest face of a cube map: 6 faces of 256 x 256 texels are 1.5 MB. */
+/* The largest face of a cube map and the largest 3D texture. They are
+ * limits only: softgl uses memory only for the textures that a program
+ * makes. 6 faces of 1024 x 1024 texels are 24 MB, and 256 x 256 x 256
+ * texels are 64 MB. The 68k and other small machines have 256 (1.5 MB)
+ * and 64 (1 MB). */
+#if defined(__m68k__) || defined(__MSDOS__) || defined(__i86__)
+#define SGL_SMALL_TEXTURE_LIMITS 1
+#endif
 #ifndef SGL_MAX_CUBE_MAP_SIZE
+#ifdef SGL_SMALL_TEXTURE_LIMITS
 #define SGL_MAX_CUBE_MAP_SIZE 256
+#else
+#define SGL_MAX_CUBE_MAP_SIZE 1024
+#endif
 #endif
 #ifndef SGL_MAX_3D_TEXTURE_SIZE
+#ifdef SGL_SMALL_TEXTURE_LIMITS
 #define SGL_MAX_3D_TEXTURE_SIZE 64
+#else
+#define SGL_MAX_3D_TEXTURE_SIZE 256
+#endif
 #endif
 #define SGL_MAX_EVAL_ORDER 16
 #define SGL_MAX_LOD_BIAS 11.0f /* GL_MAX_TEXTURE_LOD_BIAS: the levels of a mipmap */
@@ -383,6 +397,7 @@ enum sgl_cap {
   /* GL_NV_register_combiners, GL_NV_register_combiners2 and
    * GL_ATI_fragment_shader. */
   SGL_REGISTER_COMBINERS, SGL_PER_STAGE_CONSTANTS, SGL_FRAGMENT_SHADER_ATI,
+  SGL_FRAMEBUFFER_SRGB, /* GL_EXT_framebuffer_sRGB */
   /* The imaging subset (GL_ARB_imaging). */
   SGL_COLOR_TABLE, SGL_POST_CONVOLUTION_COLOR_TABLE, SGL_POST_COLOR_MATRIX_COLOR_TABLE,
   SGL_CONVOLUTION_1D, SGL_CONVOLUTION_2D, SGL_SEPARABLE_2D, SGL_HISTOGRAM, SGL_MINMAX,
