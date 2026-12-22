@@ -148,6 +148,17 @@ static void test_storage(void) {
   check("glTexSubImage2D of an immutable texture", glGetError() == GL_NO_ERROR);
   glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 4, 4);
   check("glTexStorage2D two times", glGetError() == GL_INVALID_OPERATION);
+  /* The R8 and RG8 formats of OpenGL SC 2.0 (it has no glDeleteTextures). */
+  glGenTextures(1, &tex);
+  glBindTexture(GL_TEXTURE_2D, tex);
+  glTexStorage2D(GL_TEXTURE_2D, 1, GL_R8, 4, 4);
+  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 2, 2, GL_RED, GL_UNSIGNED_BYTE, red);
+  check("glTexStorage2D of GL_R8", glGetError() == GL_NO_ERROR);
+  glGenTextures(1, &tex);
+  glBindTexture(GL_TEXTURE_2D, tex);
+  glTexStorage2D(GL_TEXTURE_2D, 1, GL_RG8, 4, 4);
+  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 2, 2, GL_RG, GL_UNSIGNED_BYTE, red);
+  check("glTexStorage2D of GL_RG8", glGetError() == GL_NO_ERROR);
 }
 
 /* Runs the tests on an OpenGL SC 2.0 context. */

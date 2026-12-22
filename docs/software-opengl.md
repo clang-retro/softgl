@@ -861,6 +861,57 @@ The comparison needs the r coordinate for each pixel. Thus a shadow
 texture takes approximately the time of a 3D texture with the nearest
 filter.
 
+### R and RG textures and RGTC
+
+OpenGL 3.0 adds textures with one or two components
+(`GL_ARB_texture_rg`): `GL_RED`, `GL_R8`, `GL_R16`, `GL_RG`, `GL_RG8`,
+`GL_RG16`, `GL_COMPRESSED_RED` and `GL_COMPRESSED_RG`. The pixel format
+`GL_RG` gives the red and the green of each pixel.
+
+- A texel of an R texture has green 0, blue 0 and alpha 1. A texel of
+  an RG texture has blue 0 and alpha 1. The texture environment uses
+  these textures as RGB textures.
+- Each component keeps 8 bits. `GL_TEXTURE_RED_SIZE` and
+  `GL_TEXTURE_GREEN_SIZE` give 8, and the components that the format
+  does not have give 0.
+- An R or RG texture can be a color attachment of a framebuffer
+  object. Drawing and `glClear` change only the components of the
+  format. The other components keep their values (0, and alpha 1).
+
+The four RGTC formats (`GL_ARB_texture_compression_rgtc`) are
+`GL_COMPRESSED_RED_RGTC1`, `GL_COMPRESSED_SIGNED_RED_RGTC1`,
+`GL_COMPRESSED_RG_RGTC2` and `GL_COMPRESSED_SIGNED_RG_RGTC2`. A block is
+4 x 4 texels: 8 bytes for red, and 16 bytes for red and green. softgl
+decodes the blocks into an R or RG texture, as it does for S3TC, and
+keeps the blocks for `glGetCompressedTexImage`. A texel has no sign:
+a negative value of a signed format becomes 0.
+
+### Depth-stencil textures and float depth
+
+OpenGL 3.0 adds the depth-stencil formats `GL_DEPTH_STENCIL`,
+`GL_DEPTH24_STENCIL8` and `GL_DEPTH32F_STENCIL8`
+(`GL_EXT_packed_depth_stencil`, `GL_ARB_depth_buffer_float`), and the
+float depth format `GL_DEPTH_COMPONENT32F`.
+
+- A depth-stencil texture is a depth texture with an 8-bit stencil
+  value for each texel. It is 1D or 2D, as the other depth textures.
+  The renderer samples its depth.
+- The pixel format `GL_DEPTH_STENCIL` has the types
+  `GL_UNSIGNED_INT_24_8` (24 bits of depth above 8 bits of stencil) and
+  `GL_FLOAT_32_UNSIGNED_INT_24_8_REV` (a float depth, then a word with
+  the stencil in the low 8 bits). `glTexImage2D`, `glTexSubImage2D`,
+  `glGetTexImage`, `glDrawPixels` and `glReadPixels` use it.
+  `glCopyPixels` takes the type `GL_DEPTH_STENCIL`.
+- `GL_DEPTH_STENCIL` pixels need a depth-stencil texture. A
+  depth-stencil texture also takes `GL_DEPTH_COMPONENT` pixels: then
+  the stencil values become 0. `glCopyTexImage2D` uses this, thus it
+  does not copy the stencil buffer.
+- The float depth formats keep the depth in 30 bits, as the other
+  depth formats. `GL_TEXTURE_DEPTH_SIZE` gives 32 for them, and
+  `GL_TEXTURE_STENCIL_SIZE` gives 8 for a depth-stencil texture.
+- A smaller level from `glGenerateMipmap` or `GL_GENERATE_MIPMAP` has
+  the depths and no stencil values.
+
 ### Buffer objects
 
 A buffer object (OpenGL 1.5) is a block of memory from `malloc`. While
@@ -941,8 +992,17 @@ A framebuffer has three attachment points:
 | Attachment | Images that softgl can draw into |
 | --- | --- |
 | `GL_COLOR_ATTACHMENT0_EXT` to `GL_COLOR_ATTACHMENT3_EXT` | An RGB or RGBA texture level (1D, 2D, rectangle, a cube map face, or an image of a 3D texture), or an RGB or RGBA renderbuffer. |
-| `GL_DEPTH_ATTACHMENT_EXT` | A depth texture level (1D or 2D), or a depth renderbuffer. |
-| `GL_STENCIL_ATTACHMENT_EXT` | A stencil renderbuffer (`GL_STENCIL_INDEX1_EXT` to `GL_STENCIL_INDEX16_EXT`; it keeps 8 bits). |
+| `GL_DEPTH_ATTACHMENT_EXT` | A depth texture level (1D or 2D), or a depth or depth-stencil renderbuffer. |
+| `GL_STENCIL_ATTACHMENT_EXT` | A stencil renderbuffer (`GL_STENCIL_INDEX1_EXT` to `GL_STENCIL_INDEX16_EXT`; it keeps 8 bits), a depth-stencil renderbuffer, or a depth-stencil texture level. |
+
+The color attachments also take R and RG textures. OpenGL 3.0 adds the
+attachment point `GL_DEPTH_STENCIL_ATTACHMENT`: it attaches one
+depth-stencil image as the depth and the stencil attachment. A query
+of it gives the depth attachment. The renderbuffer formats
+`GL_DEPTH_STENCIL`, `GL_DEPTH24_STENCIL8` and `GL_DEPTH32F_STENCIL8` have
+a depth buffer and a stencil buffer. `<GL/glext.h>` also has the names
+of OpenGL 3.0 without `_EXT`, for example `GL_FRAMEBUFFER` and
+`GL_COLOR_ATTACHMENT0`.
 
 There are 4 color attachments (`GL_MAX_COLOR_ATTACHMENTS_EXT` and
 `GL_MAX_DRAW_BUFFERS` are 4; a build can set `SGL_MAX_DRAW_BUFFERS`
@@ -977,7 +1037,8 @@ How softgl draws into the images:
   texture. softgl copies the texture into it when the framebuffer
   becomes current, and copies it back into the texture when the
   framebuffer stops being current, when an attachment changes and
-  before `glGenerateMipmapEXT`.
+  before `glGenerateMipmapEXT`. The stencil values of a depth-stencil
+  texture go the same way through a stencil buffer of the framebuffer.
 - A renderbuffer has the layout of the buffers of the window.
 - Without a color image, the draw buffer and the read buffer must be
   `GL_NONE` (else the status is `GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER_EXT`
@@ -1262,6 +1323,11 @@ values that OpenGL gives back:
   map ranges, half-float arrays, conditional rendering, the mask and
   blending of each draw buffer, `glClearBuffer` and `glGetStringi`.
   The output is `PASS softgl gl30`.
+- `tests/texformats.c`: the texture formats of OpenGL 3.0: R and RG
+  textures, an R texture as a color attachment, the four RGTC formats,
+  depth-stencil textures and renderbuffers with the stencil test,
+  `GL_DEPTH_STENCIL` pixels and `GL_DEPTH_COMPONENT32F`. The output is
+  `PASS softgl texformats`.
 - `tests/es1.c`: the OpenGL ES 1.1 features: the strings, the
   fixed-point functions, `glGetFixedv`, the matrix queries, the point
   size array, paletted textures and texture rectangles. The output is
@@ -1409,7 +1475,6 @@ In clang-retro MFC:
 - Multisample has 4 samples only, and only on the window: a
   framebuffer object has no samples.
 - There is no compressed format for 1D and 3D textures.
-- A framebuffer object has no packed depth-stencil format.
 - A depth texture is 1D or 2D: a 3D texture or a cube map with a depth
   format is not permitted, as in OpenGL 1.4.
 - Pixel rectangles (`glDrawPixels`, `glBitmap`) are not textured by

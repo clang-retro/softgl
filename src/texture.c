@@ -39,28 +39,30 @@ static void init_texture(sgl_texture *t, GLuint name, GLenum target) {
   t->refs = 1;
 }
 
+/* Frees the buffers of level lv and sets them to NULL. The size and
+ * the format stay. */
+static void free_level(sgl_level *lv) {
+  free(lv->texels);
+  free(lv->indices);
+  free(lv->compressed);
+  free(lv->bordered);
+  free(lv->stencil);
+  lv->texels = NULL;
+  lv->indices = NULL;
+  lv->compressed = NULL;
+  lv->bordered = NULL;
+  lv->stencil = NULL;
+  lv->compressed_size = 0;
+}
+
 /* Frees the images of a texture object. */
 static void free_levels(sgl_texture *t) {
   int i;
-  for (i = 0; i < SGL_MAX_TEXTURE_LEVELS; i++) {
-    free(t->level[i].texels);
-    free(t->level[i].indices);
-    free(t->level[i].compressed);
-    free(t->level[i].bordered);
-    t->level[i].texels = NULL;
-    t->level[i].indices = NULL;
-    t->level[i].compressed = NULL;
-    t->level[i].bordered = NULL;
-  }
+  for (i = 0; i < SGL_MAX_TEXTURE_LEVELS; i++) free_level(&t->level[i]);
   if (t->faces) {
     int f;
     for (f = 0; f < 5; f++)
-      for (i = 0; i < SGL_MAX_TEXTURE_LEVELS; i++) {
-        free(t->faces[f][i].texels);
-        free(t->faces[f][i].indices);
-        free(t->faces[f][i].compressed);
-        free(t->faces[f][i].bordered);
-      }
+      for (i = 0; i < SGL_MAX_TEXTURE_LEVELS; i++) free_level(&t->faces[f][i]);
     free(t->faces);
     t->faces = NULL;
   }
@@ -234,7 +236,10 @@ static GLenum base_format(GLint internal) {
     case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT:
       return GL_RGBA;
     case GL_DEPTH_COMPONENT: case GL_DEPTH_COMPONENT16: case GL_DEPTH_COMPONENT24:
-    case GL_DEPTH_COMPONENT32:
+    case GL_DEPTH_COMPONENT32: case GL_DEPTH_COMPONENT32F:
+    /* OpenGL 3.0: a depth-stencil texture is a depth texture with a
+     * stencil value for each texel (sgl_level.stencil). */
+    case GL_DEPTH_STENCIL: case GL_DEPTH24_STENCIL8: case GL_DEPTH32F_STENCIL8:
       return GL_DEPTH_COMPONENT;
     case GL_COLOR_INDEX1_EXT: case GL_COLOR_INDEX2_EXT: case GL_COLOR_INDEX4_EXT:
     case GL_COLOR_INDEX8_EXT: case GL_COLOR_INDEX12_EXT: case GL_COLOR_INDEX16_EXT:
@@ -250,6 +255,13 @@ static GLenum base_format(GLint internal) {
       return GL_LUMINANCE;
     case GL_SLUMINANCE_ALPHA_EXT: case GL_SLUMINANCE8_ALPHA8_EXT: case GL_COMPRESSED_SLUMINANCE_ALPHA_EXT:
       return GL_LUMINANCE_ALPHA;
+    /* GL_ARB_texture_rg and RGTC (OpenGL 3.0). */
+    case GL_RED: case GL_R8: case GL_R16: case GL_COMPRESSED_RED: case GL_COMPRESSED_RED_RGTC1:
+    case GL_COMPRESSED_SIGNED_RED_RGTC1:
+      return GL_RED;
+    case GL_RG: case GL_RG8: case GL_RG16: case GL_COMPRESSED_RG: case GL_COMPRESSED_RG_RGTC2:
+    case GL_COMPRESSED_SIGNED_RG_RGTC2:
+      return GL_RG;
     default:
       return 0;
   }
@@ -278,6 +290,15 @@ static int log2_exact(int n) {
   return i;
 }
 
+/* Tells if the internal format internal has stencil values. */
+static int has_stencil(GLenum internal) {
+  return internal == GL_DEPTH_STENCIL || internal == GL_DEPTH24_STENCIL8 || internal == GL_DEPTH32F_STENCIL8;
+}
+
+/* Tells if format is a pixel format of depths: GL_DEPTH_COMPONENT, or
+ * GL_DEPTH_STENCIL (OpenGL 3.0). */
+static int is_depth_format(GLenum format) { return format == GL_DEPTH_COMPONENT || format == GL_DEPTH_STENCIL; }
+
 /* Gives a texel of base format base from RGBA bytes p. */
 static uint32_t texel(GLenum base, const uint8_t *p) {
   switch (base) {
@@ -291,6 +312,10 @@ static uint32_t texel(GLenum base, const uint8_t *p) {
       return ((uint32_t)p[3] << 24) | 0x00FFFFFFu;
     case GL_RGB:
       return 0xFF000000u | ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8) | p[2];
+    case GL_RED:
+      return 0xFF000000u | ((uint32_t)p[0] << 16);
+    case GL_RG:
+      return 0xFF000000u | ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8);
     default:
       return ((uint32_t)p[3] << 24) | ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8) | p[2];
   }
@@ -476,15 +501,9 @@ static void generate_mipmaps(sgl_texture *t, int face) {
             out[((size_t)z * nh + y) * nw + x] = v;
           }
         }
-    free(dst->texels);
-    free(dst->indices);
-    free(dst->compressed);
-    free(dst->bordered);
-    dst->bordered = NULL;
+    /* A smaller level of a depth-stencil texture has no stencil. */
+    free_level(dst);
     dst->texels = out;
-    dst->indices = NULL;
-    dst->compressed = NULL;
-    dst->compressed_size = 0;
     dst->width = nw;
     dst->height = nh;
     dst->depth = nd;
@@ -579,7 +598,11 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
   }
   /* A depth texture (OpenGL 1.4) is 1D or 2D, and takes depth pixels
    * only. */
-  if ((base == GL_DEPTH_COMPONENT) != (format == GL_DEPTH_COMPONENT) ||
+  /* GL_DEPTH_STENCIL pixels need a depth-stencil format. The other way,
+   * a depth-stencil texture takes GL_DEPTH_COMPONENT pixels (the stencil
+   * values become 0), which glCopyTexImage uses. */
+  if ((base == GL_DEPTH_COMPONENT) != is_depth_format(format) ||
+      (format == GL_DEPTH_STENCIL && !has_stencil((GLenum)internal)) ||
       (base == GL_DEPTH_COMPONENT && target != GL_TEXTURE_1D && target != GL_TEXTURE_2D)) {
     sgl_error(GL_INVALID_OPERATION);
     return 0;
@@ -590,16 +613,11 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
   d -= 2 * db;
   lv = &sgl_face_levels(t, face_of(target))[level];
   n = (size_t)w * h * d;
-  free(lv->texels);
-  free(lv->indices);
-  free(lv->compressed);
-  free(lv->bordered);
-  lv->indices = NULL;
-  lv->compressed = NULL;
-  lv->bordered = NULL;
-  lv->compressed_size = 0;
+  free_level(lv);
   lv->texels = (uint32_t *)malloc(n * 4);
-  if (!lv->texels) {
+  /* A depth-stencil level keeps a stencil value for each texel. */
+  if (lv->texels && has_stencil((GLenum)internal)) lv->stencil = (uint8_t *)calloc(n ? n : 1, 1);
+  if (!lv->texels || (has_stencil((GLenum)internal) && !lv->stencil)) {
     sgl_error(GL_OUT_OF_MEMORY);
     return 0;
   }
@@ -643,14 +661,22 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
         sgl_error(GL_OUT_OF_MEMORY);
         return 0;
       }
-      if (!sgl_unpack_depth(c, ps, W, H, type, pixels, dz, SGL_TEX_DEPTH_MAX)) {
+      uint8_t *st = format == GL_DEPTH_STENCIL ? (uint8_t *)malloc((size_t)W * H) : NULL;
+      int ok = format == GL_DEPTH_STENCIL
+                   ? st && sgl_unpack_depth_stencil(c, ps, W, H, type, pixels, dz, SGL_TEX_DEPTH_MAX, st)
+                   : sgl_unpack_depth(c, ps, W, H, type, pixels, dz, SGL_TEX_DEPTH_MAX);
+      if (!ok) {
         free(dz);
+        free(st);
         sgl_error(GL_INVALID_ENUM);
         return 0;
       }
-      for (y = 0; y < h; y++)
+      for (y = 0; y < h; y++) {
         memcpy(lv->texels + (size_t)y * w, dz + ((size_t)(y + tb) * W + border), (size_t)w * 4);
+        if (st) memcpy(lv->stencil + (size_t)y * w, st + ((size_t)(y + tb) * W + border), (size_t)w);
+      }
       free(dz);
+      free(st);
     } else {
       memset(lv->texels, 0, n * 4);
     }
@@ -791,23 +817,35 @@ static void sub_image(sgl_context *c, GLenum target, GLint level, int x, int y, 
     return;
   }
   if (w <= 0 || h <= 0 || d <= 0) return;
-  if ((lv->base == GL_DEPTH_COMPONENT) != (format == GL_DEPTH_COMPONENT)) {
+  if ((lv->base == GL_DEPTH_COMPONENT) != is_depth_format(format) || (format == GL_DEPTH_STENCIL && !lv->stencil)) {
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
   if (lv->base == GL_DEPTH_COMPONENT) {
     uint32_t *dz = (uint32_t *)malloc((size_t)w * h * 4);
-    if (!dz) {
+    uint8_t *st = format == GL_DEPTH_STENCIL ? (uint8_t *)malloc((size_t)w * h) : NULL;
+    int ok;
+    if (!dz || (format == GL_DEPTH_STENCIL && !st)) {
+      free(dz);
+      free(st);
       sgl_error(GL_OUT_OF_MEMORY);
       return;
     }
-    if (!sgl_unpack_depth(c, ps, w, h, type, pixels, dz, SGL_TEX_DEPTH_MAX)) {
+    ok = st ? sgl_unpack_depth_stencil(c, ps, w, h, type, pixels, dz, SGL_TEX_DEPTH_MAX, st)
+            : sgl_unpack_depth(c, ps, w, h, type, pixels, dz, SGL_TEX_DEPTH_MAX);
+    if (!ok) {
       free(dz);
+      free(st);
       sgl_error(GL_INVALID_ENUM);
       return;
     }
-    for (j = 0; j < h; j++) memcpy(lv->texels + (size_t)(y + j) * lv->width + x, dz + (size_t)j * w, (size_t)w * 4);
+    for (j = 0; j < h; j++) {
+      size_t at = (size_t)(y + j) * lv->width + x;
+      memcpy(lv->texels + at, dz + (size_t)j * w, (size_t)w * 4);
+      if (st) memcpy(lv->stencil + at, st + (size_t)j * w, (size_t)w);
+    }
     free(dz);
+    free(st);
   } else if (lv->indices && format == GL_COLOR_INDEX) {
     uint8_t *idx = (uint8_t *)malloc((size_t)w * h * d);
     if (!idx) {
@@ -1089,11 +1127,20 @@ void APIENTRY sgl_GetTexImage(GLenum target, GLint level, GLenum format, GLenum 
   lv = &sgl_face_levels(t, face_of(target))[level];
   if (!lv->texels) return;
   if (!sgl_pbo_pack(c, &pixels,
-                    sgl_image_bytes(format == GL_DEPTH_COMPONENT ? &sgl_tight_store : &c->c.pack, lv->width,
+                    sgl_image_bytes(is_depth_format(format) ? &sgl_tight_store : &c->c.pack, lv->width,
                                     lv->height * lv->depth, format, type)))
     return;
-  if ((lv->base == GL_DEPTH_COMPONENT) != (format == GL_DEPTH_COMPONENT)) {
+  if ((lv->base == GL_DEPTH_COMPONENT) != is_depth_format(format) || (format == GL_DEPTH_STENCIL && !lv->stencil)) {
     sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
+  if (format == GL_DEPTH_STENCIL) {
+    /* OpenGL 3.0: the depth and the stencil value of each texel. */
+    if (type != GL_UNSIGNED_INT_24_8 && type != GL_FLOAT_32_UNSIGNED_INT_24_8_REV) {
+      sgl_error(GL_INVALID_ENUM);
+      return;
+    }
+    sgl_pack_depth_stencil((size_t)lv->width * lv->height, type, lv->texels, SGL_TEX_DEPTH_MAX, lv->stencil, pixels);
     return;
   }
   if (format == GL_DEPTH_COMPONENT) {
@@ -1341,12 +1388,19 @@ void APIENTRY sgl_GetTexLevelParameteriv(GLenum target, GLint level, GLenum pnam
     case GL_TEXTURE_RED_SIZE: case GL_TEXTURE_GREEN_SIZE: case GL_TEXTURE_BLUE_SIZE:
     case GL_TEXTURE_ALPHA_SIZE: case GL_TEXTURE_LUMINANCE_SIZE: case GL_TEXTURE_INTENSITY_SIZE:
       params[0] = lv->texels && lv->base != GL_DEPTH_COMPONENT ? 8 : 0;
+      /* An R or RG texture has only red, or red and green. */
+      if ((lv->base == GL_RED && pname != GL_TEXTURE_RED_SIZE) ||
+          (lv->base == GL_RG && pname != GL_TEXTURE_RED_SIZE && pname != GL_TEXTURE_GREEN_SIZE))
+        params[0] = 0;
       break;
     case GL_TEXTURE_DEPTH_SIZE:
       /* The texels keep 30 bits; the report is 24, the size that the
        * applications ask for. */
-      params[0] = lv->texels && lv->base == GL_DEPTH_COMPONENT ? 24 : 0;
+      params[0] = lv->texels && lv->base == GL_DEPTH_COMPONENT
+                      ? (lv->internal == GL_DEPTH_COMPONENT32F || lv->internal == GL_DEPTH32F_STENCIL8 ? 32 : 24)
+                      : 0;
       break;
+    case GL_TEXTURE_STENCIL_SIZE: params[0] = lv->stencil ? 8 : 0; break;
     default: sgl_error(GL_INVALID_ENUM); break;
   }
 }
@@ -1925,6 +1979,8 @@ static int s3tc_block_bytes(GLenum format) {
     case GL_COMPRESSED_RGB_S3TC_DXT1_EXT: case GL_COMPRESSED_RGBA_S3TC_DXT1_EXT: return 8;
     case GL_COMPRESSED_RGBA_S3TC_DXT3_EXT: case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT: return 16;
     case GL_COMPRESSED_RGB_FXT1_3DFX: case GL_COMPRESSED_RGBA_FXT1_3DFX: return 16;
+    case GL_COMPRESSED_RED_RGTC1: case GL_COMPRESSED_SIGNED_RED_RGTC1: return 8;
+    case GL_COMPRESSED_RG_RGTC2: case GL_COMPRESSED_SIGNED_RG_RGTC2: return 16;
     default: return 0;
   }
 }
@@ -2072,27 +2128,34 @@ static void decode_color_block(const uint8_t *p, int four, int alpha1, uint8_t o
   for (i = 0; i < 16; i++) memcpy(out[i], pal[(bits >> (2 * i)) & 3], 4);
 }
 
-/* Decodes the alpha part of a DXT5 block (8 bytes at p) into the alpha
- * of 16 pixels. */
-static void decode_dxt5_alpha(const uint8_t *p, uint8_t out[16][4]) {
-  int a0 = p[0], a1 = p[1], i;
+/* Decodes a block of one component (8 bytes at p) into component comp
+ * of 16 pixels: the alpha of DXT5 and the red and green of RGTC. A
+ * signed block (RGTC SIGNED) has values from -127 to 127; the texels
+ * have no sign, thus a value below 0 becomes 0. */
+static void decode_bc4(const uint8_t *p, int is_signed, int comp, uint8_t out[16][4]) {
+  int a0 = is_signed ? (int8_t)p[0] : p[0], a1 = is_signed ? (int8_t)p[1] : p[1], i;
+  int lo_end = is_signed ? -127 : 0, hi_end = is_signed ? 127 : 255;
   int pal[8];
   /* The 48 bits of the indices, 3 bits for each pixel, as two 24-bit
    * halves (the 68000 has no 64-bit registers). */
   uint32_t lo = (uint32_t)p[2] | ((uint32_t)p[3] << 8) | ((uint32_t)p[4] << 16);
   uint32_t hi = (uint32_t)p[5] | ((uint32_t)p[6] << 8) | ((uint32_t)p[7] << 16);
+  if (a0 < lo_end) a0 = lo_end;
+  if (a1 < lo_end) a1 = lo_end;
   pal[0] = a0;
   pal[1] = a1;
   if (a0 > a1) {
     for (i = 1; i < 7; i++) pal[i + 1] = ((7 - i) * a0 + i * a1) / 7;
   } else {
     for (i = 1; i < 5; i++) pal[i + 1] = ((5 - i) * a0 + i * a1) / 5;
-    pal[6] = 0;
-    pal[7] = 255;
+    pal[6] = lo_end;
+    pal[7] = hi_end;
   }
   for (i = 0; i < 16; i++) {
     unsigned idx = i < 8 ? (lo >> (3 * i)) & 7 : (hi >> (3 * (i - 8))) & 7;
-    out[i][3] = (uint8_t)pal[idx];
+    int v = pal[idx];
+    if (is_signed) v = v <= 0 ? 0 : (v * 255 + 63) / 127;
+    out[i][comp] = (uint8_t)v;
   }
 }
 
@@ -2122,7 +2185,13 @@ static void s3tc_decode(GLenum format, int w, int h, const uint8_t *src, uint8_t
         }
       } else if (format == GL_COMPRESSED_RGBA_S3TC_DXT5_EXT) {
         decode_color_block(src + 8, 1, 0, px);
-        decode_dxt5_alpha(src, px);
+        decode_bc4(src, 0, 3, px);
+      } else if (format >= GL_COMPRESSED_RED_RGTC1 && format <= GL_COMPRESSED_SIGNED_RG_RGTC2) {
+        /* RGTC (OpenGL 3.0): a red block, then a green block for RG. */
+        int sgn = format == GL_COMPRESSED_SIGNED_RED_RGTC1 || format == GL_COMPRESSED_SIGNED_RG_RGTC2;
+        for (i = 0; i < 16; i++) px[i][1] = px[i][2] = 0, px[i][3] = 255;
+        decode_bc4(src, sgn, 0, px);
+        if (bytes == 16) decode_bc4(src + 8, sgn, 1, px);
       } else {
         decode_color_block(src, 0, format == GL_COMPRESSED_RGBA_S3TC_DXT1_EXT, px);
       }
