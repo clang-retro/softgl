@@ -30,6 +30,8 @@ struct sgl_glsl_obj {
   char *source;
   int compiled;
   glsl_unit *unit;
+  char *compiled_source;     /* the source of the last compilation, or NULL */
+  int es;                    /* compiled in an OpenGL ES 2.0 context */
   /* A program. */
   struct sgl_glsl_obj **attached;
   int nattached, capattached;
@@ -37,6 +39,8 @@ struct sgl_glsl_obj {
   int linked, validated;
   int has_exe;               /* exe has a program: a link succeeded one time */
   glsl_linked exe;           /* the programs of the last link that succeeded */
+  unsigned char *binary;     /* the program binary of exe, or NULL */
+  size_t binary_size;
 };
 
 typedef struct sgl_glsl_obj obj;
@@ -52,6 +56,24 @@ static obj *find(sgl_shared *s, GLuint name) {
   return NULL;
 }
 
+/* Frees a list of bindings. */
+static void free_bindings(glsl_binding *b) {
+  while (b) {
+    glsl_binding *n = b->next;
+    free(b->name);
+    free(b);
+    b = n;
+  }
+}
+
+/* Gives a new copy of the string s, or NULL with no memory. */
+static char *dup_string(const char *s) {
+  size_t n = strlen(s) + 1;
+  char *d = (char *)malloc(n);
+  if (d) memcpy(d, s, n);
+  return d;
+}
+
 /* Lets go of a reference to an object, and frees it at the last. */
 static void release(sgl_shared *s, obj *o) {
   obj **pp;
@@ -64,15 +86,12 @@ static void release(sgl_shared *s, obj *o) {
     }
   free(o->log.s);
   free(o->source);
+  free(o->compiled_source);
+  free(o->binary);
   glsl_unit_free(o->unit);
   for (i = 0; i < o->nattached; i++) release(s, o->attached[i]);
   free(o->attached);
-  while (o->bindings) {
-    glsl_binding *b = o->bindings;
-    o->bindings = b->next;
-    free(b->name);
-    free(b);
-  }
+  free_bindings(o->bindings);
   if (o->has_exe) glsl_linked_free(&o->exe);
   free(o);
 }
@@ -225,9 +244,12 @@ void APIENTRY sgl_CompileShader(GLuint shader) {
   free(o->log.s);
   memset(&o->log, 0, sizeof o->log);
   glsl_unit_free(o->unit);
-  o->unit = glsl_compile(o->type == GL_FRAGMENT_SHADER, o->source ? o->source : "", c->profile == SGL_PROFILE_ES2,
-                         &o->log);
+  o->es = c->profile == SGL_PROFILE_ES2 || c->profile == SGL_PROFILE_SC2;
+  o->unit = glsl_compile(o->type == GL_FRAGMENT_SHADER, o->source ? o->source : "", o->es, &o->log);
   o->compiled = o->unit != NULL;
+  free(o->compiled_source);
+  o->compiled_source = NULL;
+  if (o->compiled) o->compiled_source = dup_string(o->source ? o->source : "");
 }
 
 /* glReleaseShaderCompiler (OpenGL ES 2.0): the compiler keeps no
@@ -419,6 +441,219 @@ void APIENTRY sgl_BindAttribLocation(GLuint program, GLuint index, const GLchar 
   p->bindings = b;
 }
 
+/* Puts the result of a link that succeeded into program p. */
+static void set_exe(obj *p, glsl_linked *out) {
+  if (p->has_exe) glsl_linked_free(&p->exe);
+  p->exe = *out;
+  p->has_exe = 1;
+}
+
+/* ---- Program binaries ----
+ *
+ * The program binary of softgl (SGL_PROGRAM_BINARY_FORMAT) keeps the
+ * text of the shaders of a link and the attribute bindings, not the
+ * instructions. glProgramBinary compiles and links the text again. A
+ * binary is a list of 32-bit values in the byte order of the system:
+ *
+ *   "SGLB", 1 (the version of the format), the number of bindings,
+ *   for each binding: its index, the length of its name, the name;
+ *   the number of shaders,
+ *   for each shader: its stage (0 vertex, 1 fragment), 1 for GLSL ES,
+ *   the length of its text, the text.
+ *
+ * Each name and text is padded with zeros to a multiple of 4 bytes. */
+
+#define BINARY_MAGIC 0x424C4753u /* "SGLB" in memory on a little-endian system */
+
+/* A writer or a reader of a program binary. */
+typedef struct binbuf {
+  unsigned char *p;
+  size_t at, size;
+  int bad;                   /* a value was not in the buffer */
+} binbuf;
+
+/* Writes the 32-bit value v (or counts its size when b->p is NULL). */
+static void put_u32(binbuf *b, uint32_t v) {
+  if (b->p) memcpy(b->p + b->at, &v, 4);
+  b->at += 4;
+}
+
+/* Writes the n bytes of s with their length, padded to 4 bytes. */
+static void put_text(binbuf *b, const char *s, size_t n) {
+  put_u32(b, (uint32_t)n);
+  if (b->p) {
+    memcpy(b->p + b->at, s, n);
+    memset(b->p + b->at + n, 0, (4 - (n & 3)) & 3);
+  }
+  b->at += (n + 3) & ~(size_t)3;
+}
+
+/* Reads a 32-bit value. */
+static uint32_t get_u32(binbuf *b) {
+  uint32_t v = 0;
+  if (b->at > b->size || b->size - b->at < 4) {
+    b->bad = 1;
+    return 0;
+  }
+  memcpy(&v, b->p + b->at, 4);
+  b->at += 4;
+  return v;
+}
+
+/* Reads a text into a new string, or gives NULL. */
+static char *get_text(binbuf *b) {
+  uint32_t n = get_u32(b);
+  size_t padded = ((size_t)n + 3) & ~(size_t)3;
+  char *s;
+  if (b->bad || padded < n || padded > b->size - b->at) {
+    b->bad = 1;
+    return NULL;
+  }
+  s = (char *)malloc((size_t)n + 1);
+  if (!s) {
+    b->bad = 1;
+    return NULL;
+  }
+  memcpy(s, b->p + b->at, n);
+  s[n] = 0;
+  b->at += padded;
+  return s;
+}
+
+/* Writes the binary of program p with the bindings b (or counts its
+ * size when out->p is NULL). */
+static void write_binary(const obj *p, const glsl_binding *b, binbuf *out) {
+  const glsl_binding *k;
+  uint32_t n = 0;
+  int i;
+  put_u32(out, BINARY_MAGIC);
+  put_u32(out, 1);
+  for (k = b; k; k = k->next) n++;
+  put_u32(out, n);
+  for (k = b; k; k = k->next) {
+    put_u32(out, (uint32_t)k->index);
+    put_text(out, k->name, strlen(k->name));
+  }
+  put_u32(out, (uint32_t)p->nattached);
+  for (i = 0; i < p->nattached; i++) {
+    const obj *s = p->attached[i];
+    put_u32(out, s->type == GL_FRAGMENT_SHADER);
+    put_u32(out, (uint32_t)s->es);
+    put_text(out, s->compiled_source, strlen(s->compiled_source));
+  }
+}
+
+/* Makes the binary of program p after a link with the bindings b. With
+ * no memory, the program has no binary (GL_PROGRAM_BINARY_LENGTH is 0). */
+static void make_binary(obj *p, const glsl_binding *b) {
+  binbuf out;
+  int i;
+  free(p->binary);
+  p->binary = NULL;
+  p->binary_size = 0;
+  for (i = 0; i < p->nattached; i++)
+    if (!p->attached[i]->compiled_source) return;
+  memset(&out, 0, sizeof out);
+  write_binary(p, b, &out);
+  out.p = (unsigned char *)malloc(out.at);
+  if (!out.p) return;
+  out.size = out.at;
+  out.at = 0;
+  write_binary(p, b, &out);
+  p->binary = out.p;
+  p->binary_size = out.size;
+}
+
+/* glGetProgramBinary (OpenGL ES 3.0, GL_OES_get_program_binary): gives
+ * the binary of the last link that succeeded. */
+void APIENTRY sgl_GetProgramBinary(GLuint program, GLsizei bufSize, GLsizei *length, GLenum *binaryFormat,
+                                   void *binary) {
+  sgl_context *c = outside();
+  obj *p;
+  if (!c || !(p = lookup(c, program, 1))) return;
+  if (bufSize < 0) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  if (!p->linked || !p->binary || (size_t)bufSize < p->binary_size) {
+    if (length) *length = 0;
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
+  memcpy(binary, p->binary, p->binary_size);
+  if (length) *length = (GLsizei)p->binary_size;
+  *binaryFormat = SGL_PROGRAM_BINARY_FORMAT;
+}
+
+/* glProgramBinary (OpenGL SC 2.0, OpenGL ES 3.0,
+ * GL_OES_get_program_binary): compiles and links the shaders of a
+ * binary of glGetProgramBinary. A binary that is not correct makes the
+ * link fail, which is not an error. */
+void APIENTRY sgl_ProgramBinary(GLuint program, GLenum binaryFormat, const void *binary, GLsizei length) {
+  sgl_context *c = outside();
+  obj *p;
+  binbuf in;
+  glsl_binding *bindings = NULL, **tail = &bindings;
+  glsl_unit *units[2][64];
+  int nunits[2] = {0, 0}, ok, i, k;
+  uint32_t n;
+  glsl_linked out;
+  if (!c || !(p = lookup(c, program, 1))) return;
+  if (binaryFormat != SGL_PROGRAM_BINARY_FORMAT) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  if (length < 0) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  free(p->log.s);
+  memset(&p->log, 0, sizeof p->log);
+  p->validated = 0;
+  memset(&in, 0, sizeof in);
+  in.p = (unsigned char *)binary;
+  in.size = binary ? (size_t)length : 0;
+  in.bad = get_u32(&in) != BINARY_MAGIC || get_u32(&in) != 1;
+  /* The bindings. */
+  for (n = get_u32(&in); !in.bad && n > 0; n--) {
+    glsl_binding *b = (glsl_binding *)calloc(1, sizeof *b);
+    if (!b) {
+      in.bad = 1;
+      break;
+    }
+    *tail = b;
+    tail = &b->next;
+    b->index = (int)get_u32(&in);
+    b->name = get_text(&in);
+  }
+  /* The shaders. */
+  for (n = get_u32(&in); !in.bad && n > 0; n--) {
+    uint32_t stage = get_u32(&in), es = get_u32(&in);
+    char *src = get_text(&in);
+    if (in.bad || stage > 1 || nunits[stage] == 64) {
+      in.bad = 1;
+    } else if (!(units[stage][nunits[stage]] = glsl_compile((int)stage, src, es != 0, &p->log))) {
+      in.bad = 1;
+    } else {
+      nunits[stage]++;
+    }
+    free(src);
+  }
+  if (in.bad) glsl_log(&p->log, "ERROR", 0, "the program binary is not correct");
+  ok = !in.bad && glsl_link(units[0], nunits[0], units[1], nunits[1], bindings, &out, &p->log);
+  for (k = 0; k < 2; k++)
+    for (i = 0; i < nunits[k]; i++) glsl_unit_free(units[k][i]);
+  p->linked = ok;
+  if (ok) {
+    set_exe(p, &out);
+    free(p->binary);
+    p->binary = (unsigned char *)malloc((size_t)length);
+    p->binary_size = p->binary ? (size_t)length : 0;
+    if (p->binary) memcpy(p->binary, binary, (size_t)length);
+  }
+  free_bindings(bindings);
+}
+
 /* glLinkProgram: links the shaders of a program. When the link fails,
  * the programs of the last link stay in use. */
 void APIENTRY sgl_LinkProgram(GLuint program) {
@@ -445,9 +680,8 @@ void APIENTRY sgl_LinkProgram(GLuint program) {
   if (ok) ok = glsl_link(vs, nvs, fs, nfs, p->bindings, &out, &p->log);
   p->linked = ok;
   if (!ok) return;
-  if (p->has_exe) glsl_linked_free(&p->exe);
-  p->exe = out;
-  p->has_exe = 1;
+  set_exe(p, &out);
+  make_binary(p, p->bindings);
 }
 
 /* glUseProgram: makes a program current, or none with 0. */
@@ -550,6 +784,7 @@ static int object_param(obj *o, GLenum pname, GLint *v) {
     int has = o->has_exe;
     switch (pname) {
       case GL_LINK_STATUS: *v = o->linked; return 1;
+      case GL_PROGRAM_BINARY_LENGTH: *v = o->linked ? (GLint)o->binary_size : 0; return 1;
       case GL_VALIDATE_STATUS: *v = o->validated; return 1;
       case GL_ATTACHED_SHADERS: *v = o->nattached; return 1;
       case GL_ACTIVE_UNIFORMS: *v = has ? o->exe.nuniforms : 0; return 1;
@@ -947,6 +1182,32 @@ void APIENTRY sgl_GetUniformiv(GLuint program, GLint location, GLint *params) {
   for (i = 0; i < n; i++) params[i] = (GLint)f[i];
 }
 
+/* glGetnUniformfv (OpenGL SC 2.0, GL_KHR_robustness): gives the value
+ * of a uniform, when it fits in bufSize bytes. */
+void APIENTRY sgl_GetnUniformfv(GLuint program, GLint location, GLsizei bufSize, GLfloat *params) {
+  GLfloat f[16];
+  int n = get_uniform(program, location, f);
+  if (!n) return;
+  if ((size_t)n * sizeof(GLfloat) > (size_t)(bufSize > 0 ? bufSize : 0)) {
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
+  memcpy(params, f, (size_t)n * sizeof(GLfloat));
+}
+
+/* glGetnUniformiv (OpenGL SC 2.0, GL_KHR_robustness): gives the value
+ * of a uniform as integers, when it fits in bufSize bytes. */
+void APIENTRY sgl_GetnUniformiv(GLuint program, GLint location, GLsizei bufSize, GLint *params) {
+  GLfloat f[16];
+  int n = get_uniform(program, location, f), i;
+  if (!n) return;
+  if ((size_t)n * sizeof(GLint) > (size_t)(bufSize > 0 ? bufSize : 0)) {
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
+  for (i = 0; i < n; i++) params[i] = (GLint)f[i];
+}
+
 /* ---- Attributes ---- */
 
 /* glGetActiveAttrib: gives the name, the size and the type of active
@@ -1008,6 +1269,8 @@ int sgl_glsl_get(sgl_context *c, GLenum pname, GLfloat *v) {
     case GL_MAX_VARYING_VECTORS: v[0] = SGL_MAX_VARYINGS; return 1;
     case GL_SHADER_COMPILER: v[0] = 1.0f; return 1;
     case GL_NUM_SHADER_BINARY_FORMATS: v[0] = 0.0f; return 1;
+    case GL_NUM_PROGRAM_BINARY_FORMATS: v[0] = 1.0f; return 1;
+    case GL_PROGRAM_BINARY_FORMATS: v[0] = SGL_PROGRAM_BINARY_FORMAT; return 1;
     default: return 0;
   }
 }

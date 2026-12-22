@@ -1,7 +1,8 @@
 # OpenGL ES, OpenGL SC and EGL
 
-softgl gives four APIs in addition to OpenGL: OpenGL ES 1.1 (also for
-OpenGL ES 1.0 programs), OpenGL ES 2.0, OpenGL SC 1.0 and EGL 1.4. All of them use
+softgl gives these APIs in addition to OpenGL: OpenGL ES 1.1 (also for
+OpenGL ES 1.0 programs), OpenGL ES 2.0, OpenGL SC 1.0, OpenGL SC 2.0
+and EGL 1.4. All of them use
 the same renderer and the same library, `libsoftgl.a`. This document
 tells how to make the contexts, which headers to use, and the limits.
 
@@ -13,6 +14,7 @@ tells how to make the contexts, which headers to use, and the limits.
 | OpenGL ES 1.1 | `sgl_create_es_context(share, 1)` | `OpenGL ES-CM 1.1` |
 | OpenGL ES 2.0 | `sgl_create_es_context(share, 2)` | `OpenGL ES 2.0 softgl` |
 | OpenGL SC 1.0 | `sgl_create_sc_context(share, 1)` | `OpenGL SC 1.0` |
+| OpenGL SC 2.0 | `sgl_create_sc_context(share, 2)` | `OpenGL SC 2.0 softgl` |
 
 The API of a context sets the strings of `glGetString` and
 `glGetStringi` (the version, the extensions and the shading language
@@ -35,11 +37,12 @@ shading language.
 | `<GLES2/gl2ext.h>` | The OpenGL ES 2.0 extensions of softgl. |
 | `<GLES2/gl2platform.h>` | `GL_APICALL` and `GL_APIENTRY`. |
 | `<GLSC/gl.h>` | The OpenGL SC 1.0 types, tokens and functions, and `GL_EXT_paletted_texture`. |
+| `<GLSC2/glsc2.h>` | The OpenGL SC 2.0 types, tokens and functions. |
 | `<EGL/egl.h>`, `<EGL/eglplatform.h>` | EGL 1.4. |
 | `<KHR/khrplatform.h>` | The types of fixed size of the Khronos headers. |
 
-Include only one of `<GL/gl.h>`, `<GLES/gl.h>`, `<GLES2/gl2.h>` and
-`<GLSC/gl.h>` in one file. `<GL/glext.h>` also has the OpenGL ES
+Include only one of `<GL/gl.h>`, `<GLES/gl.h>`, `<GLES2/gl2.h>`,
+`<GLSC/gl.h>` and `<GLSC2/glsc2.h>` in one file. `<GL/glext.h>` also has the OpenGL ES
 functions with the `OES` suffix (for example `glOrthoxOES`), for
 programs that use the OpenGL headers.
 
@@ -156,6 +159,35 @@ implicit conversions of GLSL 1.20 are available in a GLSL ES shader.
 | `GL_OES_mapbuffer`, `GL_OES_element_index_uint`, `GL_OES_texture_npot`, `GL_OES_depth_texture` | The OpenGL features. |
 | `GL_OES_rgb8_rgba8`, `GL_OES_depth24`, `GL_OES_stencil8` | Renderbuffer formats. |
 | `GL_EXT_texture_filter_anisotropic`, `GL_EXT_blend_minmax`, `GL_EXT_texture_compression_dxt1`, `GL_EXT_multi_draw_arrays` | The OpenGL features. |
+| `GL_OES_get_program_binary` | Refer to "Program binaries". |
+| `GL_EXT_texture_storage` | `glTexStorage2DEXT`. Refer to "OpenGL SC 2.0". |
+| `GL_KHR_robustness` | The `KHR` names of the robust functions. Refer to "OpenGL SC 2.0". |
+
+### Program binaries
+
+`glGetProgramBinary` (also `glGetProgramBinaryOES`) gives the binary of
+the last link of a program that succeeded. `glProgramBinary` makes a
+program from a binary. The only format is `SGL_PROGRAM_BINARY_FORMAT`
+(in `softgl.h`).
+
+The binary keeps the text of the shaders and the attribute bindings of
+the link, not the instructions. Thus `glProgramBinary` compiles and
+links the text again, and a binary operates with each version of
+softgl. A binary is a list of 32-bit values in the byte order of the
+system:
+
+1. The value `0x424C4753` (the bytes "SGLB" on a little-endian system)
+   and the version of the format, 1.
+2. The number of attribute bindings. For each binding: its index, the
+   length of its name, and the name.
+3. The number of shaders. For each shader: its stage (0 for a vertex
+   shader, 1 for a fragment shader), 1 for GLSL ES 1.00 or 0 for GLSL,
+   the length of its text, and the text.
+
+Each name and each text has zeros after it to make its length a
+multiple of 4 bytes. A tool can write a binary from shader text in this
+format, as `tests/sc2.c` does. A binary that is not correct makes the
+link fail (`GL_LINK_STATUS` is false), with a message in the info log.
 
 ## OpenGL ES 1.0
 
@@ -174,6 +206,29 @@ OpenGL SC 1.0. The extension string is
 
 softgl does not make the limits of OpenGL SC 1.0 into errors. For
 example, `glEnable(GL_FOG)` operates in an OpenGL SC context.
+
+## OpenGL SC 2.0
+
+OpenGL SC 2.0 is a part of OpenGL ES 2.0 with no shader compiler. A
+program comes from a binary of `glProgramBinary`: refer to "Program
+binaries". `<GLSC2/glsc2.h>` declares only the functions of OpenGL SC
+2.0. These functions are in all contexts:
+
+- `glTexStorage2D` makes all the levels of a 2D texture or a cube map,
+  with no texels. The format must have a size (for example
+  `GL_RGBA8`). After this, `glTexImage2D`, `glCopyTexImage2D` and
+  `glCompressedTexImage2D` give `GL_INVALID_OPERATION` for the texture.
+  `glTexSubImage2D` changes the texels. `GL_TEXTURE_IMMUTABLE_FORMAT`
+  is true, and `GL_TEXTURE_IMMUTABLE_LEVELS` is the number of levels.
+- `glReadnPixels` and `glGetnUniformfv` and `glGetnUniformiv` give
+  `GL_INVALID_OPERATION` when the values do not fit in `bufSize` bytes.
+- `glGetGraphicsResetStatus` always gives `GL_NO_ERROR`, because a
+  software context is not lost.
+
+softgl does not have the `GL_R8` and `GL_RG8` formats of OpenGL SC 2.0
+yet. They will come with the formats of OpenGL 3.0. The shader functions
+of OpenGL ES 2.0 (for example `glCompileShader`) also operate in an
+OpenGL SC 2.0 context.
 
 ## EGL 1.4
 
@@ -242,3 +297,5 @@ The current context, surfaces, API and error are kept for each thread.
 - `tests/egl.c`: EGL 1.4 through `<EGL/egl.h>` and `<GLES/glext.h>`
   only.
 - `tests/sc1.c`: the OpenGL SC 1.0 context through `<GLSC/gl.h>` only.
+- `tests/sc2.c`: the OpenGL SC 2.0 context through `<GLSC2/glsc2.h>`
+  only.

@@ -1269,6 +1269,9 @@ values that OpenGL gives back:
 - `tests/es2.c`: OpenGL ES 2.0: the strings and limits, GLSL ES 1.00,
   `GL_FIXED` and half-float attributes, a framebuffer object and a
   vertex array object. The output is `PASS softgl es2`.
+- `tests/sc2.c`: an OpenGL SC 2.0 context: a program from a binary,
+  `glTexStorage2D` and the robust functions. The output is
+  `PASS softgl sc2`.
 - `tests/egl.c`: EGL 1.4: the configs, a pbuffer, a window with a
   present function, the errors, an OpenGL context and
   `eglGetProcAddress`. The output is `PASS softgl egl`.

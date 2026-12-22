@@ -557,6 +557,11 @@ static int set_image(sgl_context *c, GLenum target, GLint level, GLint internal,
     sgl_error(GL_INVALID_ENUM);
     return 0;
   }
+  if (t->immutable_levels) {
+    /* The levels of glTexStorage2D cannot change size or format. */
+    sgl_error(GL_INVALID_OPERATION);
+    return 0;
+  }
   if (face_of(target) > 0 && !t->faces) {
     t->faces = (sgl_level(*)[SGL_MAX_TEXTURE_LEVELS])calloc(5, sizeof *t->faces);
     if (!t->faces) {
@@ -695,6 +700,45 @@ void APIENTRY sgl_TexImage2D(GLenum target, GLint level, GLint internal, GLsizei
     return;
   }
   set_image(c, target, level, internal, w, h, 1, border, format, type, pixels, &c->c.unpack);
+}
+
+/* glTexStorage2D (OpenGL SC 2.0, GL_EXT_texture_storage): makes all
+ * the levels of the bound 2D texture or cube map, with no texels, and
+ * makes their size and format immutable. */
+void APIENTRY sgl_TexStorage2D(GLenum target, GLsizei levels, GLenum internal, GLsizei w, GLsizei h) {
+  sgl_context *c = sgl_ctx;
+  sgl_texture *t;
+  GLenum format = base_format((GLint)internal) == GL_DEPTH_COMPONENT ? GL_DEPTH_COMPONENT : GL_RGBA;
+  int l, f, faces = target == GL_TEXTURE_CUBE_MAP ? 6 : 1, big = w > h ? w : h, most = 1;
+  if (target != GL_TEXTURE_2D && target != GL_TEXTURE_CUBE_MAP) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  while (big >> most) most++;
+  if (levels < 1 || w < 1 || h < 1 || levels > most) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  t = bound(c, target);
+  if (!t || t->name == 0 || t->immutable_levels) {
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
+  if (!base_format((GLint)internal) || internal == GL_RGB || internal == GL_RGBA || internal == GL_ALPHA ||
+      internal == GL_LUMINANCE || internal == GL_LUMINANCE_ALPHA) {
+    /* The format must have a size. */
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  for (l = 0; l < levels; l++)
+    for (f = 0; f < faces; f++) {
+      GLenum face = faces == 6 ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + (GLenum)f : target;
+      int lw = w >> l, lh = h >> l;
+      if (!set_image(c, face, l, (GLint)internal, lw > 0 ? lw : 1, lh > 0 ? lh : 1, 1, 0, format,
+                     format == GL_DEPTH_COMPONENT ? GL_UNSIGNED_INT : GL_UNSIGNED_BYTE, NULL, &sgl_tight_store))
+        return;
+    }
+  t->immutable_levels = levels;
 }
 
 /* glTexImage1D: sets a level of the 1D texture (a 2D texture one texel
@@ -1211,6 +1255,8 @@ void APIENTRY sgl_GetTexParameterfv(GLenum target, GLenum pname, GLfloat *params
     case GL_TEXTURE_BORDER_COLOR: memcpy(params, t->border_color, sizeof t->border_color); break;
     case GL_TEXTURE_PRIORITY: params[0] = t->priority; break;
     case GL_TEXTURE_RESIDENT: params[0] = 1.0f; break;
+    case GL_TEXTURE_IMMUTABLE_FORMAT: params[0] = t->immutable_levels ? 1.0f : 0.0f; break;
+    case GL_TEXTURE_IMMUTABLE_LEVELS: params[0] = (GLfloat)t->immutable_levels; break;
     case GL_TEXTURE_LOD_BIAS: params[0] = t->lod_bias; break;
     case GL_TEXTURE_MAX_ANISOTROPY_EXT: params[0] = t->max_anisotropy; break;
     case GL_GENERATE_MIPMAP: params[0] = t->generate_mipmap ? 1.0f : 0.0f; break;
@@ -2189,6 +2235,11 @@ void APIENTRY sgl_CompressedTexImage2D(GLenum target, GLint level, GLenum intern
     return;
   }
   if (!sgl_pbo_unpack(c, &data, size > 0 ? (size_t)size : 0)) return;
+  if (target != GL_PROXY_TEXTURE_2D && target != GL_PROXY_TEXTURE_CUBE_MAP && bound(c, target) &&
+      bound(c, target)->immutable_levels) {
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
   if (palette_entry_bytes(internal) && target != GL_PROXY_TEXTURE_2D && target != GL_PROXY_TEXTURE_CUBE_MAP) {
     if (border != 0) {
       sgl_error(GL_INVALID_VALUE);

@@ -82,7 +82,8 @@ Refer to [opengl-es.md](opengl-es.md).
 | ES 2.0 | `glGetShaderPrecisionFormat`, `glReleaseShaderCompiler`, `glShaderBinary` | Done | `tests/es2.c`. No shader binary formats. |
 | ES 2.0 | `GL_FIXED` and half-float attributes, the OES extensions, `<GLES2/gl2.h>` | Done | `tests/es2.c` |
 | SC 1.0 | The context, `<GLSC/gl.h>` | Done | `tests/sc1.c`. The limits of OpenGL SC are not errors. |
-| SC 2.0 | | Missing | |
+| SC 2.0 | Program binaries, `glTexStorage2D`, the robust functions, `<GLSC2/glsc2.h>` | Done | `tests/sc2.c`. A binary keeps the text of the shaders. |
+| SC 2.0 | `GL_R8` and `GL_RG8` textures | Missing | They come with the formats of OpenGL 3.0. |
 | EGL 1.4 | Display, configs, window and pbuffer surfaces, contexts | Done | `tests/egl.c`, `tests/es2.c`. OpenGL ES 1.1 and 2.0. No native pixmaps. |
 
 ## GLU

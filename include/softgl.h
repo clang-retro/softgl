@@ -50,10 +50,17 @@ sgl_context *sgl_create_index_context(sgl_context *share, int index_bits);
 sgl_context *sgl_create_es_context(sgl_context *share, int version);
 
 /* Makes an OpenGL SC (safety critical) rendering context. version is 1
- * (OpenGL SC 1.0). glGetString gives the OpenGL SC strings. share is as
+ * (OpenGL SC 1.0) or 2 (OpenGL SC 2.0, which takes its shaders as
+ * program binaries). glGetString gives the OpenGL SC strings. share is as
  * for sgl_create_context. Gives NULL for a version that is not
  * available or when there is not sufficient memory. */
 sgl_context *sgl_create_sc_context(sgl_context *share, int version);
+
+/* The format of the program binaries of glGetProgramBinary and
+ * glProgramBinary (GL_PROGRAM_BINARY_FORMATS). A binary keeps the text of
+ * the shaders. It operates with each version of softgl that has the same
+ * byte order. */
+#define SGL_PROGRAM_BINARY_FORMAT 0x5347
 
 /* Destroys a rendering context. If it is current, no context is current
  * after the call. */

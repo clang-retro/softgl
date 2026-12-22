@@ -548,6 +548,19 @@ ES2 = [
 ]
 EXTENSIONS += ES2
 
+# OpenGL SC 2.0 (shader.c, texture.c, pixels.c): program binaries,
+# immutable textures and the robust functions.
+SC2 = [
+    ("void", "GetProgramBinary", "GLuint program, GLsizei bufSize, GLsizei *length, GLenum *binaryFormat, void *binary"),
+    ("void", "ProgramBinary", "GLuint program, GLenum binaryFormat, const void *binary, GLsizei length"),
+    ("void", "TexStorage2D", "GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height"),
+    ("GLenum", "GetGraphicsResetStatus", ""),
+    ("void", "ReadnPixels", "GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLsizei bufSize, void *data"),
+    ("void", "GetnUniformfv", "GLuint program, GLint location, GLsizei bufSize, GLfloat *params"),
+    ("void", "GetnUniformiv", "GLuint program, GLint location, GLsizei bufSize, GLint *params"),
+]
+EXTENSIONS += SC2
+
 # Other names of the functions: the names of the ARB and EXT extensions
 # that became part of OpenGL. Each is exported and given by
 # wglGetProcAddress, and calls the entry of the core name.
@@ -674,6 +687,12 @@ ALIASES = dict(
     + [(n[:-3], n) for _, n, _ in FBO]
     # GL_OES_vertex_array_object of OpenGL ES 2.0.
     + [(n + "OES", n) for n in ("BindVertexArray", "DeleteVertexArrays", "GenVertexArrays", "IsVertexArray")]
+    # GL_OES_get_program_binary, GL_EXT_texture_storage and the KHR and
+    # EXT names of the robust functions.
+    + [("GetProgramBinaryOES", "GetProgramBinary"), ("ProgramBinaryOES", "ProgramBinary"),
+       ("TexStorage2DEXT", "TexStorage2D")]
+    + [(n + s, n) for n in ("GetGraphicsResetStatus", "ReadnPixels", "GetnUniformfv", "GetnUniformiv")
+       for s in ("KHR", "EXT")]
     # The names of the 3Dfx MiniGL for GL_SGIS_multitexture.
     + [("MTexCoord2fSGIS", "MultiTexCoord2fSGIS"), ("MTexCoord2fvSGIS", "MultiTexCoord2fvSGIS")])
 
@@ -699,7 +718,7 @@ PassTexCoordATI SampleMapATI ColorFragmentOp1ATI ColorFragmentOp2ATI ColorFragme
 AlphaFragmentOp1ATI AlphaFragmentOp2ATI AlphaFragmentOp3ATI
 MapBufferRange FlushMappedBufferRange BindVertexArray DeleteVertexArrays GenVertexArrays
 PointSizePointerOES DrawTexsOES DrawTexiOES DrawTexxOES DrawTexfOES DrawTexsvOES DrawTexivOES
-DrawTexxvOES DrawTexfvOES QueryMatrixxOES ReleaseShaderCompiler ShaderBinary
+DrawTexxvOES DrawTexfvOES QueryMatrixxOES ReleaseShaderCompiler ShaderBinary ProgramBinary TexStorage2D ReadnPixels
 """.split()) | set(n for _, n, _ in FBO) | set(
     n for _, n, _ in GLSL if not n.startswith("Uniform") and n != "UseProgram")
 

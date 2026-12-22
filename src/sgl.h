@@ -297,6 +297,7 @@ typedef struct sgl_texture {
   GLfloat lod_bias;        /* OpenGL 1.4: GL_TEXTURE_LOD_BIAS of the texture */
   GLfloat max_anisotropy;  /* GL_TEXTURE_MAX_ANISOTROPY_EXT: 1 is no anisotropic filter */
   GLint crop[4];           /* GL_OES_draw_texture: the crop rectangle (u, v, width, height) */
+  GLint immutable_levels;  /* glTexStorage2D: the levels of an immutable texture, else 0 */
   GLboolean generate_mipmap; /* OpenGL 1.4: GL_GENERATE_MIPMAP */
   GLenum compare_mode, compare_func, depth_mode; /* OpenGL 1.4: depth textures */
   uint32_t palette[256];   /* GL_EXT_paletted_texture */
@@ -659,7 +660,8 @@ enum sgl_profile {
   SGL_PROFILE_GL,  /* OpenGL (sgl_create_context) */
   SGL_PROFILE_ES1, /* OpenGL ES 1.1 (sgl_create_es_context) */
   SGL_PROFILE_SC1, /* OpenGL SC 1.0 (sgl_create_sc_context) */
-  SGL_PROFILE_ES2  /* OpenGL ES 2.0 (sgl_create_es_context) */
+  SGL_PROFILE_ES2, /* OpenGL ES 2.0 (sgl_create_es_context) */
+  SGL_PROFILE_SC2  /* OpenGL SC 2.0 (sgl_create_sc_context) */
 };
 
 struct sgl_context {

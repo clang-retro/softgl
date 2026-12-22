@@ -109,7 +109,7 @@ static void test_palette(void) {
 /* Runs the tests on an OpenGL SC 1.0 context. */
 int main(void) {
   sgl_context *ctx = sgl_create_sc_context(NULL, 1);
-  check("no OpenGL SC 2.0 context yet", sgl_create_sc_context(NULL, 2) == NULL);
+  check("no OpenGL SC 3.0 context", sgl_create_sc_context(NULL, 3) == NULL);
   if (!ctx || !sgl_set_buffer(ctx, W, H, pixels, W) || !sgl_make_current(ctx)) {
     printf("FAIL: no context\n");
     return 1;
