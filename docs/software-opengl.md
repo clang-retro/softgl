@@ -547,7 +547,8 @@ The pipeline:
 - A vertex shader can read a texture (`GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS`
   is the number of texture units). A vertex has no neighbors, thus
   `texture2D` reads the base level, and `texture2DLod` reads the level
-  that it gets. The vertex and fragment shaders use the same units.
+  that it gets. A fragment shader can also use `texture2DLod` and the
+  other `Lod` functions, as in `GL_ARB_shader_texture_lod`. The vertex and fragment shaders use the same units.
 - `dFdx` and `dFdy` give the change of a value to the pixel at the
   right and to the pixel above. `fwidth(p)` is
   `abs(dFdx(p)) + abs(dFdy(p))`. When a fragment shader uses them, the
@@ -602,8 +603,8 @@ Limits:
 - A function cannot give an array. An array has no size from its
   largest index: a declaration needs a size or an initializer.
 - An array of samplers needs a constant index.
-- Each shader can use 128 temporary registers and 256 uniform
-  registers (1024 uniform components).
+- Each shader can use 128 temporary registers and 512 uniform
+  registers (2048 uniform components).
 - An array uniform has the name of the array, without `[0]`.
   `glGetUniformLocation` accepts the name and `name[i]`.
 - Each instruction of the interpreter takes approximately 10 to 15
