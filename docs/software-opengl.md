@@ -594,6 +594,49 @@ GLSL 1.20:
   nothing: softgl always gives the same result for the same
   computation, and it samples each varying at the center of the pixel.
 
+GLSL 1.30 (part 1):
+
+- `#version 130` is accepted. The words of GLSL 1.30 (`uint`, `in`,
+  `out`, `flat`, `switch` and the others) are names in a shader of
+  version 1.10 or 1.20.
+- `uint`, `uvec2`, `uvec3` and `uvec4`, and the `u` suffix of a
+  literal. An operation on `uint` wraps modulo 2^32. The constructors
+  convert between `int`, `uint`, `float` and `bool`.
+- The integer operators: `%`, `&`, `|`, `^`, `~`, `<<` and `>>`, and
+  their compound assignments. The two operands of `&`, `|`, `^` and
+  `%` have the same signedness. `>>` of an `int` keeps the sign.
+- `switch`, `case` and `default`, with fall through to the next label.
+  The expression is an `int` or a `uint`. Two labels cannot have the
+  same value. `break` stops the `switch`; `continue` goes to the loop
+  that contains the `switch`.
+- `in` and `out` in place of `attribute` and `varying`. A vertex
+  shader can have integer inputs and outputs. An integer output must
+  be `flat`.
+- `flat`, `smooth` and `noperspective`. A `flat` varying gets the
+  value of the provoking vertex: the last vertex of a primitive.
+  A `noperspective` varying is linear in window coordinates.
+- The outputs of a fragment shader: `out vec4 name;`.
+  `glBindFragDataLocation` gives an output a draw buffer before
+  `glLinkProgram`. Each output that has no location gets the first
+  draw buffer that is free, in the order of the declarations.
+  `glGetFragDataLocation` gives the draw buffer of an output, or -1.
+  A program cannot write `gl_FragColor` or `gl_FragData` and an `out`
+  variable.
+- `gl_VertexID` gives the index of the vertex in the arrays of
+  `glDrawArrays` and `glDrawElements`, and 0 for a vertex from
+  `glVertex`.
+- `glUniform1ui` to `glUniform4ui`, their `v` forms, and
+  `glGetUniformuiv`. `glGetActiveUniform` gives `GL_UNSIGNED_INT` to
+  `GL_UNSIGNED_INT_VEC4`. `glUniform*i` on a `uint` uniform gives
+  `GL_INVALID_OPERATION`.
+- A `precision` statement and the precision qualifiers change
+  nothing.
+
+The texture functions of GLSL 1.30 (`texture`, `texelFetch`,
+`textureSize` and the others), the integer samplers, the integer
+vertex attributes and `gl_ClipDistance` are not available yet.
+`glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.20` until they are.
+
 Limits:
 
 - A shader with derivatives takes approximately 4 times the time of
@@ -604,6 +647,12 @@ Limits:
 - A function cannot give an array. An array has no size from its
   largest index: a declaration needs a size or an initializer.
 - An array of samplers needs a constant index.
+- An `int` or a `uint` is a float value in the interpreter. Thus a
+  value is exact only from -2^24 to 2^24. The bit operators (`&`, `|`,
+  `^`, `~`, `<<`, `>>`) and `%` operate on 32 bits, but their result
+  is a float value again. A value that is not in the range of the type
+  changes to the nearest value of the range (for example, `int(3e9)`
+  gives 2147483647).
 - Each shader can use 128 temporary registers and 512 uniform
   registers (2048 uniform components).
 - An array uniform has the name of the array, without `[0]`.
@@ -1498,6 +1547,11 @@ values that OpenGL gives back:
   separate blend equations (also with `glPushAttrib`), `glDrawBuffers`
   (also its errors and a display list) and the core names of the
   generic vertex attributes. The output is `PASS softgl gl20`.
+- `tests/glsl130.c`: GLSL 1.30: `uint` and the integer operators,
+  `switch`, `flat` and `noperspective` varyings, the outputs of a
+  fragment shader into two draw buffers, `gl_VertexID`, the `uint`
+  uniforms, and the compile and link errors. The output is
+  `PASS softgl glsl130`.
 - `tests/glsl.c`: GLSL: the strings and the limits, the compile and
   link errors, the objects and their deletion, the uniforms (also
   arrays, structures and matrices), the varyings, the control flow,

@@ -67,6 +67,7 @@ typedef struct glsl_token {
   const char *text;           /* the text, for identifiers and numbers */
   double fval;                /* the value of TK_FLOATCONST */
   long ival;                  /* the value of TK_INTCONST and TK_BOOLCONST */
+  int is_uint;                /* GLSL 1.30: a TK_INTCONST with the suffix u */
   int noexpand;               /* a macro name that must not expand again */
   int space;                  /* a space or a comment came before it */
 } glsl_token;
@@ -82,7 +83,8 @@ glsl_token *glsl_preprocess(glsl_arena *a, const char *src, sgl_strbuf *log, int
 
 enum {
   B_VOID, B_BOOL, B_INT, B_FLOAT, B_SAMPLER, B_STRUCT,
-  B_ERROR   /* the type of an expression with an error */
+  B_ERROR,  /* the type of an expression with an error */
+  B_UINT    /* GLSL 1.30 */
 };
 
 typedef struct glsl_struct glsl_struct;
@@ -94,6 +96,8 @@ typedef struct glsl_type {
   unsigned char base, rows, cols;
   unsigned char sampler;      /* B_SAMPLER: the SGL_TT_ target */
   unsigned char shadow;       /* B_SAMPLER: a shadow sampler */
+  unsigned char sint;         /* B_SAMPLER (GLSL 1.30): B_INT for isampler, B_UINT for
+                               * usampler, else 0 */
   int array;
   glsl_struct *st;
 } glsl_type;
@@ -126,8 +130,12 @@ int glsl_components(const glsl_type *t);
 enum {
   Q_NONE, Q_CONST, Q_ATTRIBUTE, Q_UNIFORM, Q_VARYING, /* storage */
   Q_IN, Q_OUT, Q_INOUT,                                /* parameters */
-  Q_BUILTIN                                            /* a built-in variable */
+  Q_BUILTIN,                                           /* a built-in variable */
+  Q_FRAGOUT                                            /* GLSL 1.30: "out" of a fragment shader */
 };
+
+/* The interpolation of a varying (GLSL 1.30). */
+enum { INTERP_SMOOTH, INTERP_FLAT, INTERP_NOPERSPECTIVE };
 
 /* The kinds of symbols. */
 enum { SYM_VAR, SYM_FUNC, SYM_STRUCT };
@@ -153,6 +161,7 @@ struct glsl_symbol {
   int global;                 /* a variable at the outer level of a shader */
   int stage;                  /* the stage of the shader (0 vertex, 1 fragment) */
   int depth;                  /* the depth of its scope: 0 is the outer level */
+  int interp;                 /* a varying: INTERP_ */
   /* A constant variable with a known value. */
   int has_value;
   GLfloat *value;
@@ -194,7 +203,9 @@ enum {
   N_DO,         /* do b while (a) */
   N_FOR,        /* for (c; a; d) b */
   N_BREAK, N_CONTINUE, N_RETURN, N_DISCARD,
-  N_EMPTY
+  N_EMPTY,
+  N_SWITCH,     /* GLSL 1.30: switch (a) b; b is a block */
+  N_CASE        /* a label in the block of a switch: case a, or default (no a) */
 };
 
 struct glsl_node {
@@ -217,7 +228,7 @@ struct glsl_node {
 typedef struct glsl_unit {
   glsl_arena arena;
   int stage;                  /* 0: vertex, 1: fragment */
-  int version;                /* 100 (GLSL ES 1.00), 110 or 120 */
+  int version;                /* 100 (GLSL ES 1.00), 110, 120 or 130 */
   glsl_symbol *globals;       /* the outer symbols, the last declared first; the
                                * built-in symbols come after `builtins` */
   glsl_symbol *builtins;      /* the first built-in symbol in globals */
@@ -261,6 +272,7 @@ enum {
   BV_NONE,
   /* Vertex shader outputs. */
   BV_POSITION, BV_POINTSIZE, BV_CLIPVERTEX,
+  BV_VERTEXID, /* GLSL 1.30: an input of the vertex shader */
   /* Vertex shader attributes. */
   BV_VERTEX, BV_NORMAL, BV_COLOR_IN, BV_SECONDARYCOLOR_IN, BV_FOGCOORD,
   BV_MULTITEXCOORD0, /* to BV_MULTITEXCOORD0 + 7 */
@@ -320,6 +332,13 @@ typedef struct glsl_xfb_request {
   int separate;
 } glsl_xfb_request;
 
+/* The inputs of a link other than the shaders. */
+typedef struct glsl_link_opts {
+  const glsl_binding *attribs;    /* glBindAttribLocation */
+  const glsl_binding *fragdata;   /* glBindFragDataLocation (GLSL 1.30) */
+  const glsl_xfb_request *xfb;    /* glTransformFeedbackVaryings, or NULL */
+} glsl_link_opts;
+
 /* The result of a link. */
 typedef struct glsl_linked {
   sgl_program *prog[2];       /* the vertex and fragment programs, or NULL */
@@ -332,14 +351,17 @@ typedef struct glsl_linked {
    * request, and the buffer mode of the request. */
   sgl_xfb_varying *xfb;
   int nxfb, xfb_separate;
+  /* GLSL 1.30: the "out" variables of the fragment shader and their
+   * draw buffers (location). */
+  glsl_attrib *fragouts;
+  int nfragouts;
 } glsl_linked;
 
 /* Links the vertex shaders vs[0..nvs-1] and the fragment shaders
- * fs[0..nfs-1] with the attribute bindings b and the transform feedback
- * varyings xfb (or NULL). Gives 1 and fills out on success; gives 0 and
- * writes the log on failure. */
-int glsl_link(glsl_unit **vs, int nvs, glsl_unit **fs, int nfs, const glsl_binding *b,
-              const glsl_xfb_request *xfb, glsl_linked *out, sgl_strbuf *log);
+ * fs[0..nfs-1] with the options o. Gives 1 and fills out on success;
+ * gives 0 and writes the log on failure. */
+int glsl_link(glsl_unit **vs, int nvs, glsl_unit **fs, int nfs, const glsl_link_opts *o, glsl_linked *out,
+              sgl_strbuf *log);
 void glsl_linked_free(glsl_linked *l);
 
 /* shader.c: gives the GL type enum of a GLSL type (GL_FLOAT_VEC3 for a

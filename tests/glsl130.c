@@ -1,0 +1,357 @@
+/* glsl130.c - the tests of GLSL 1.30 in softgl: uint and the integer
+ * operators, switch, in and out, flat and noperspective varyings, the
+ * outputs of the fragment shader, gl_VertexID, the uint uniforms and
+ * the errors of the language.
+ *
+ *     glsl130 [prefix]
+ *
+ * With a prefix, each scene is also written as prefix-name.ppm.
+ *
+ * Part of clang-retro softgl, a software implementation of OpenGL.
+ * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+ */
+#include <GL/glext.h>
+
+#include "harness.h"
+#include "shaders.h"
+
+/* A vertex shader of GLSL 1.30 that gives the position of the vertex. */
+static const char vs_pos[] =
+    "#version 130\n"
+    "in vec4 pos;\n"
+    "void main() { gl_Position = pos; }\n";
+
+/* Draws a quad that covers the window, with attribute 0 as the
+ * position. */
+static void quad(void) {
+  glBegin(GL_QUADS);
+  glVertexAttrib2f(0, -1, -1);
+  glVertexAttrib2f(0, 1, -1);
+  glVertexAttrib2f(0, 1, 1);
+  glVertexAttrib2f(0, -1, 1);
+  glEnd();
+}
+
+/* Links vs_pos with the fragment shader fs, with "pos" at attribute
+ * 0. */
+static GLuint frag(const char *fs) {
+  GLuint p = glCreateProgram(), v = shader(GL_VERTEX_SHADER, vs_pos), f = shader(GL_FRAGMENT_SHADER, fs);
+  GLint ok = 0;
+  if (!v || !f) {
+    printf("FAIL: shader: %s\n", info);
+    failures++;
+    return 0;
+  }
+  glAttachShader(p, v);
+  glAttachShader(p, f);
+  glDeleteShader(v);
+  glDeleteShader(f);
+  glBindAttribLocation(p, 0, "pos");
+  glLinkProgram(p);
+  glGetProgramiv(p, GL_LINK_STATUS, &ok);
+  if (!ok) {
+    glGetProgramInfoLog(p, sizeof info, NULL, info);
+    printf("FAIL: link: %s\n", info);
+    failures++;
+    return 0;
+  }
+  return p;
+}
+
+/* Tests uint, the integer operators and the conversions: the shader
+ * sets one bit of the red channel for each result that is not correct,
+ * and green when all are correct. */
+static void test_integers(void) {
+  static const char fs[] =
+      "#version 130\n"
+      "uniform uint u;\n"
+      "uniform int s;\n"
+      "out vec4 color;\n"
+      "void main() {\n"
+      "  int bad = 0;\n"
+      "  if ((u & 0xF0u) != 0xA0u) bad |= 1;\n"
+      "  if (((u >> 4) | 1u) != 11u) bad |= 2;\n"
+      "  if (-7 % 3 != -1 || 7 % -3 != 1) bad |= 4;\n"
+      "  if ((s << 2) != 12 || (-16 >> 2) != -4) bad |= 8;\n"
+      "  if ((~0u >> 28) != 15u || ~5 != -6) bad |= 16;\n"
+      "  uint w = 0u - 1u;\n"
+      "  if (w != 0xFFFFFFFFu || uint(-1) != w || int(7u) != 7) bad |= 32;\n"
+      "  uint x = 6u; x ^= 3u; x <<= 1u; x %= 5u;\n"
+      "  if (x != 0u || (u ^ u) != 0u) bad |= 64;\n"
+      "  if (uint(3.9) != 3u || float(7u) != 7.0 || 5u / 2u != 2u) bad |= 128;\n"
+      "  color = bad == 0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(float(bad) / 255.0, 0.0, 0.0, 1.0);\n"
+      "}\n";
+  GLuint p;
+  GLuint got = 0;
+  GLint size = 0;
+  GLenum type = 0;
+  char name[16];
+  GLuint i;
+  int found;
+  reset();
+  if (!(p = frag(fs))) return;
+  glUseProgram(p);
+  glUniform1ui(glGetUniformLocation(p, "u"), 0xABu);
+  glUniform1i(glGetUniformLocation(p, "s"), 3);
+  glUniform1i(glGetUniformLocation(p, "u"), 1);
+  check("glUniform1i of a uint", glGetError() == GL_INVALID_OPERATION);
+  glGetUniformuiv(p, glGetUniformLocation(p, "u"), &got);
+  check("glGetUniformuiv", got == 0xABu);
+  /* Find "u" in the active uniforms and check its type. */
+  for (i = 0, found = 0; i < 2; i++) {
+    glGetActiveUniform(p, i, sizeof name, NULL, &size, &type, name);
+    if (!strcmp(name, "u")) found = type == GL_UNSIGNED_INT;
+  }
+  check("the type of a uint uniform", found);
+  quad();
+  glUseProgram(0);
+  dump("integers");
+  expect("the integer operators", 32, 32, 0x00FF00, 0);
+  glDeleteProgram(p);
+}
+
+/* Tests switch: fall through, default, break, and continue in a loop. */
+static void test_switch(void) {
+  static const char fs[] =
+      "#version 130\n"
+      "out vec4 color;\n"
+      "int f(int k) {\n"
+      "  int r = 0;\n"
+      "  switch (k) {\n"
+      "    case 0: r += 1;\n"
+      "    case 1: r += 10; break;\n"
+      "    case 5: { r = 50; break; }\n"
+      "    default: r = -1;\n"
+      "  }\n"
+      "  return r;\n"
+      "}\n"
+      "void main() {\n"
+      "  int sum = 0;\n"
+      "  for (int i = 0; i < 4; i++) {\n"
+      "    switch (uint(i)) { case 2u: continue; default: sum += i; }\n"
+      "  }\n"
+      "  bool ok = f(0) == 11 && f(1) == 10 && f(5) == 50 && f(9) == -1 && sum == 4;\n"
+      "  color = ok ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);\n"
+      "}\n";
+  GLuint p;
+  reset();
+  if (!(p = frag(fs))) return;
+  glUseProgram(p);
+  quad();
+  glUseProgram(0);
+  expect("switch", 32, 32, 0x00FF00, 0);
+  glDeleteProgram(p);
+}
+
+/* Tests a flat int varying (the provoking vertex is the last vertex of
+ * a triangle) and a noperspective varying against a smooth one, with
+ * a w of 1 on the left and 4 on the right. */
+static void test_interpolation(void) {
+  static const char vs[] =
+      "#version 130\n"
+      "in vec4 pos;\n"
+      "in float k;\n"
+      "flat out int id;\n"
+      "noperspective out float np;\n"
+      "out float sm;\n"
+      "void main() {\n"
+      "  float w = pos.x < 0.0 ? 1.0 : 4.0;\n"
+      "  gl_Position = vec4(pos.xy * w, 0.0, w);\n"
+      "  id = int(k);\n"
+      "  np = pos.x < 0.0 ? 0.0 : 1.0;\n"
+      "  sm = np;\n"
+      "}\n";
+  static const char fs[] =
+      "#version 130\n"
+      "flat in int id;\n"
+      "noperspective in float np;\n"
+      "in float sm;\n"
+      "out vec4 color;\n"
+      "void main() { color = vec4(float(id) / 255.0, np, sm, 1.0); }\n";
+  GLuint p, v, f;
+  GLint ok = 0;
+  int i;
+  reset();
+  p = glCreateProgram();
+  v = shader(GL_VERTEX_SHADER, vs);
+  f = shader(GL_FRAGMENT_SHADER, fs);
+  if (!v || !f) {
+    printf("FAIL: shader: %s\n", info);
+    failures++;
+    return;
+  }
+  glAttachShader(p, v);
+  glAttachShader(p, f);
+  glBindAttribLocation(p, 0, "pos");
+  glBindAttribLocation(p, 1, "k");
+  glLinkProgram(p);
+  glGetProgramiv(p, GL_LINK_STATUS, &ok);
+  check("a program with flat and noperspective varyings links", ok);
+  glUseProgram(p);
+  glBegin(GL_TRIANGLES);
+  for (i = 0; i < 2; i++) {
+    /* Two triangles that cover the window; the last vertex gives id. */
+    static const GLfloat xy[2][3][2] = {{{-1, -1}, {1, -1}, {1, 1}}, {{-1, -1}, {1, 1}, {-1, 1}}};
+    int k;
+    for (k = 0; k < 3; k++) {
+      glVertexAttrib1f(1, (GLfloat)(10 + 40 * i + k));
+      glVertexAttrib2fv(0, xy[i][k]);
+    }
+  }
+  glEnd();
+  glUseProgram(0);
+  dump("interpolation");
+  /* The lower right triangle has id 12, the upper left 52. */
+  check("a flat varying of the first triangle", (at(56, 8) >> 16) == 12);
+  check("a flat varying of the second triangle", (at(8, 56) >> 16) == 52);
+  /* At the center of the window, noperspective is 0.5 and smooth is
+   * near 0.2 (1/w weights of 1 and 1/4). */
+  check("noperspective", ((at(32, 32) >> 8) & 0xFF) >= 126 && ((at(32, 32) >> 8) & 0xFF) <= 130);
+  check("smooth is perspective", (at(32, 32) & 0xFF) < 70);
+  glDeleteShader(v);
+  glDeleteShader(f);
+  glDeleteProgram(p);
+}
+
+/* Tests the outputs of the fragment shader: glBindFragDataLocation,
+ * glGetFragDataLocation and two draw buffers. */
+static void test_fragouts(void) {
+  static const char fs[] =
+      "#version 130\n"
+      "out vec4 first;\n"
+      "out vec4 second;\n"
+      "void main() { first = vec4(1.0, 0.0, 0.0, 1.0); second = vec4(0.0, 0.0, 1.0, 1.0); }\n";
+  static const GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+  GLuint p = glCreateProgram(), v = shader(GL_VERTEX_SHADER, vs_pos), f = shader(GL_FRAGMENT_SHADER, fs);
+  GLuint fb, rb[2];
+  GLubyte px[2][4];
+  reset();
+  glAttachShader(p, v);
+  glAttachShader(p, f);
+  glDeleteShader(v);
+  glDeleteShader(f);
+  glBindAttribLocation(p, 0, "pos");
+  glBindFragDataLocation(p, 0, "second");
+  glLinkProgram(p);
+  check("glGetFragDataLocation of a bound output", glGetFragDataLocation(p, "second") == 0);
+  check("glGetFragDataLocation of the other output", glGetFragDataLocation(p, "first") == 1);
+  check("glGetFragDataLocation of no output", glGetFragDataLocation(p, "nothing") == -1);
+  glBindFragDataLocation(p, 0, "gl_FragColor");
+  check("glBindFragDataLocation of gl_", glGetError() == GL_INVALID_OPERATION);
+  glGenFramebuffers(1, &fb);
+  glGenRenderbuffers(2, rb);
+  glBindFramebuffer(GL_FRAMEBUFFER, fb);
+  glBindRenderbuffer(GL_RENDERBUFFER, rb[0]);
+  glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, 4, 4);
+  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[0]);
+  glBindRenderbuffer(GL_RENDERBUFFER, rb[1]);
+  glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, 4, 4);
+  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_RENDERBUFFER, rb[1]);
+  glDrawBuffers(2, bufs);
+  glViewport(0, 0, 4, 4);
+  glUseProgram(p);
+  quad();
+  glUseProgram(0);
+  glReadBuffer(GL_COLOR_ATTACHMENT0);
+  glReadPixels(1, 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px[0]);
+  glReadBuffer(GL_COLOR_ATTACHMENT1);
+  glReadPixels(1, 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px[1]);
+  check("the output bound to draw buffer 0", px[0][0] == 0 && px[0][2] == 255);
+  check("the output in draw buffer 1", px[1][0] == 255 && px[1][2] == 0);
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  glDeleteFramebuffers(1, &fb);
+  glDeleteRenderbuffers(2, rb);
+  glDeleteProgram(p);
+}
+
+/* Tests gl_VertexID: 4 points of glDrawArrays from element 2, each with
+ * the gray of its index. */
+static void test_vertex_id(void) {
+  static const char vs[] =
+      "#version 130\n"
+      "flat out int id;\n"
+      "void main() {\n"
+      "  gl_Position = vec4(-0.875 + 0.25 * float(gl_VertexID), 0.0, 0.0, 1.0);\n"
+      "  id = gl_VertexID;\n"
+      "}\n";
+  static const char fs[] =
+      "#version 130\n"
+      "flat in int id;\n"
+      "out vec4 color;\n"
+      "void main() { color = vec4(vec3(float(id) * 40.0 / 255.0), 1.0); }\n";
+  static GLfloat dummy[8][2];
+  GLuint p;
+  int i, ok = 1;
+  reset();
+  if (!(p = program(vs, fs))) return;
+  glUseProgram(p);
+  glVertexPointer(2, GL_FLOAT, 0, dummy);
+  glEnableClientState(GL_VERTEX_ARRAY);
+  glPointSize(3);
+  glDrawArrays(GL_POINTS, 2, 4);
+  glDisableClientState(GL_VERTEX_ARRAY);
+  glPointSize(1);
+  glUseProgram(0);
+  dump("vertexid");
+  for (i = 2; i < 6; i++) {
+    int x = (int)((0.0625f + 0.125f * (GLfloat)i) * W);
+    ok &= (at(x, 32) & 0xFF) == (uint32_t)(i * 40);
+  }
+  check("gl_VertexID", ok);
+  glDeleteProgram(p);
+}
+
+/* Tests the errors of GLSL 1.30, and that its words are names in GLSL
+ * 1.20. */
+static void test_errors(void) {
+  static const char *const bad[] = {
+      "#version 130\nout int v; void main() {}",                      /* int output of the vertex: not flat */
+      "#version 120\nvoid main() { uint x = 1u; }",                   /* uint literal in 1.20 */
+      "#version 120\nvoid main() { int x = 1 & 2; }",                 /* bit operator in 1.20 */
+      "#version 130\nvoid main() { float x = 1.0 % 2.0; }",           /* % of float */
+      "#version 130\nvoid main() { uint x = 1u & 2; }",               /* & of uint and int */
+      "#version 130\nvoid main() { switch (1.0) { default: break; } }", /* float switch */
+      "#version 130\nvoid main() { switch (1) { case 1: case 1: break; } }", /* two labels */
+      "#version 130\nvoid main() { switch (1) { int x; case 1: break; } }",  /* before a label */
+      "#version 130\nint uint;",                                      /* a word of 1.30 */
+  };
+  static const char *const good[] = {
+      "#version 120\nint uint; void main() {}",                      /* a name in 1.20 */
+      "#version 130\nprecision mediump float; void main() { int x = 0xFF; x >>= 4; }",
+  };
+  size_t i;
+  for (i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+    char what[64];
+    GLuint s = shader(GL_VERTEX_SHADER, bad[i]);
+    snprintf(what, sizeof what, "GLSL 1.30 compile error %d", (int)i);
+    check(what, s == 0);
+    if (s) glDeleteShader(s);
+  }
+  for (i = 0; i < sizeof good / sizeof good[0]; i++) {
+    char what[64];
+    GLuint s = shader(GL_VERTEX_SHADER, good[i]);
+    snprintf(what, sizeof what, "GLSL 1.30 shader %d compiles", (int)i);
+    if (!s) printf("%s\n", info);
+    check(what, s != 0);
+    if (s) glDeleteShader(s);
+  }
+  /* gl_FragColor and an "out" variable in one program. */
+  check("gl_FragColor and an out variable",
+        program_q(NULL, "#version 130\nout vec4 c; void main() { c = vec4(1.0); gl_FragColor = c; }", 1) == 0);
+}
+
+int main(int argc, char **argv) {
+  sgl_context *ctx;
+  if (argc > 1) prefix = argv[1];
+  ctx = make_context(0);
+  test_integers();
+  test_switch();
+  test_interpolation();
+  test_fragouts();
+  test_vertex_id();
+  test_errors();
+  sgl_destroy_context(ctx);
+  if (failures) return 1;
+  printf("PASS softgl glsl130\n");
+  return 0;
+}

@@ -1979,6 +1979,8 @@ typedef struct fpstate {
   fptex tex[SGL_MAX_TEXTURE_UNITS][SGL_TT_COUNT];
   int derivs;                   /* the program has dFdx or dFdy */
   int data_out;                 /* the program writes gl_FragData[1] and more */
+  /* GLSL 1.30: the inputs (bits) that are flat or noperspective. */
+  unsigned flat, noper;
 } fpstate;
 
 /* Gives the texture object of unit u for a texture target (SGL_TT_) of
@@ -2130,6 +2132,9 @@ static int fp_setup(fpstate *s, sgl_context *c) {
   for (k = 0; k < SGL_FP_INPUTS; k++)
     if (sgl_program_reads(c->fp, k)) s->reads |= 1u << k;
   if (s->fog_mode) s->reads |= 1u << SGL_FP_IN_FOGC;
+  sgl_program_interp(c->fp, &s->flat, &s->noper);
+  s->flat <<= SGL_FP_IN_VAR0;
+  s->noper <<= SGL_FP_IN_VAR0;
   for (u = 0; u < SGL_MAX_TEXTURE_UNITS; u++) {
     for (k = 0; k < SGL_TT_COUNT; k++) s->tex[u][k].state = 0;
     for (k = 0; k < 6; k++) s->grad[u][k] = 0.0f;
@@ -2155,6 +2160,15 @@ static void fp_vertex_inputs(const sgl_context *c, const sgl_vertex *v, int side
   in[SGL_FP_IN_FACE][3] = 1.0f;
   in[SGL_FP_IN_PNTC][0] = in[SGL_FP_IN_PNTC][1] = in[SGL_FP_IN_PNTC][2] = 0.0f;
   in[SGL_FP_IN_PNTC][3] = 1.0f;
+}
+
+/* GLSL 1.30: sets the flat varyings of the inputs in of a vertex to the
+ * values of the provoking vertex. */
+static void fp_flat_inputs(const fpstate *s, const sgl_context *c, GLfloat (*in)[4]) {
+  int k;
+  if (!s->flat || !c->prov_vertex) return;
+  for (k = 0; k < SGL_MAX_VARYINGS; k++)
+    if (s->flat & (1u << (SGL_FP_IN_VAR0 + k))) memcpy(in[SGL_FP_IN_VAR0 + k], c->prov_vertex->var[k], 16);
 }
 
 /* Runs the fragment program for the fragment at x, y with window z z
@@ -2266,8 +2280,10 @@ static GLfloat fp_tri_at(const fpstate *s, const sgl_vertex *const v[3], GLfloat
   in[SGL_FP_IN_WPOS][2] = z;
   in[SGL_FP_IN_WPOS][3] = sum;
   for (r = 1; r < SGL_FP_INPUTS; r++) {
+    /* GLSL 1.30: a noperspective varying uses the window weights. */
+    const GLfloat *wr = s->noper & (1u << r) ? b : w;
     if (!(s->reads & (1u << r))) continue;
-    for (k = 0; k < 4; k++) in[r][k] = w[0] * vin[0][r][k] + w[1] * vin[1][r][k] + w[2] * vin[2][r][k];
+    for (k = 0; k < 4; k++) in[r][k] = wr[0] * vin[0][r][k] + wr[1] * vin[1][r][k] + wr[2] * vin[2][r][k];
   }
   return z;
 }
@@ -2296,7 +2312,10 @@ static void fp_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b
     area = -area;
   }
   inv = 1.0f / area;
-  for (i = 0; i < 3; i++) fp_vertex_inputs(c, v[i], side, flat, vin[i]);
+  for (i = 0; i < 3; i++) {
+    fp_vertex_inputs(c, v[i], side, flat, vin[i]);
+    fp_flat_inputs(&s, c, vin[i]);
+  }
   tl[0] = top_left(v[1]->win, v[2]->win);
   tl[1] = top_left(v[2]->win, v[0]->win);
   tl[2] = top_left(v[0]->win, v[1]->win);
@@ -2415,7 +2434,10 @@ static void fp_line_at(const fpstate *s, const sgl_vertex *a, const sgl_vertex *
   }
   for (r = 1; r < SGL_FP_INPUTS; r++) {
     if (!(s->reads & (1u << r))) continue;
-    for (k = 0; k < 4; k++) in[r][k] = wa * va[r][k] + wb * vb[r][k];
+    if (s->noper & (1u << r))
+      for (k = 0; k < 4; k++) in[r][k] = (1.0f - u) * va[r][k] + u * vb[r][k];
+    else
+      for (k = 0; k < 4; k++) in[r][k] = wa * va[r][k] + wb * vb[r][k];
   }
 }
 
@@ -2460,6 +2482,8 @@ static void fp_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, in
   s.f.stipple = 0;
   fp_vertex_inputs(c, a, side, flat, va);
   fp_vertex_inputs(c, b, side, flat, vb);
+  fp_flat_inputs(&s, c, va);
+  fp_flat_inputs(&s, c, vb);
   if (c->a.enabled[SGL_LINE_SMOOTH] || s.f.ms_cov) {
     aa_shape sh;
     fp_aa p;

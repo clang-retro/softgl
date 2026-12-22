@@ -1724,9 +1724,72 @@ static inline GLfloat ex2(GLfloat x) { return (GLfloat)pow(2.0, (double)x); }
 /* Gives the logarithm of base 2 of x. */
 static inline GLfloat lg2(GLfloat x) { return x > 0.0f ? (GLfloat)(log((double)x) * 1.4426950408889634) : -HUGE_VALF; }
 
+/* Gives the int32 of an int value v (a float), clamped. */
+static int32_t to_i32(GLfloat v) {
+  if (!(v > -2147483648.0f)) return v != v ? 0 : INT32_MIN;
+  return v >= 2147483647.0f ? INT32_MAX : (int32_t)v;
+}
+
+/* Gives the uint32 of a uint value v (a float), clamped. */
+static uint32_t to_u32(GLfloat v) {
+  if (!(v > 0.0f)) return 0;
+  return v >= 4294967295.0f ? 0xFFFFFFFFu : (uint32_t)v;
+}
+
+/* Gives the integer function fn (FN_AND to FN_UREM, FN_NOT or FN_UNOT)
+ * of a and b, values of int or uint. The operations are on 32 bits. */
+static GLfloat int_function(int fn, GLfloat a, GLfloat b) {
+  int is_u = fn >= FN_UAND || fn == FN_UNOT;
+  uint32_t x = is_u ? to_u32(a) : (uint32_t)to_i32(a), y = is_u ? to_u32(b) : (uint32_t)to_i32(b), r;
+  int base = is_u && fn != FN_UNOT ? fn - (FN_UAND - FN_AND) : fn;
+  switch (base) {
+    case FN_NOT: case FN_UNOT: r = ~x; break;
+    case FN_AND: r = x & y; break;
+    case FN_OR: r = x | y; break;
+    case FN_XOR: r = x ^ y; break;
+    case FN_SHL: r = x << (y & 31u); break;
+    case FN_SHR:
+      /* An int shifts in the sign bit. */
+      r = is_u || !(x & 0x80000000u) ? x >> (y & 31u) : ~(~x >> (y & 31u));
+      break;
+    default: /* FN_REM: the sign of an int remainder is the sign of a */
+      if (y == 0) {
+        r = 0;
+      } else if (is_u) {
+        r = x % y;
+      } else {
+        int32_t sx = (int32_t)x, sy = (int32_t)y;
+        r = sy == -1 ? 0u : (uint32_t)(sx % sy);
+      }
+      break;
+  }
+  return is_u ? (GLfloat)r : (GLfloat)(int32_t)r;
+}
+
+/* Gives x rounded to the nearest integer; a half goes to the even one. */
+static GLfloat round_even(GLfloat x) {
+  GLfloat f = floorf(x), d = x - f;
+  if (d > 0.5f || (d == 0.5f && fmodf(f, 2.0f) != 0.0f)) f += 1.0f;
+  return f;
+}
+
 /* Gives function fn (FN_) of a and b. */
 static GLfloat function(int fn, GLfloat a, GLfloat b) {
   switch (fn) {
+    case FN_SINH: return sinhf(a);
+    case FN_COSH: return coshf(a);
+    case FN_TANH: return tanhf(a);
+    case FN_ASINH: return (GLfloat)log((double)a + sqrt((double)a * a + 1.0));
+    case FN_ACOSH: return a >= 1.0f ? (GLfloat)log((double)a + sqrt((double)a * a - 1.0)) : 0.0f;
+    case FN_ATANH: return a > -1.0f && a < 1.0f ? (GLfloat)(0.5 * log((1.0 + a) / (1.0 - a))) : 0.0f;
+    case FN_ROUND: return a < 0.0f ? -floorf(-a + 0.5f) : floorf(a + 0.5f);
+    case FN_ROUNDEVEN: return round_even(a);
+    case FN_ISNAN: return a != a ? 1.0f : 0.0f;
+    case FN_ISINF: return a == HUGE_VALF || a == -HUGE_VALF ? 1.0f : 0.0f;
+    case FN_UWRAP: return a < 0.0f || a >= 4294967296.0f ? a - 4294967296.0f * floorf(a / 4294967296.0f) : a;
+    case FN_ITOU: return a < 0.0f ? a + 4294967296.0f : a;
+    case FN_UTOI: return a >= 2147483648.0f ? a - 4294967296.0f : a;
+    case FN_NOT: case FN_UNOT: return int_function(fn, a, b);
     case FN_TAN: return tanf(a);
     case FN_ASIN: return asinf(a < -1.0f ? -1.0f : a > 1.0f ? 1.0f : a);
     case FN_ACOS: return acosf(a < -1.0f ? -1.0f : a > 1.0f ? 1.0f : a);
@@ -1745,9 +1808,14 @@ static GLfloat function(int fn, GLfloat a, GLfloat b) {
     case FN_RCP: return a != 0.0f ? 1.0f / a : HUGE_VALF;
     case FN_ATAN2: return atan2f(a, b);
     case FN_POW: return (GLfloat)pow((double)a, (double)b);
-    default: /* FN_MOD */ return b != 0.0f ? a - b * floorf(a / b) : 0.0f;
+    case FN_MOD: return b != 0.0f ? a - b * floorf(a / b) : 0.0f;
+    default: return int_function(fn, a, b);
   }
 }
+
+/* Gives function fn (FN_) of a and b, for the constants of the GLSL
+ * compiler (see progir.h). */
+GLfloat sgl_fn_eval(int fn, GLfloat a, GLfloat b) { return function(fn, a, b); }
 
 /* Gives a hash of the lattice point p (n coordinates) and seed: a value
  * from 0 to 2^32 - 1. */
@@ -2605,6 +2673,14 @@ void sgl_program_inputs(sgl_context *c, const GLfloat obj[4], GLfloat (*in)[4]) 
   for (i = 0; i < SGL_MAX_VERTEX_ATTRIBS; i++)
     if (c->vp->inputs & (1u << i)) current_attrib(c, i, in[i]);
   memcpy(in[SGL_VP_IN_POS], obj, 16);
+  in[SGL_VP_IN_VERTEXID][0] = (GLfloat)c->vertex_id;
+}
+
+/* GLSL 1.30: gives the varying slots of fragment program p that are
+ * flat and noperspective (bits from slot 0). */
+void sgl_program_interp(const sgl_program *p, unsigned *flat, unsigned *noperspective) {
+  *flat = p ? p->var_flat : 0u;
+  *noperspective = p ? p->var_noperspective : 0u;
 }
 
 /* glVertexAttribPointerARB: sets the array of a generic attribute. */

@@ -56,7 +56,7 @@ int glsl_components(const glsl_type *t) {
 /* Tells if the types a and b are the same. */
 int glsl_same_type(const glsl_type *a, const glsl_type *b) {
   if (a->base != b->base || a->rows != b->rows || a->cols != b->cols || a->array != b->array) return 0;
-  if (a->base == B_SAMPLER) return a->sampler == b->sampler && a->shadow == b->shadow;
+  if (a->base == B_SAMPLER) return a->sampler == b->sampler && a->shadow == b->shadow && a->sint == b->sint;
   if (a->base == B_STRUCT) return a->st == b->st;
   return 1;
 }
@@ -66,12 +66,14 @@ void glsl_type_name(const glsl_type *t, char *buf, size_t n) {
   static const char *const samplers[] = {"sampler1D",     "sampler2D",      "sampler3D",     "samplerCube",
                                          "sampler2DRect", "sampler1DArray", "sampler2DArray"};
   char base[64];
+  const char *pre = t->sint == B_INT ? "i" : t->sint == B_UINT ? "u" : "";
   switch (t->base) {
     case B_VOID: strcpy(base, "void"); break;
     case B_ERROR: strcpy(base, "<error>"); break;
     case B_STRUCT: snprintf(base, sizeof base, "%s", t->st->name); break;
     case B_SAMPLER:
-      snprintf(base, sizeof base, "%s%s", samplers[t->sampler < SGL_TT_COUNT ? t->sampler : 0], t->shadow ? "Shadow" : "");
+      snprintf(base, sizeof base, "%s%s%s", pre, samplers[t->sampler < SGL_TT_COUNT ? t->sampler : 0],
+               t->shadow ? "Shadow" : "");
       break;
     default:
       if (t->cols > 1 && t->cols == t->rows)
@@ -79,9 +81,10 @@ void glsl_type_name(const glsl_type *t, char *buf, size_t n) {
       else if (t->cols > 1) /* GLSL 1.20: matCxR, C columns of R rows */
         snprintf(base, sizeof base, "mat%dx%d", t->cols, t->rows);
       else if (t->rows > 1)
-        snprintf(base, sizeof base, "%svec%d", t->base == B_BOOL ? "b" : t->base == B_INT ? "i" : "", t->rows);
+        snprintf(base, sizeof base, "%svec%d",
+                 t->base == B_BOOL ? "b" : t->base == B_INT ? "i" : t->base == B_UINT ? "u" : "", t->rows);
       else
-        strcpy(base, t->base == B_BOOL ? "bool" : t->base == B_INT ? "int" : "float");
+        strcpy(base, t->base == B_BOOL ? "bool" : t->base == B_INT ? "int" : t->base == B_UINT ? "uint" : "float");
       break;
   }
   if (t->array)
@@ -95,9 +98,14 @@ static int is_scalar(const glsl_type *t, int base) {
   return t->base == base && t->rows == 1 && t->cols == 1 && !t->array;
 }
 
-/* Tells if t is a scalar, a vector or a matrix of int or float. */
+/* Tells if t is a scalar, a vector or a matrix of int, uint or float. */
 static int is_numeric(const glsl_type *t) {
-  return (t->base == B_INT || t->base == B_FLOAT) && !t->array;
+  return (t->base == B_INT || t->base == B_UINT || t->base == B_FLOAT) && !t->array;
+}
+
+/* Tells if t is a scalar or a vector of int or uint (GLSL 1.30). */
+static int is_integer(const glsl_type *t) {
+  return (t->base == B_INT || t->base == B_UINT) && !t->array && t->cols == 1;
 }
 
 /* ---- The parser ---- */
@@ -117,6 +125,8 @@ typedef struct parser {
   glsl_symbol *func;          /* the function being defined */
   int loops;                  /* the loops around the statement */
   glsl_node *inits_tail;
+  int interp;                 /* the INTERP_ of the declaration that is parsed */
+  int switches;               /* the switch statements around the statement */
 } parser;
 
 /* Writes an error at line. */
@@ -238,6 +248,12 @@ static const char *const keywords[] = {
     "mat2x2", "mat2x3", "mat2x4", "mat3x2", "mat3x3", "mat3x4", "mat4x2", "mat4x3", "mat4x4", "invariant",
     "centroid", NULL};
 
+/* The words that GLSL 1.30 adds (the sampler types are found by
+ * basic_type). */
+static const char *const keywords130[] = {"uint", "uvec2", "uvec3", "uvec4", "switch", "case", "default", "flat",
+                                          "smooth", "noperspective", "lowp", "mediump", "highp", "precision",
+                                          NULL};
+
 /* Tells if name is a word of list. */
 static int in_list(const char *const *list, const char *name) {
   int i;
@@ -246,9 +262,12 @@ static int in_list(const char *const *list, const char *name) {
   return 0;
 }
 
+static glsl_type basic_type(const char *w, int version);
+
 /* Checks that name can be the name of a new symbol at line. */
 static int check_name(parser *p, const char *name, int line) {
-  if (in_list(keywords, name) || in_list(reserved, name)) {
+  if (in_list(keywords, name) || in_list(reserved, name) ||
+      (p->u->version >= 130 && (in_list(keywords130, name) || basic_type(name, 130).rows))) {
     error(p, line, "'%s' is a reserved word", name);
     return 0;
   }
@@ -278,10 +297,16 @@ static glsl_node *mk_const(parser *p, int line, glsl_type t, const GLfloat *v) {
   return n;
 }
 
-/* Gives the value of a component of type base from a float: an int is
- * cut toward 0, a bool is 1 or 0. */
-static GLfloat convert(int base, GLfloat v) {
-  if (base == B_INT) return v < 0.0f ? ceilf(v) : floorf(v);
+/* Gives the value of a component of type base from a value of type
+ * from: an int or a uint is cut toward 0, a bool is 1 or 0, and an int
+ * and a uint keep their bits (GLSL 1.30). */
+static GLfloat convert(int base, int from, GLfloat v) {
+  if (base == B_INT || base == B_UINT) {
+    v = v < 0.0f ? ceilf(v) : floorf(v);
+    if (base == B_UINT && from == B_INT) return sgl_fn_eval(FN_ITOU, v, 0.0f);
+    if (base == B_INT && from == B_UINT) return sgl_fn_eval(FN_UTOI, v, 0.0f);
+    return v;
+  }
   if (base == B_BOOL) return v != 0.0f ? 1.0f : 0.0f;
   return v;
 }
@@ -311,10 +336,12 @@ static glsl_node *parse_assign(parser *p);
 static glsl_node *parse_cond(parser *p);
 static glsl_node *parse_statement(parser *p);
 static glsl_node *parse_block(parser *p, int new_scope);
+static void append_statement(glsl_node *b, glsl_node **tail, glsl_node *s);
 
-/* Gives the basic type named by word, or a type of base B_VOID with
+/* Gives the basic type named by word in a shader of version (the types
+ * of GLSL 1.30 only from version 130), or a type of base B_VOID with
  * rows 0 when it is not a type name. */
-static glsl_type basic_type(const char *w) {
+static glsl_type basic_type(const char *w, int version) {
   static const struct {
     const char *name;
     int base, rows, cols, sampler, shadow;
@@ -335,6 +362,16 @@ static glsl_type basic_type(const char *w) {
       {"mat3x2", B_FLOAT, 2, 3, 0, 0}, {"mat3x3", B_FLOAT, 3, 3, 0, 0}, {"mat3x4", B_FLOAT, 4, 3, 0, 0},
       {"mat4x2", B_FLOAT, 2, 4, 0, 0}, {"mat4x3", B_FLOAT, 3, 4, 0, 0}, {"mat4x4", B_FLOAT, 4, 4, 0, 0},
   };
+  /* GLSL 1.30: the unsigned types, and the samplers of the integer
+   * textures (prefix i or u) and of the shadow arrays and cube maps. */
+  static const struct {
+    const char *name;
+    int sampler, shadow;
+  } samplers130[] = {
+      {"sampler1D", SGL_TT_1D, 0},           {"sampler2D", SGL_TT_2D, 0},
+      {"sampler3D", SGL_TT_3D, 0},           {"samplerCube", SGL_TT_CUBE, 0},
+      {"sampler1DArray", SGL_TT_1D_ARRAY, 0}, {"sampler2DArray", SGL_TT_2D_ARRAY, 0},
+  };
   size_t i;
   glsl_type t = mk_type(B_VOID, 0, 0);
   for (i = 0; i < sizeof types / sizeof types[0]; i++)
@@ -342,8 +379,26 @@ static glsl_type basic_type(const char *w) {
       t = mk_type(types[i].base, types[i].rows, types[i].cols);
       t.sampler = (unsigned char)types[i].sampler;
       t.shadow = (unsigned char)types[i].shadow;
-      break;
+      return t;
     }
+  if (version < 130) return t;
+  if (strcmp(w, "uint") == 0) return mk_type(B_UINT, 1, 1);
+  if (strncmp(w, "uvec", 4) == 0 && w[4] >= '2' && w[4] <= '4' && !w[5]) return mk_type(B_UINT, w[4] - '0', 1);
+  if (strcmp(w, "sampler1DArrayShadow") == 0 || strcmp(w, "sampler2DArrayShadow") == 0 ||
+      strcmp(w, "samplerCubeShadow") == 0) {
+    t = mk_type(B_SAMPLER, 1, 1);
+    t.sampler = w[7] == 'C' ? SGL_TT_CUBE : w[7] == '1' ? SGL_TT_1D_ARRAY : SGL_TT_2D_ARRAY;
+    t.shadow = 1;
+    return t;
+  }
+  if (w[0] == 'i' || w[0] == 'u')
+    for (i = 0; i < sizeof samplers130 / sizeof samplers130[0]; i++)
+      if (strcmp(w + 1, samplers130[i].name) == 0) {
+        t = mk_type(B_SAMPLER, 1, 1);
+        t.sampler = (unsigned char)samplers130[i].sampler;
+        t.sint = (unsigned char)(w[0] == 'i' ? B_INT : B_UINT);
+        return t;
+      }
   return t;
 }
 
@@ -353,7 +408,7 @@ static int at_type(parser *p) {
   glsl_token *t = peek(p);
   glsl_symbol *s;
   if (t->kind != TK_IDENT) return 0;
-  if (basic_type(t->text).rows) return 1;
+  if (basic_type(t->text, p->u->version).rows) return 1;
   if (strcmp(t->text, "struct") == 0) return 1;
   s = lookup(p, t->text);
   return s && s->kind == SYM_STRUCT;
@@ -363,12 +418,16 @@ static int at_type(parser *p) {
  * precision qualifiers change nothing: all values are floats of 32
  * bits. */
 static int at_precision(parser *p) {
-  return p->es && (is_word(p, "lowp") || is_word(p, "mediump") || is_word(p, "highp"));
+  return (p->es || p->u->version >= 130) && (is_word(p, "lowp") || is_word(p, "mediump") || is_word(p, "highp"));
 }
 
-/* Tells if the current token is a qualifier. */
+/* Tells if the current token is a qualifier. GLSL 1.30 adds "in" and
+ * "out" at the outer level, and the interpolation qualifiers. */
 static int at_qualifier(parser *p) {
-  return is_word(p, "const") || is_word(p, "attribute") || is_word(p, "uniform") || is_word(p, "varying");
+  if (is_word(p, "const") || is_word(p, "attribute") || is_word(p, "uniform") || is_word(p, "varying")) return 1;
+  return p->u->version >= 130 && (is_word(p, "flat") || is_word(p, "smooth") || is_word(p, "noperspective") ||
+                                  (p->depth == 0 && (is_word(p, "in") || is_word(p, "out") ||
+                                                     is_word(p, "centroid") || is_word(p, "invariant"))));
 }
 
 /* Parses a constant integer expression for the size of an array. Gives
@@ -377,7 +436,7 @@ static int parse_array_size(parser *p) {
   int line = peek(p)->line;
   glsl_node *e = parse_cond(p);
   if (e->type.base == B_ERROR) return 0;
-  if (!is_scalar(&e->type, B_INT) || !e->is_const) {
+  if ((!is_scalar(&e->type, B_INT) && !is_scalar(&e->type, B_UINT)) || !e->is_const) {
     error(p, line, "the size of an array must be a constant integer expression");
     return 0;
   }
@@ -466,7 +525,7 @@ static glsl_type parse_type(parser *p) {
     next(p);
     return parse_struct(p);
   }
-  ty = basic_type(t->text);
+  ty = basic_type(t->text, p->u->version);
   if (ty.rows) {
     next(p);
     return ty;
@@ -539,7 +598,7 @@ static glsl_node *index_node(parser *p, glsl_node *a, glsl_node *b, int line) {
     n->type = err_type();
     return n;
   }
-  if (!is_scalar(&b->type, B_INT)) {
+  if (!is_scalar(&b->type, B_INT) && !is_scalar(&b->type, B_UINT)) {
     error(p, line, "an index must be an int");
     n->type = err_type();
     return n;
@@ -608,7 +667,8 @@ static glsl_node *field_node(parser *p, glsl_node *a, const char *name, int line
     n->type = st->m[i].type;
     return n;
   }
-  if ((a->type.base == B_FLOAT || a->type.base == B_INT || a->type.base == B_BOOL) && a->type.cols == 1 &&
+  if ((a->type.base == B_FLOAT || a->type.base == B_INT || a->type.base == B_UINT || a->type.base == B_BOOL) &&
+      a->type.cols == 1 &&
       !a->type.array && a->type.rows > 1) {
     int i, set0 = -1, len = (int)strlen(name);
     n = mk_node(p, N_SWIZZLE, line);
@@ -685,10 +745,52 @@ static void fold_arith(parser *p, glsl_node *n) {
       case TK_STAR: v[i] = x * y; break;
       default:
         if (y == 0.0f) return; /* left for the run */
-        v[i] = n->type.base == B_INT ? convert(B_INT, x / y) : x / y;
+        v[i] = n->type.base == B_FLOAT ? x / y : convert(B_INT, B_INT, x / y);
         break;
     }
+    if (n->type.base == B_UINT) v[i] = sgl_fn_eval(FN_UWRAP, v[i], 0.0f);
   }
+  set_const(p, n, v);
+}
+
+/* Gives the FN_ function of the integer operator op (TK_PERCENT,
+ * TK_AMP, TK_BAR, TK_CARET, TK_SHL or TK_SHR) for values of base. */
+static int int_fn(int op, int base) {
+  int fn = op == TK_PERCENT ? FN_REM : op == TK_AMP ? FN_AND : op == TK_BAR ? FN_OR : op == TK_CARET ? FN_XOR
+           : op == TK_SHL ? FN_SHL : FN_SHR;
+  return base == B_UINT ? fn + (FN_UAND - FN_AND) : fn;
+}
+
+/* GLSL 1.30: gives the result type of the integer operation a op b (%,
+ * &, |, ^, << or >>), or an error type. The shifts take any int or uint
+ * on the right; the others take the same base on the two sides. */
+static glsl_type int_op_type(parser *p, int op, const glsl_type *a, const glsl_type *b, int line) {
+  glsl_token t;
+  int shift = op == TK_SHL || op == TK_SHR;
+  memset(&t, 0, sizeof t);
+  t.kind = op;
+  if (a->base == B_ERROR || b->base == B_ERROR) return err_type();
+  if (p->u->version < 130) {
+    error(p, line, "operator '%s' is reserved", tok_text(&t));
+    return err_type();
+  }
+  if (!is_integer(a) || !is_integer(b) || (!shift && a->base != b->base)) {
+    error(p, line, "operator '%s' needs int or uint values", tok_text(&t));
+    return err_type();
+  }
+  if (b->rows == 1) return *a;
+  if (a->rows == b->rows) return *a;
+  if (!shift && a->rows == 1) return *b;
+  error(p, line, "the sizes of the operands do not agree");
+  return err_type();
+}
+
+/* Folds the constant integer operation of node n (a op b). */
+static void fold_int(parser *p, glsl_node *n) {
+  GLfloat v[4];
+  int i, k = glsl_components(&n->type), fn = int_fn(n->op, n->type.base);
+  if (!n->a->is_const || !n->b->is_const) return;
+  for (i = 0; i < k; i++) v[i] = sgl_fn_eval(fn, cval(n->a, i), cval(n->b, i));
   set_const(p, n, v);
 }
 
@@ -699,7 +801,7 @@ static glsl_node *ctor_node(parser *p, glsl_type t, glsl_node *args, int nargs, 
  * must not be in a list. */
 static glsl_node *to_float(parser *p, glsl_node *n) {
   glsl_type t = n->type;
-  if (t.base != B_INT || t.array) return n;
+  if ((t.base != B_INT && t.base != B_UINT) || t.array) return n;
   t.base = B_FLOAT;
   return ctor_node(p, t, n, 1, n->line);
 }
@@ -707,7 +809,8 @@ static glsl_node *to_float(parser *p, glsl_node *n) {
 /* GLSL 1.20: gives n as a value of type want when an implicit conversion
  * (int to float) makes the types the same, else n. */
 static glsl_node *to_type(parser *p, glsl_node *n, const glsl_type *want) {
-  if (!n || n->type.base != B_INT || want->base != B_FLOAT || n->type.array || want->array ||
+  if (!n || (n->type.base != B_INT && n->type.base != B_UINT) || want->base != B_FLOAT || n->type.array ||
+      want->array ||
       n->type.rows != want->rows || n->type.cols != want->cols)
     return n;
   return to_float(p, n);
@@ -716,9 +819,10 @@ static glsl_node *to_type(parser *p, glsl_node *n, const glsl_type *want) {
 /* GLSL 1.20: changes the int one of *a and *b to float when the other is
  * float, so that an operation has the same base on both sides. */
 static void balance(parser *p, glsl_node **a, glsl_node **b) {
-  if ((*a)->type.base == B_INT && (*b)->type.base == B_FLOAT)
+  int x = (*a)->type.base, y = (*b)->type.base;
+  if ((x == B_INT || x == B_UINT) && y == B_FLOAT)
     *a = to_float(p, *a);
-  else if ((*a)->type.base == B_FLOAT && (*b)->type.base == B_INT)
+  else if (x == B_FLOAT && (y == B_INT || y == B_UINT))
     *b = to_float(p, *b);
 }
 
@@ -726,7 +830,8 @@ static void balance(parser *p, glsl_node **a, glsl_node **b) {
  * logical operations. */
 static glsl_node *binary_node(parser *p, int op, glsl_node *a, glsl_node *b, int line) {
   glsl_node *n = mk_node(p, N_BINARY, line);
-  if (op != TK_AND && op != TK_OR && op != TK_XOR && a->type.base != B_ERROR && b->type.base != B_ERROR)
+  int intop = op == TK_PERCENT || op == TK_AMP || op == TK_BAR || op == TK_CARET || op == TK_SHL || op == TK_SHR;
+  if (!intop && op != TK_AND && op != TK_OR && op != TK_XOR && a->type.base != B_ERROR && b->type.base != B_ERROR)
     balance(p, &a, &b);
   n->op = op;
   n->a = a;
@@ -740,10 +845,15 @@ static glsl_node *binary_node(parser *p, int op, glsl_node *a, glsl_node *b, int
       n->type = arith_type(p, op, &a->type, &b->type, line);
       if (n->type.base != B_ERROR) fold_arith(p, n);
       break;
+    case TK_PERCENT: case TK_AMP: case TK_BAR: case TK_CARET: case TK_SHL: case TK_SHR:
+      n->type = int_op_type(p, op, &a->type, &b->type, line);
+      if (n->type.base != B_ERROR) fold_int(p, n);
+      break;
     case TK_LT: case TK_GT: case TK_LE: case TK_GE:
       if (!((is_scalar(&a->type, B_FLOAT) && is_scalar(&b->type, B_FLOAT)) ||
-            (is_scalar(&a->type, B_INT) && is_scalar(&b->type, B_INT)))) {
-        error(p, line, "a comparison needs two int or two float scalars");
+            (is_scalar(&a->type, B_INT) && is_scalar(&b->type, B_INT)) ||
+            (is_scalar(&a->type, B_UINT) && is_scalar(&b->type, B_UINT)))) {
+        error(p, line, "a comparison needs two int, two uint or two float scalars");
         n->type = err_type();
         break;
       }
@@ -901,7 +1011,7 @@ static glsl_node *ctor_node(parser *p, glsl_type t, glsl_node *args, int nargs, 
     /* One scalar: all the components, or the diagonal of a matrix. */
     if (known) {
       GLfloat v[16];
-      GLfloat s = convert(t.base, args->value[0]);
+      GLfloat s = convert(t.base, args->type.base, args->value[0]);
       /* Component i of a matrix is row i % rows of column i / rows. */
       for (i = 0; i < need; i++) v[i] = t.cols > 1 ? (i % t.rows == i / t.rows ? s : 0.0f) : s;
       set_const(p, n, v);
@@ -942,7 +1052,7 @@ static glsl_node *ctor_node(parser *p, glsl_type t, glsl_node *args, int nargs, 
     int j = 0;
     for (x = args; x && j < need; x = x->next) {
       int k = glsl_components(&x->type);
-      for (i = 0; i < k && j < need; i++) v[j++] = convert(t.base, x->value[i]);
+      for (i = 0; i < k && j < need; i++) v[j++] = convert(t.base, x->type.base, x->value[i]);
     }
     set_const(p, n, v);
   }
@@ -1057,7 +1167,8 @@ static glsl_node *call_node(parser *p, const char *name, glsl_node *args, int na
       for (i = 0, x = args; ok && x; x = x->next, i++) {
         const glsl_type *pt = &s->params[i].type;
         if (glsl_same_type(&x->type, pt)) continue;
-        ok = s->params[i].qual == Q_IN && x->type.base == B_INT && pt->base == B_FLOAT && !x->type.array &&
+        ok = s->params[i].qual == Q_IN && (x->type.base == B_INT || x->type.base == B_UINT) &&
+             pt->base == B_FLOAT && !x->type.array &&
              !pt->array && x->type.rows == pt->rows && x->type.cols == pt->cols;
       }
       if (ok) found = s;
@@ -1092,9 +1203,12 @@ static glsl_node *parse_primary(parser *p) {
   int line = t->line;
   switch (t->kind) {
     case TK_INTCONST: {
-      GLfloat v = (GLfloat)t->ival;
+      /* GLSL 1.30: a constant with the suffix u is a uint. */
+      GLfloat v = t->is_uint ? (GLfloat)((unsigned long)t->ival & 0xFFFFFFFFul) : (GLfloat)t->ival;
+      int u = t->is_uint;
+      if (u && p->u->version < 130) error(p, line, "the suffix 'u' needs GLSL 1.30");
       next(p);
-      return mk_const(p, line, mk_type(B_INT, 1, 1), &v);
+      return mk_const(p, line, mk_type(u ? B_UINT : B_INT, 1, 1), &v);
     }
     case TK_FLOATCONST: {
       GLfloat v = (GLfloat)t->fval;
@@ -1231,8 +1345,19 @@ static glsl_node *parse_unary(parser *p) {
   n->type = a->type;
   if (a->type.base == B_ERROR) return n;
   if (t->kind == TK_TILDE) {
-    error(p, line, "operator '~' is reserved");
-    n->type = err_type();
+    /* GLSL 1.30: the bits of an int or a uint. */
+    if (p->u->version < 130) {
+      error(p, line, "operator '~' is reserved");
+      n->type = err_type();
+    } else if (!is_integer(&a->type)) {
+      error(p, line, "'~' needs an int or uint value");
+      n->type = err_type();
+    } else if (a->is_const) {
+      GLfloat v[4];
+      int i, k = glsl_components(&a->type);
+      for (i = 0; i < k; i++) v[i] = sgl_fn_eval(a->type.base == B_UINT ? FN_UNOT : FN_NOT, a->value[i], 0.0f);
+      set_const(p, n, v);
+    }
   } else if (t->kind == TK_MINUS) {
     if (!is_numeric(&a->type)) {
       error(p, line, "'-' needs an int or float value");
@@ -1240,7 +1365,8 @@ static glsl_node *parse_unary(parser *p) {
     } else if (a->is_const) {
       GLfloat v[16];
       int i, k = glsl_components(&a->type);
-      for (i = 0; i < k; i++) v[i] = -a->value[i];
+      for (i = 0; i < k; i++)
+        v[i] = a->type.base == B_UINT ? sgl_fn_eval(FN_UWRAP, -a->value[i], 0.0f) : -a->value[i];
       set_const(p, n, v);
     }
   } else {
@@ -1334,18 +1460,20 @@ static glsl_node *parse_assign(parser *p) {
     case TK_SUB_ASSIGN: op = TK_MINUS; break;
     case TK_MUL_ASSIGN: op = TK_STAR; break;
     case TK_DIV_ASSIGN: op = TK_SLASH; break;
-    case TK_MOD_ASSIGN: case TK_SHL_ASSIGN: case TK_SHR_ASSIGN: case TK_AND_ASSIGN: case TK_XOR_ASSIGN:
-    case TK_OR_ASSIGN:
-      error(p, line, "operator '%s' is reserved", tok_text(t));
-      next(p);
-      parse_assign(p);
-      return mk_const(p, line, err_type(), NULL);
+    /* GLSL 1.30 (int_op_type checks the version). */
+    case TK_MOD_ASSIGN: op = TK_PERCENT; break;
+    case TK_SHL_ASSIGN: op = TK_SHL; break;
+    case TK_SHR_ASSIGN: op = TK_SHR; break;
+    case TK_AND_ASSIGN: op = TK_AMP; break;
+    case TK_XOR_ASSIGN: op = TK_CARET; break;
+    case TK_OR_ASSIGN: op = TK_BAR; break;
     default: return a;
   }
   next(p);
   b = parse_assign(p);
   /* GLSL 1.20: an int value goes into a float place. */
-  if (a->type.base == B_FLOAT && b->type.base == B_INT) b = op == TK_ASSIGN ? to_type(p, b, &a->type) : to_float(p, b);
+  if (a->type.base == B_FLOAT && (b->type.base == B_INT || b->type.base == B_UINT))
+    b = op == TK_ASSIGN ? to_type(p, b, &a->type) : to_float(p, b);
   n = mk_node(p, N_ASSIGN, line);
   n->op = op;
   n->a = a;
@@ -1368,7 +1496,9 @@ static glsl_node *parse_assign(parser *p) {
       n->type = err_type();
     }
   } else {
-    glsl_type r = arith_type(p, op, &a->type, &b->type, line);
+    glsl_type r = op == TK_PLUS || op == TK_MINUS || op == TK_STAR || op == TK_SLASH
+                      ? arith_type(p, op, &a->type, &b->type, line)
+                      : int_op_type(p, op, &a->type, &b->type, line);
     if (r.base != B_ERROR && !glsl_same_type(&r, &a->type)) {
       error(p, line, "the result of the operation does not fit the left side");
       n->type = err_type();
@@ -1393,17 +1523,47 @@ static glsl_node *parse_expr(parser *p) {
 
 /* ---- Declarations ---- */
 
-/* Parses the qualifier of a declaration (or Q_NONE). */
+/* Parses the qualifier of a declaration (or Q_NONE), and sets the
+ * interpolation of the declaration in p->interp. */
 static int parse_qualifier(parser *p) {
+  int line = peek(p)->line, interp = -1, aux = 0;
+  p->interp = INTERP_SMOOTH;
   /* GLSL 1.20: "invariant" and "centroid" go before "varying". softgl
    * gives the same result for the same computation, and samples the
-   * varyings at the center of the pixel, so they change nothing. */
-  if (is_word(p, "invariant") || is_word(p, "centroid")) {
-    int line = peek(p)->line;
-    if (is_word(p, "invariant")) next(p);
-    if (is_word(p, "centroid")) next(p);
-    if (!is_word(p, "varying")) error(p, line, "'invariant' and 'centroid' must come before 'varying'");
+   * varyings at the center of the pixel, so they change nothing. GLSL
+   * 1.30: the interpolation qualifier goes before "centroid", and the
+   * storage can be "in" or "out". */
+  if (is_word(p, "invariant")) {
+    next(p);
+    aux = 1;
   }
+  if (p->u->version >= 130) {
+    if (is_word(p, "smooth")) interp = INTERP_SMOOTH;
+    if (is_word(p, "flat")) interp = INTERP_FLAT;
+    if (is_word(p, "noperspective")) interp = INTERP_NOPERSPECTIVE;
+    if (interp >= 0) {
+      next(p);
+      p->interp = interp;
+      aux = 1;
+    }
+  }
+  if (is_word(p, "centroid")) {
+    next(p);
+    aux = 1;
+  }
+  if (p->u->version >= 130 && p->depth == 0 && (is_word(p, "in") || is_word(p, "out"))) {
+    int out = is_word(p, "out"), q;
+    next(p);
+    /* In the vertex shader, "in" is an attribute and "out" a varying;
+     * in the fragment shader, "in" is a varying and "out" an output. */
+    if (p->u->stage == 0)
+      q = out ? Q_VARYING : Q_ATTRIBUTE;
+    else
+      q = out ? Q_FRAGOUT : Q_VARYING;
+    if (aux && q != Q_VARYING) error(p, line, "this qualifier is only for the varyings");
+    return q;
+  }
+  if (aux && !is_word(p, "varying")) error(p, line, "'invariant' and 'centroid' must come before 'varying'");
   if (is_word(p, "const")) {
     next(p);
     return Q_CONST;
@@ -1423,19 +1583,27 @@ static int parse_qualifier(parser *p) {
   return Q_NONE;
 }
 
-/* Checks the type t and the qualifier q of a variable at line. */
+/* Checks the type t and the qualifier q of a variable at line. GLSL
+ * 1.30 permits int and uint attributes, varyings and fragment outputs;
+ * an integer varying must be flat. */
 static void check_storage(parser *p, int q, const glsl_type *t, int line) {
+  int v130 = p->u->version >= 130, integer = t->base == B_INT || t->base == B_UINT;
   if (p->prelude) return;
   if (t->base == B_VOID) error(p, line, "a variable cannot be void");
   if (q == Q_ATTRIBUTE) {
     if (p->depth > 0) error(p, line, "attributes must be global");
     if (p->u->stage != 0) error(p, line, "attributes are for vertex shaders");
-    if (!(t->base == B_FLOAT && !t->array)) error(p, line, "an attribute must be float, a vector or a matrix");
+    if (t->array || !(t->base == B_FLOAT || (v130 && integer && t->cols == 1)))
+      error(p, line, "an attribute must be float, a vector or a matrix");
   }
   if (q == Q_VARYING) {
     if (p->depth > 0) error(p, line, "varyings must be global");
-    if (t->base != B_FLOAT) error(p, line, "a varying must be float, a vector, a matrix or an array of these");
+    if (t->base != B_FLOAT && !(v130 && integer && t->cols == 1))
+      error(p, line, "a varying must be float, a vector, a matrix or an array of these");
+    if (integer && p->interp != INTERP_FLAT) error(p, line, "an int or uint varying must be flat");
   }
+  if (q == Q_FRAGOUT && (t->cols > 1 || !(t->base == B_FLOAT || integer)))
+    error(p, line, "a fragment output must be float, int, uint, a vector or an array of these");
   if (q == Q_UNIFORM && p->depth > 0) error(p, line, "uniforms must be global");
   if (t->base == B_SAMPLER && q != Q_UNIFORM) error(p, line, "a sampler must be a uniform");
 }
@@ -1490,6 +1658,7 @@ static glsl_node *parse_declarators(parser *p, int q, glsl_type t, int line0) {
     if (!s) return first;
     s->type = vt;
     s->qual = q;
+    s->interp = q == Q_VARYING ? p->interp : INTERP_SMOOTH;
     if (q == Q_CONST && init && init->is_const && glsl_same_type(&init->type, &vt)) {
       s->has_value = 1;
       s->value = init->value;
@@ -1694,9 +1863,10 @@ static void parse_function(parser *p, glsl_type ret, const char *name, int line)
 static glsl_node *parse_declaration(parser *p) {
   int line = peek(p)->line, q;
   glsl_type t;
+  static const char *const after_invariant[] = {"varying", "centroid", "out", "in", "flat", "smooth",
+                                                "noperspective", NULL};
   if (is_word(p, "invariant") && peek_at(p, 1)->kind == TK_IDENT &&
-      !basic_type(peek_at(p, 1)->text).rows && strcmp(peek_at(p, 1)->text, "varying") != 0 &&
-      strcmp(peek_at(p, 1)->text, "centroid") != 0) {
+      !basic_type(peek_at(p, 1)->text, p->u->version).rows && !in_list(after_invariant, peek_at(p, 1)->text)) {
     /* GLSL 1.20: "invariant name, ...;" for varyings that are declared.
      * It changes nothing (see parse_qualifier). */
     next(p);
@@ -1711,13 +1881,14 @@ static glsl_node *parse_declaration(parser *p) {
     expect(p, TK_SEMI, ";");
     return NULL;
   }
-  if (p->es && is_word(p, "precision")) {
-    /* GLSL ES: "precision highp float;" sets the default precision of a
-     * type, which changes nothing. */
+  if ((p->es || p->u->version >= 130) && is_word(p, "precision")) {
+    /* GLSL ES and GLSL 1.30: "precision highp float;" sets the default
+     * precision of a type, which changes nothing. */
     next(p);
     if (!at_precision(p)) error(p, line, "'precision' needs lowp, mediump or highp");
     t = parse_type(p);
-    if (t.base != B_ERROR && !is_scalar(&t, B_FLOAT) && !is_scalar(&t, B_INT) && t.base != B_SAMPLER)
+    if (t.base != B_ERROR && !is_scalar(&t, B_FLOAT) && !is_scalar(&t, B_INT) && !is_scalar(&t, B_UINT) &&
+        t.base != B_SAMPLER)
       error(p, line, "a precision is only for float, int and the samplers");
     expect(p, TK_SEMI, ";");
     return NULL;
@@ -1758,20 +1929,7 @@ static glsl_node *parse_block(parser *p, int new_scope) {
   glsl_symbol *save = p->scope;
   expect(p, TK_LBRACE, "{");
   if (new_scope) p->depth++;
-  while (peek(p)->kind != TK_RBRACE && peek(p)->kind != TK_EOF) {
-    glsl_node *s = parse_statement(p);
-    while (s) {
-      glsl_node *nx = s->next;
-      s->next = NULL;
-      if (tail)
-        tail->next = s;
-      else
-        b->list = s;
-      tail = s;
-      if (s->kind != N_DECL) break;
-      s = nx;
-    }
-  }
+  while (peek(p)->kind != TK_RBRACE && peek(p)->kind != TK_EOF) append_statement(b, &tail, parse_statement(p));
   expect(p, TK_RBRACE, "}");
   if (new_scope) {
     p->depth--;
@@ -1782,7 +1940,7 @@ static glsl_node *parse_block(parser *p, int new_scope) {
 
 /* Tells if the statement starts a declaration. */
 static int at_declaration(parser *p) {
-  if (at_qualifier(p) || at_precision(p) || (p->es && is_word(p, "precision"))) return 1;
+  if (at_qualifier(p) || at_precision(p) || ((p->es || p->u->version >= 130) && is_word(p, "precision"))) return 1;
   if (!at_type(p)) return 0;
   if (is_word(p, "struct")) return 1;
   /* "vec4(...)" is a constructor; "vec4 v" and "S s" are declarations. */
@@ -1808,6 +1966,72 @@ static glsl_node *parse_condition(parser *p) {
   }
   if (c->type.base != B_ERROR && !is_scalar(&c->type, B_BOOL)) error(p, line, "a condition must be a bool");
   return c;
+}
+
+/* Adds statement s (and the declarations that follow it in its list)
+ * to block b after *tail. */
+static void append_statement(glsl_node *b, glsl_node **tail, glsl_node *s) {
+  while (s) {
+    glsl_node *nx = s->next;
+    s->next = NULL;
+    if (*tail)
+      (*tail)->next = s;
+    else
+      b->list = s;
+    *tail = s;
+    if (s->kind != N_DECL) break;
+    s = nx;
+  }
+}
+
+/* GLSL 1.30: parses "switch (a) { ... }" after the word switch. The
+ * block has the statements and the N_CASE labels in order. */
+static glsl_node *parse_switch(parser *p) {
+  int line = next(p)->line, base = B_ERROR;
+  glsl_symbol *save = p->scope;
+  glsl_node *n = mk_node(p, N_SWITCH, line), *body, *tail = NULL, *x;
+  expect(p, TK_LPAREN, "(");
+  n->a = parse_expr(p);
+  expect(p, TK_RPAREN, ")");
+  if (is_scalar(&n->a->type, B_INT) || is_scalar(&n->a->type, B_UINT))
+    base = n->a->type.base;
+  else if (n->a->type.base != B_ERROR)
+    error(p, line, "the value of a switch must be an int or a uint");
+  body = mk_node(p, N_BLOCK, peek(p)->line);
+  expect(p, TK_LBRACE, "{");
+  p->depth++;
+  p->switches++;
+  while (peek(p)->kind != TK_RBRACE && peek(p)->kind != TK_EOF) {
+    glsl_node *s;
+    int sline = peek(p)->line;
+    if (is_word(p, "case") || is_word(p, "default")) {
+      int dflt = is_word(p, "default");
+      next(p);
+      s = mk_node(p, N_CASE, sline);
+      if (!dflt) {
+        s->a = parse_cond(p);
+        if (s->a->type.base != B_ERROR && (!s->a->is_const || !is_scalar(&s->a->type, s->a->type.base) ||
+                                           (base != B_ERROR && s->a->type.base != base)))
+          error(p, sline, "a case label must be a constant of the type of the switch");
+      }
+      expect(p, TK_COLON, ":");
+      /* Each value and default one time. */
+      for (x = body->list; x; x = x->next)
+        if (x->kind == N_CASE && ((!x->a && !s->a) || (x->a && s->a && x->a->is_const && s->a->is_const &&
+                                                       x->a->value[0] == s->a->value[0])))
+          error(p, sline, dflt ? "two default labels in a switch" : "two case labels with the same value");
+    } else {
+      if (!tail) error(p, sline, "a statement of a switch must come after a case label");
+      s = parse_statement(p);
+    }
+    append_statement(body, &tail, s);
+  }
+  expect(p, TK_RBRACE, "}");
+  p->switches--;
+  p->depth--;
+  p->scope = save;
+  n->b = body;
+  return n;
 }
 
 /* Parses a statement. */
@@ -1901,10 +2125,15 @@ static glsl_node *parse_statement(parser *p) {
       p->scope = save;
       return n;
     }
+    if (p->u->version >= 130 && is_word(p, "switch")) return parse_switch(p);
+    if (is_word(p, "case") || is_word(p, "default")) {
+      if (p->u->version >= 130) error(p, line, "'%s' must be in the block of a switch", t->text);
+    }
     if (is_word(p, "break") || is_word(p, "continue")) {
       int brk = t->text[0] == 'b';
       next(p);
-      if (!p->loops) error(p, line, "'%s' must be in a loop", brk ? "break" : "continue");
+      if (!p->loops && !(brk && p->switches))
+        error(p, line, brk ? "'break' must be in a loop or a switch" : "'continue' must be in a loop");
       expect(p, TK_SEMI, ";");
       return mk_node(p, brk ? N_BREAK : N_CONTINUE, line);
     }
@@ -1974,7 +2203,7 @@ static void parse_unit(parser *p) {
 /* ---- The prelude ---- */
 
 /* Adds the prototypes of the built-in functions to b. */
-static void builtin_protos(sgl_strbuf *b, int stage) {
+static void builtin_protos(sgl_strbuf *b, int stage, int version) {
   static const char *const gen[] = {"float", "vec2", "vec3", "vec4"};
   static const char *const unary[] = {"radians", "degrees", "sin", "cos", "tan", "asin", "acos", "atan",
                                       "exp", "log", "exp2", "log2", "sqrt", "inversesqrt", "abs", "sign",
@@ -2056,7 +2285,7 @@ static void builtin_protos(sgl_strbuf *b, int stage) {
 }
 
 /* Makes the text of the prelude of stage. */
-static void prelude_text(sgl_strbuf *b, int stage) {
+static void prelude_text(sgl_strbuf *b, int stage, int version) {
   int units = SGL_MAX_TEXTURE_UNITS;
   sgl_strbuf_printf(b,
                     "const int gl_MaxLights=%d;const int gl_MaxClipPlanes=%d;const int gl_MaxTextureUnits=%d;"
@@ -2135,7 +2364,8 @@ static void prelude_text(sgl_strbuf *b, int stage) {
                       "varying vec4 gl_TexCoord[gl_MaxTextureCoords];varying float gl_FogFragCoord;"
                       "varying vec2 gl_PointCoord;");
   }
-  builtin_protos(b, stage);
+  if (version >= 130 && stage == 0) sgl_strbuf_printf(b, "attribute int gl_VertexID;");
+  builtin_protos(b, stage, version);
 }
 
 /* The built-in variables and their numbers. */
@@ -2144,6 +2374,7 @@ static const struct {
   int bv;
 } builtin_vars[] = {
     {"gl_Position", BV_POSITION}, {"gl_PointSize", BV_POINTSIZE}, {"gl_ClipVertex", BV_CLIPVERTEX},
+    {"gl_VertexID", BV_VERTEXID},
     {"gl_Vertex", BV_VERTEX}, {"gl_Normal", BV_NORMAL}, {"gl_FogCoord", BV_FOGCOORD},
     {"gl_MultiTexCoord0", BV_MULTITEXCOORD0}, {"gl_MultiTexCoord1", BV_MULTITEXCOORD0 + 1},
     {"gl_MultiTexCoord2", BV_MULTITEXCOORD0 + 2}, {"gl_MultiTexCoord3", BV_MULTITEXCOORD0 + 3},
@@ -2233,7 +2464,8 @@ static void mark_builtins(parser *p) {
       if (strcmp(s->name, "gl_Color") == 0) s->builtin = p->u->stage == 0 ? BV_COLOR_IN : BV_COLOR;
       if (strcmp(s->name, "gl_SecondaryColor") == 0)
         s->builtin = p->u->stage == 0 ? BV_SECONDARYCOLOR_IN : BV_SECONDARYCOLOR;
-      if (s->builtin == BV_FRAGCOORD || s->builtin == BV_FRONTFACING || s->builtin == BV_POINTCOORD)
+      if (s->builtin == BV_FRAGCOORD || s->builtin == BV_FRONTFACING || s->builtin == BV_POINTCOORD ||
+          s->builtin == BV_VERTEXID)
         s->readonly = 1;
     }
   }
@@ -2244,7 +2476,8 @@ glsl_unit *glsl_compile(int stage, const char *src, int es, sgl_strbuf *log) {
   glsl_unit *u = (glsl_unit *)calloc(1, sizeof *u);
   parser p;
   sgl_strbuf pre;
-  int ok = 1;
+  glsl_token *src_tokens;
+  int ok = 1, src_n;
   if (!u) {
     glsl_log(log, "ERROR", 0, "out of memory");
     return NULL;
@@ -2254,9 +2487,21 @@ glsl_unit *glsl_compile(int stage, const char *src, int es, sgl_strbuf *log) {
   p.a = &u->arena;
   p.log = log;
   p.u = u;
+  /* The shader text first: its version selects the prelude. */
+  {
+    int n, version = es ? 100 : 110;
+    src_tokens = glsl_preprocess(p.a, src, log, &n, &version);
+    if (!src_tokens) {
+      glsl_unit_free(u);
+      return NULL;
+    }
+    src_n = n;
+    u->version = version;
+    p.es = version == 100;
+  }
   /* The prelude. */
   memset(&pre, 0, sizeof pre);
-  prelude_text(&pre, stage);
+  prelude_text(&pre, stage, u->version);
   if (pre.fail) {
     glsl_log(log, "ERROR", 0, "out of memory");
     free(pre.s);
@@ -2284,20 +2529,10 @@ glsl_unit *glsl_compile(int stage, const char *src, int es, sgl_strbuf *log) {
       return NULL;
     }
   }
-  {
-    int n, version = es ? 100 : 110;
-    glsl_token *t = glsl_preprocess(p.a, src, log, &n, &version);
-    if (!t) {
-      glsl_unit_free(u);
-      return NULL;
-    }
-    u->version = version;
-    p.es = version == 100;
-    p.t = t;
-    p.n = n;
-    p.pos = 0;
-    parse_unit(&p);
-  }
+  p.t = src_tokens;
+  p.n = src_n;
+  p.pos = 0;
+  parse_unit(&p);
   if (p.errors || u->arena.fail) ok = 0;
   if (u->arena.fail) glsl_log(log, "ERROR", 0, "out of memory");
   if (!ok) {

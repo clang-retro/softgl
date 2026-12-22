@@ -93,7 +93,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18
       - name: Build the library and the tests
         run: |
-          flags="--target=${{ matrix.arch }}-apple-macos11 -isysroot $CLANG_RETRO/macos11/MacOSX11.sdk -fuse-ld=lld"
+          # The nightly names the SDK MacOSX.sdk; older nightlies named
+          # it MacOSX11.sdk.
+          sdk=$(ls -d "$CLANG_RETRO"/macos11/MacOSX*.sdk | head -n 1)
+          test -d "$sdk"
+          flags="--target=${{ matrix.arch }}-apple-macos11 -isysroot $sdk -fuse-ld=lld"
           make -j"$(nproc)" tests OUT=build-macos CC="clang-18 $flags" CXX="clang++-18 $flags" \
             AR=llvm-ar-18 CFLAGS="-O2 -Werror -Wno-unused-command-line-argument"
           file build-macos/tests/* | grep -v '\.o:'

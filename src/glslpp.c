@@ -212,6 +212,14 @@ static int lex(glsl_arena *a, const char *src, toklist *out, sgl_strbuf *log) {
       }
       t.text = glsl_strdup(a, s, (size_t)(p - s));
       if (!t.text) return 0;
+      /* GLSL 1.20: the suffix f of a float. GLSL 1.30: the suffix u of
+       * an unsigned int. The parser checks the version. */
+      if (is_float && (*p == 'f' || *p == 'F'))
+        p++;
+      else if (!is_float && (*p == 'u' || *p == 'U') && !isalnum((unsigned char)p[1]) && p[1] != '_') {
+        t.is_uint = 1;
+        p++;
+      }
       if (is_float) {
         t.kind = TK_FLOATCONST;
         t.fval = strtod(t.text, NULL);
@@ -823,12 +831,13 @@ glsl_token *glsl_preprocess(glsl_arena *a, const char *src, sgl_strbuf *log, int
         if (s.seen_token) {
           pp_error(&s, line, "#version must come before all other tokens%s", NULL);
         } else if (nd < 1 || args[0].kind != TK_INTCONST ||
-                   (args[0].ival != 100 && (s.es_only || (args[0].ival != 110 && args[0].ival != 120)))) {
+                   (args[0].ival != 100 &&
+                    (s.es_only || (args[0].ival != 110 && args[0].ival != 120 && args[0].ival != 130)))) {
           char buf[32];
           snprintf(buf, sizeof buf, "%ld", nd >= 1 && args[0].kind == TK_INTCONST ? args[0].ival : 0L);
           pp_error(&s, line,
                    s.es_only ? "GLSL ES version %s is not supported (only 100)"
-                             : "GLSL version %s is not supported (only 100, 110 and 120)",
+                             : "GLSL version %s is not supported (only 100, 110, 120 and 130)",
                    buf);
         } else if (args[0].ival != s.version) {
           set_version(&s, (int)args[0].ival);

@@ -283,7 +283,7 @@ $(OUT)/glu/%.o: glu/%.cc
 
 TESTS := $(patsubst tests/%.c,$(OUT)/tests/%,$(wildcard tests/*.c))
 
-$(OUT)/tests/%: tests/%.c tests/harness.h $(wildcard tests/fake/*.h backends/*/*.c backends/*/*.h) $(OUT)/libsoftgl.a
+$(OUT)/tests/%: tests/%.c $(wildcard tests/*.h) $(wildcard tests/fake/*.h backends/*/*.c backends/*/*.h) $(OUT)/libsoftgl.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SGL_CFLAGS) -Itests/fake -c $< -o $@.o
 	$(if $(NURBS_SRCS),$(CXX),$(CC)) $(CFLAGS) $@.o $(OUT)/libsoftgl.a -lm -o $@

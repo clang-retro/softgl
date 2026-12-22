@@ -92,8 +92,18 @@ typedef struct vstore {
   const char *name;
   glsl_type type;
   int slot;
+  int interp;                 /* INTERP_ (GLSL 1.30) */
   struct vstore *next;
 } vstore;
+
+/* GLSL 1.30: an "out" variable of the fragment shader and its first
+ * draw buffer. */
+typedef struct fstore {
+  const char *name;
+  glsl_type type;
+  int location;
+  struct fstore *next;
+} fstore;
 
 /* A list of jumps that go to one place, when it is known. */
 typedef struct patch {
@@ -101,9 +111,11 @@ typedef struct patch {
   struct patch *next;
 } patch;
 
-/* A loop: the jumps of break and continue. */
+/* A loop: the jumps of break and continue. A switch (GLSL 1.30) is a
+ * loop for break only. */
 typedef struct loop {
   patch *breaks, *conts;
+  int is_switch;
   struct loop *outer;
 } loop;
 
@@ -126,6 +138,8 @@ typedef struct linker {
   int nattribs;
   vstore *varyings;
   int nslots;
+  fstore *fragouts;
+  int builtin_out;            /* the fragment shader writes gl_FragColor or gl_FragData */
 } linker;
 
 /* The state of the code of one stage. */
@@ -543,7 +557,10 @@ static opnd builtin_storage(gen *g, const glsl_symbol *s) {
         in = SGL_FP_IN_TEX0;
       break;
     /* The outputs of the fragment shader. */
-    case BV_FRAGCOLOR: case BV_FRAGDATA: out = SGL_FP_OUT_COLOR; break;
+    case BV_FRAGCOLOR: case BV_FRAGDATA:
+      out = SGL_FP_OUT_COLOR;
+      g->L->builtin_out = 1;
+      break;
     case BV_FRAGDEPTH: {
       /* The depth of the fragment, until the shader changes it. */
       inst x;
@@ -569,6 +586,7 @@ static opnd builtin_storage(gen *g, const glsl_symbol *s) {
     case BV_COLOR: in = SGL_FP_IN_COL0; break;
     case BV_SECONDARYCOLOR: in = SGL_FP_IN_COL1; break;
     case BV_POINTCOORD: in = SGL_FP_IN_PNTC; break;
+    case BV_VERTEXID: in = SGL_VP_IN_VERTEXID; break;
     default:
       if (s->builtin >= BV_MULTITEXCOORD0 && s->builtin < BV_MULTITEXCOORD0 + 8) {
         in = SGL_VP_IN_TEX0 + (s->builtin - BV_MULTITEXCOORD0);
@@ -672,13 +690,14 @@ static vstore *find_varying(linker *L, const char *name) {
   return NULL;
 }
 
-/* Gives a new varying with name and type t in the next slots, or NULL
- * with no memory. */
-static vstore *new_varying(linker *L, const char *name, const glsl_type *t) {
+/* Gives a new varying with name, type t and interpolation interp in
+ * the next slots, or NULL with no memory. */
+static vstore *new_varying(linker *L, const char *name, const glsl_type *t, int interp) {
   vstore *v = (vstore *)lalloc(L, sizeof *v);
   if (!v) return NULL;
   v->name = name;
   v->type = *t;
+  v->interp = interp;
   v->slot = L->nslots;
   v->next = L->varyings;
   L->varyings = v;
@@ -694,7 +713,7 @@ static opnd varying_storage(gen *g, const glsl_symbol *s) {
   int n = glsl_regs(&s->type);
   vstore *v = find_varying(L, s->name);
   if (g->stage == 1) {
-    if (!v && !(v = new_varying(L, s->name, &s->type))) return mk_opnd(RF_TEMP, 0, s->type);
+    if (!v && !(v = new_varying(L, s->name, &s->type, s->interp))) return mk_opnd(RF_TEMP, 0, s->type);
     if (v->slot + n > SGL_MAX_VARYINGS) return new_temp(g, s->type);
     return mk_opnd(RF_INPUT, SGL_FP_IN_VAR0 + v->slot, s->type);
   } else {
@@ -703,11 +722,27 @@ static opnd varying_storage(gen *g, const glsl_symbol *s) {
     if (v) {
       if (!glsl_same_type(&v->type, &s->type))
         link_error(L, "varying '%s' has other types in the two shaders", s->name);
+      else if (v->interp != s->interp)
+        link_error(L, "varying '%s' has other interpolation qualifiers in the two shaders", s->name);
       else if (v->slot + n <= SGL_MAX_VARYINGS)
         for (i = 0; i < n; i++) add_output(g, o.index + i, SGL_VP_OUT_VAR0 + v->slot + i, 1, 0xF, -1);
     }
     return o;
   }
+}
+
+/* GLSL 1.30: gives the registers of an "out" variable of the fragment
+ * shader. They go to the draw buffers of its location (place_fragouts). */
+static opnd fragout_storage(gen *g, const glsl_symbol *s) {
+  opnd o = new_temp(g, s->type);
+  fstore *f;
+  int i;
+  for (f = g->L->fragouts; f; f = f->next)
+    if (strcmp(f->name, s->name) == 0) break;
+  if (f)
+    for (i = 0; i < (s->type.array ? s->type.array : 1); i++)
+      add_output(g, o.index + i, SGL_FP_OUT_COLOR + f->location + i, 1, 0xF, -1);
+  return o;
 }
 
 /* Finds the registers of the global variable s of the stage, by its
@@ -735,6 +770,8 @@ static void bind_global(gen *g, glsl_symbol *s) {
       v->o = attrib_storage(g, s);
     else if (s->qual == Q_VARYING)
       v->o = varying_storage(g, s);
+    else if (s->qual == Q_FRAGOUT)
+      v->o = fragout_storage(g, s);
     else
       v->o = new_temp(g, s->type);
     v->next = g->globals;
@@ -1051,22 +1088,42 @@ static opnd multiply(gen *g, opnd a, opnd b, glsl_type t) {
   return per_comp(g, OP_MUL, a, b, t);
 }
 
+/* Applies function fn of one value to the components of the
+ * temporary r of type t, in place. */
+static void fn_in_place(gen *g, int fn, opnd r, const glsl_type *t) {
+  int n = comps(t);
+  emit_fn(g, fn, dst(RF_TEMP, r.index, mask_n(n)), sv(&r, n), sk(0), 0);
+}
+
+/* Gives a op b for the integer operators of GLSL 1.30 (%, &, |, ^, <<
+ * and >>) on values of type t. A scalar b goes to each component. */
+static opnd int_op(gen *g, int op, opnd a, opnd b, glsl_type t) {
+  int fn = op == TK_PERCENT ? FN_REM : op == TK_AMP ? FN_AND : op == TK_BAR ? FN_OR : op == TK_CARET ? FN_XOR
+           : op == TK_SHL ? FN_SHL : FN_SHR;
+  int n = comps(&t);
+  opnd r = new_temp(g, t);
+  if (t.base == B_UINT) fn += FN_UAND - FN_AND;
+  emit_fn(g, fn, dst(RF_TEMP, r.index, mask_n(n)), sv(&a, n), sv(&b, n), 1);
+  return r;
+}
+
 /* Gives a op b for the arithmetic operators. */
 static opnd arith(gen *g, int op, opnd a, opnd b, glsl_type t) {
   opnd r;
   switch (op) {
-    case TK_PLUS: return per_comp(g, OP_ADD, a, b, t);
-    case TK_MINUS: return per_comp(g, OP_SUB, a, b, t);
-    case TK_STAR: return multiply(g, a, b, t);
-    default:
+    case TK_PLUS: r = per_comp(g, OP_ADD, a, b, t); break;
+    case TK_MINUS: r = per_comp(g, OP_SUB, a, b, t); break;
+    case TK_STAR: r = multiply(g, a, b, t); break;
+    case TK_SLASH:
       r = per_comp(g, OP_DIV, a, b, t);
-      if (t.base == B_INT) {
-        /* An int division cuts toward 0. */
-        int n = comps(&t);
-        emit_fn(g, FN_TRUNC, dst(RF_TEMP, r.index, mask_n(n)), sv(&r, n), sk(0), 0);
-      }
+      /* An int division cuts toward 0. */
+      if (t.base == B_INT || t.base == B_UINT) fn_in_place(g, FN_TRUNC, r, &t);
       return r;
+    default: return int_op(g, op, a, b, t);
   }
+  /* A uint keeps its value modulo 2^32. */
+  if (t.base == B_UINT) fn_in_place(g, FN_UWRAP, r, &t);
+  return r;
 }
 
 /* Adds the number of components where a and b (of the same type) are
@@ -1118,7 +1175,9 @@ static opnd differ(gen *g, opnd a, opnd b) {
 static opnd binary(gen *g, glsl_node *n) {
   opnd a = value(g, n->a), b = value(g, n->b), r;
   switch (n->op) {
-    case TK_PLUS: case TK_MINUS: case TK_STAR: case TK_SLASH: return arith(g, n->op, a, b, n->type);
+    case TK_PLUS: case TK_MINUS: case TK_STAR: case TK_SLASH: case TK_PERCENT: case TK_AMP: case TK_BAR:
+    case TK_CARET: case TK_SHL: case TK_SHR:
+      return arith(g, n->op, a, b, n->type);
     case TK_LT: case TK_GT: case TK_LE: case TK_GE: {
       static const int ops[4] = {OP_SLT, OP_SGT, OP_SLE, OP_SGE};
       int k = n->op == TK_LT ? 0 : n->op == TK_GT ? 1 : n->op == TK_LE ? 2 : 3;
@@ -1165,8 +1224,11 @@ static void convert(gen *g, int from, int to, int d, int mask) {
   if (from == to) return;
   if (to == B_BOOL)
     emit2(g, OP_SNE, dst(RF_TEMP, d, mask), sv(&t, 4), sk(0));
-  else if (to == B_INT && from == B_FLOAT)
+  else if ((to == B_INT || to == B_UINT) && from == B_FLOAT)
     emit_fn(g, FN_TRUNC, dst(RF_TEMP, d, mask), sv(&t, 4), sk(0), 0);
+  /* GLSL 1.30: an int and a uint keep their bits. */
+  if (to == B_UINT && from == B_INT) emit_fn(g, FN_ITOU, dst(RF_TEMP, d, mask), sv(&t, 4), sk(0), 0);
+  if (to == B_INT && from == B_UINT) emit_fn(g, FN_UTOI, dst(RF_TEMP, d, mask), sv(&t, 4), sk(0), 0);
 }
 
 /* Gives the value of a constructor. */
@@ -1266,6 +1328,7 @@ static opnd incdec(gen *g, glsl_node *n) {
   for (c = 0; c < cur.type.cols; c++)
     emit2(g, add ? OP_ADD : OP_SUB, dst(RF_TEMP, nv.index + c, mask_n(rows)),
           cur.type.cols > 1 ? sreg(&old, c) : sv(&old, rows), sk(1));
+  if (cur.type.base == B_UINT) fn_in_place(g, FN_UWRAP, nv, &cur.type);
   store_new(g, p, nv, mark);
   return post ? old : p;
 }
@@ -1699,6 +1762,9 @@ static opnd expr(gen *g, glsl_node *n) {
         if (n->op == TK_MINUS) {
           s.neg = 0xF;
           emit1(g, OP_MOV, dst(RF_TEMP, r.index + c, mask_n(rows)), s);
+          if (n->type.base == B_UINT) fn_in_place(g, FN_UWRAP, r, &n->type);
+        } else if (n->op == TK_TILDE) {
+          emit_fn(g, n->type.base == B_UINT ? FN_UNOT : FN_NOT, dst(RF_TEMP, r.index, mask_n(rows)), s, sk(0), 0);
         } else {
           emit2(g, OP_SEQ, dst(RF_TEMP, r.index, 1), s, sk(0)); /* ! */
         }
@@ -1738,6 +1804,60 @@ static void declare(gen *g, glsl_node *n) {
     store_new(g, var_opnd(g, s), value(g, n->a), mark);
     g->top = mark;
   }
+}
+
+static void stmt(gen *g, glsl_node *n);
+
+/* GLSL 1.30: adds the code of switch statement n. The value is compared
+ * with each case label in order; the first that is equal (or default)
+ * goes to its place in the block, and the statements go on to the next
+ * labels until a break. */
+static void switch_stmt(gen *g, glsl_node *n) {
+  opnd v = value(g, n->a);
+  glsl_node *s;
+  loop lp;
+  int ncase = 0, k, dflt = -1, *jumps, j;
+  for (s = n->b->list; s; s = s->next)
+    if (s->kind == N_CASE) ncase++;
+  jumps = (int *)lalloc(g->L, (size_t)(ncase ? ncase : 1) * sizeof *jumps);
+  if (!jumps) return;
+  /* The tests: a jump to each label whose value is equal. */
+  for (s = n->b->list, k = 0; s; s = s->next) {
+    opnd t;
+    if (s->kind != N_CASE) continue;
+    if (!s->a) {
+      dflt = k++;
+      continue;
+    }
+    t = new_temp(g, ty(B_BOOL, 1, 1));
+    {
+      opnd c = value(g, s->a);
+      emit2(g, OP_SNE, dst(RF_TEMP, t.index, 1), sc(&v, 0), sc(&c, 0));
+    }
+    jumps[k++] = emit_jump(g, OP_JZ, &t);
+  }
+  /* No label is equal: default, or the end. */
+  j = emit_jump(g, OP_JMP, NULL);
+  memset(&lp, 0, sizeof lp);
+  lp.is_switch = 1;
+  lp.outer = g->loop;
+  g->loop = &lp;
+  for (s = n->b->list, k = 0; s; s = s->next) {
+    if (s->kind == N_CASE) {
+      if (k == dflt) {
+        patch_here(g, j);
+        j = -1;
+      } else {
+        patch_here(g, jumps[k]);
+      }
+      k++;
+      continue;
+    }
+    stmt(g, s);
+  }
+  g->loop = lp.outer;
+  if (j >= 0) patch_here(g, j);
+  patch_list(g, lp.breaks, g->ncode);
 }
 
 /* Adds the code of statement n. */
@@ -1815,8 +1935,16 @@ static void stmt(gen *g, glsl_node *n) {
       if (j1 >= 0) patch_here(g, j1);
       patch_list(g, lp.breaks, g->ncode);
       break;
+    case N_SWITCH: switch_stmt(g, n); break;
+    case N_CASE: break; /* switch_stmt places the labels */
     case N_BREAK: add_patch(g, &g->loop->breaks, emit_jump(g, OP_JMP, NULL)); break;
-    case N_CONTINUE: add_patch(g, &g->loop->conts, emit_jump(g, OP_JMP, NULL)); break;
+    case N_CONTINUE: {
+      /* A switch is not a loop for continue. */
+      loop *l = g->loop;
+      while (l && l->is_switch) l = l->outer;
+      if (l) add_patch(g, &l->conts, emit_jump(g, OP_JMP, NULL));
+      break;
+    }
     case N_RETURN:
       if (n->a) {
         opnd v = value(g, n->a);
@@ -2086,6 +2214,53 @@ static void flatten(linker *L, ulist *l, const char *name, const glsl_type *t, c
   }
 }
 
+/* GLSL 1.30: gives each "out" variable of the fragment shaders
+ * fs[0..nfs-1] its draw buffers: the binding of glBindFragDataLocation,
+ * else the first free draw buffers in the order of the declarations. */
+static void place_fragouts(linker *L, glsl_unit **fs, int nfs, const glsl_binding *bindings) {
+  unsigned used = 0;
+  int pass, u;
+  for (pass = 0; pass < 2; pass++)
+    for (u = 0; u < nfs; u++) {
+      glsl_symbol *list[64], *s;
+      int n = 0, i;
+      /* The globals are in the reverse order of the declarations. */
+      for (s = fs[u]->globals; s && s != fs[u]->builtins; s = s->next)
+        if (s->kind == SYM_VAR && s->qual == Q_FRAGOUT && n < 64) list[n++] = s;
+      for (i = n - 1; i >= 0; i--) {
+        const glsl_binding *b;
+        fstore *f;
+        int size, loc = -1, k;
+        s = list[i];
+        for (f = L->fragouts; f; f = f->next)
+          if (strcmp(f->name, s->name) == 0) break;
+        if (f) continue;
+        for (b = bindings; b; b = b->next)
+          if (strcmp(b->name, s->name) == 0) loc = b->index;
+        /* The bound variables first, then the others. */
+        if ((pass == 0) != (loc >= 0)) continue;
+        size = s->type.array ? s->type.array : 1;
+        if (loc < 0)
+          for (loc = 0; loc + size <= SGL_MAX_DRAW_BUFFERS && (used >> loc) & ((1u << size) - 1u); loc++) {
+          }
+        if (loc + size > SGL_MAX_DRAW_BUFFERS) {
+          link_error(L, "fragment output '%s' needs more than %d draw buffers", s->name, SGL_MAX_DRAW_BUFFERS);
+          return;
+        }
+        for (k = 0; k < size; k++)
+          if (used & (1u << (loc + k))) link_error(L, "two fragment outputs use draw buffer %d", loc + k);
+        used |= ((1u << size) - 1u) << loc;
+        f = (fstore *)lalloc(L, sizeof *f);
+        if (!f) return;
+        f->name = s->name;
+        f->type = s->type;
+        f->location = loc;
+        f->next = L->fragouts;
+        L->fragouts = f;
+      }
+    }
+}
+
 /* Gives the varying of the vertex shaders vs[0..nvs-1] with name, or
  * NULL. */
 static const glsl_symbol *vertex_varying(glsl_unit **vs, int nvs, const char *name) {
@@ -2147,7 +2322,7 @@ static int xfb_varying(linker *L, glsl_unit **vs, int nvs, const char *name, sgl
       return 0;
     }
     v = find_varying(L, base);
-    if (!v && !(v = new_varying(L, s->name, &s->type))) return 0;
+    if (!v && !(v = new_varying(L, s->name, &s->type, s->interp))) return 0;
     t = s->type;
     x->reg = SGL_VP_OUT_VAR0 + v->slot;
     size = t.array ? t.array : 1;
@@ -2208,8 +2383,8 @@ static void link_xfb(linker *L, glsl_unit **vs, int nvs, const glsl_xfb_request 
 }
 
 /* Links a program (see glsl.h). */
-int glsl_link(glsl_unit **vs, int nvs, glsl_unit **fs, int nfs, const glsl_binding *b,
-              const glsl_xfb_request *xfb, glsl_linked *out, sgl_strbuf *log) {
+int glsl_link(glsl_unit **vs, int nvs, glsl_unit **fs, int nfs, const glsl_link_opts *o, glsl_linked *out,
+              sgl_strbuf *log) {
   linker L;
   int ok = 0;
   memset(out, 0, sizeof *out);
@@ -2220,10 +2395,13 @@ int glsl_link(glsl_unit **vs, int nvs, glsl_unit **fs, int nfs, const glsl_bindi
     return 0;
   }
   /* The fragment stage first: it gives the slots of the varyings. */
-  if (nfs) out->prog[1] = gen_stage(&L, 1, fs, nfs);
+  if (nfs) place_fragouts(&L, fs, nfs, o->fragdata);
+  if (nfs && !L.errors) out->prog[1] = gen_stage(&L, 1, fs, nfs);
+  if (L.builtin_out && L.fragouts)
+    link_error(&L, "a fragment shader cannot write gl_FragColor or gl_FragData and an 'out' variable");
   /* The varyings of transform feedback get their slots before the
    * vertex stage writes the varyings. */
-  if (!L.errors) link_xfb(&L, vs, nvs, xfb, out);
+  if (!L.errors) link_xfb(&L, vs, nvs, o->xfb, out);
   if (nvs && !L.errors) out->prog[0] = gen_stage(&L, 0, vs, nvs);
   if (!L.errors && nvs && nfs) {
     /* Each varying that the fragment shader reads must come from the
@@ -2232,7 +2410,30 @@ int glsl_link(glsl_unit **vs, int nvs, glsl_unit **fs, int nfs, const glsl_bindi
     for (v = L.varyings; v; v = v->next)
       if (!vertex_varying(vs, nvs, v->name)) link_error(&L, "varying '%s' is not in the vertex shader", v->name);
   }
-  if (!L.errors && out->prog[0]) place_attribs(&L, out->prog[0], b);
+  if (!L.errors && out->prog[0]) place_attribs(&L, out->prog[0], o->attribs);
+  if (!L.errors && out->prog[1]) {
+    /* GLSL 1.30: the interpolation of the varying slots. */
+    vstore *v;
+    for (v = L.varyings; v; v = v->next) {
+      unsigned bits = ((1u << glsl_regs(&v->type)) - 1u) << v->slot;
+      if (v->interp == INTERP_FLAT) out->prog[1]->var_flat |= bits;
+      if (v->interp == INTERP_NOPERSPECTIVE) out->prog[1]->var_noperspective |= bits;
+    }
+  }
+  if (!L.errors && L.fragouts) {
+    fstore *f;
+    int n = 0;
+    for (f = L.fragouts; f; f = f->next) n++;
+    out->fragouts = (glsl_attrib *)calloc((size_t)n, sizeof *out->fragouts);
+    if (!out->fragouts) link_error(&L, "out of memory");
+    for (f = L.fragouts; f && out->fragouts; f = f->next) {
+      glsl_attrib *x = &out->fragouts[out->nfragouts++];
+      x->name = (char *)malloc(strlen(f->name) + 1);
+      if (x->name) strcpy(x->name, f->name);
+      x->type = f->type;
+      x->location = f->location;
+    }
+  }
   if (!L.errors) {
     ulist l;
     ustore *u;
@@ -2277,5 +2478,7 @@ void glsl_linked_free(glsl_linked *l) {
   free(l->attribs);
   for (i = 0; i < l->nxfb; i++) free(l->xfb[i].name);
   free(l->xfb);
+  for (i = 0; i < l->nfragouts; i++) free(l->fragouts[i].name);
+  free(l->fragouts);
   memset(l, 0, sizeof *l);
 }

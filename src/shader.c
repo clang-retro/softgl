@@ -42,6 +42,7 @@ struct sgl_glsl_obj {
   unsigned char *binary;     /* the program binary of exe, or NULL */
   size_t binary_size;
   glsl_xfb_request xfb;      /* glTransformFeedbackVaryings, for the next link */
+  glsl_binding *fragdata;    /* glBindFragDataLocation, for the next link */
 };
 
 typedef struct sgl_glsl_obj obj;
@@ -102,6 +103,7 @@ static void release(sgl_shared *s, obj *o) {
   for (i = 0; i < o->nattached; i++) release(s, o->attached[i]);
   free(o->attached);
   free_bindings(o->bindings);
+  free_bindings(o->fragdata);
   free_names(&o->xfb);
   if (o->has_exe) glsl_linked_free(&o->exe);
   free(o);
@@ -417,26 +419,16 @@ void APIENTRY sgl_GetAttachedObjectsARB(GLhandleARB containerObj, GLsizei maxCou
   sgl_GetAttachedShaders(containerObj, maxCount, count, obj_);
 }
 
-/* glBindAttribLocation: binds an attribute name to a location for the
- * next link. */
-void APIENTRY sgl_BindAttribLocation(GLuint program, GLuint index, const GLchar *name) {
-  sgl_context *c = outside();
-  obj *p;
+/* Sets the binding of name to index in *list: a new binding, or a
+ * change of the binding of the same name. Gives 0 (with the error) when
+ * there is no memory. */
+static int set_binding(glsl_binding **list, const char *name, int index) {
   glsl_binding *b;
   size_t len;
-  if (!c || !(p = lookup(c, program, 1))) return;
-  if (index >= SGL_MAX_VERTEX_ATTRIBS) {
-    sgl_error(GL_INVALID_VALUE);
-    return;
-  }
-  if (!name || strncmp(name, "gl_", 3) == 0) {
-    sgl_error(GL_INVALID_OPERATION);
-    return;
-  }
-  for (b = p->bindings; b; b = b->next)
+  for (b = *list; b; b = b->next)
     if (strcmp(b->name, name) == 0) {
-      b->index = (int)index;
-      return;
+      b->index = index;
+      return 1;
     }
   len = strlen(name);
   b = (glsl_binding *)calloc(1, sizeof *b);
@@ -444,12 +436,58 @@ void APIENTRY sgl_BindAttribLocation(GLuint program, GLuint index, const GLchar 
   if (!b || !b->name) {
     free(b);
     sgl_error(GL_OUT_OF_MEMORY);
-    return;
+    return 0;
   }
   memcpy(b->name, name, len + 1);
-  b->index = (int)index;
-  b->next = p->bindings;
-  p->bindings = b;
+  b->index = index;
+  b->next = *list;
+  *list = b;
+  return 1;
+}
+
+/* Binds the attribute (attrib 1) or the fragment output (attrib 0) name
+ * of program to index, for the next link. */
+static void bind_name(GLuint program, GLuint index, const GLchar *name, int attrib) {
+  sgl_context *c = outside();
+  obj *p;
+  if (!c || !(p = lookup(c, program, 1))) return;
+  if (index >= (GLuint)(attrib ? SGL_MAX_VERTEX_ATTRIBS : SGL_MAX_DRAW_BUFFERS)) {
+    sgl_error(GL_INVALID_VALUE);
+    return;
+  }
+  if (!name || strncmp(name, "gl_", 3) == 0) {
+    sgl_error(GL_INVALID_OPERATION);
+    return;
+  }
+  set_binding(attrib ? &p->bindings : &p->fragdata, name, (int)index);
+}
+
+/* glBindAttribLocation: binds an attribute name to a generic attribute
+ * index, for the next link. */
+void APIENTRY sgl_BindAttribLocation(GLuint program, GLuint index, const GLchar *name) {
+  bind_name(program, index, name, 1);
+}
+
+/* glBindFragDataLocation (OpenGL 3.0): binds an "out" variable of the
+ * fragment shader to a draw buffer, for the next link. */
+void APIENTRY sgl_BindFragDataLocation(GLuint program, GLuint color, const GLchar *name) {
+  bind_name(program, color, name, 0);
+}
+
+/* glGetFragDataLocation (OpenGL 3.0): gives the draw buffer of an "out"
+ * variable of the fragment shader of the last link, or -1. */
+GLint APIENTRY sgl_GetFragDataLocation(GLuint program, const GLchar *name) {
+  sgl_context *c = outside();
+  obj *p;
+  int i;
+  if (!c || !(p = lookup(c, program, 1))) return -1;
+  if (!p->linked) {
+    sgl_error(GL_INVALID_OPERATION);
+    return -1;
+  }
+  for (i = 0; i < p->exe.nfragouts; i++)
+    if (strcmp(p->exe.fragouts[i].name, name) == 0) return p->exe.fragouts[i].location;
+  return -1;
 }
 
 /* Puts the result of a link that succeeded into program p. */
@@ -651,7 +689,13 @@ void APIENTRY sgl_ProgramBinary(GLuint program, GLenum binaryFormat, const void 
     free(src);
   }
   if (in.bad) glsl_log(&p->log, "ERROR", 0, "the program binary is not correct");
-  ok = !in.bad && glsl_link(units[0], nunits[0], units[1], nunits[1], bindings, &p->xfb, &out, &p->log);
+  {
+    glsl_link_opts o;
+    o.attribs = bindings;
+    o.fragdata = p->fragdata;
+    o.xfb = &p->xfb;
+    ok = !in.bad && glsl_link(units[0], nunits[0], units[1], nunits[1], &o, &out, &p->log);
+  }
   for (k = 0; k < 2; k++)
     for (i = 0; i < nunits[k]; i++) glsl_unit_free(units[k][i]);
   p->linked = ok;
@@ -693,7 +737,13 @@ void APIENTRY sgl_LinkProgram(GLuint program) {
       fs[nfs++] = s->unit;
     }
   }
-  if (ok) ok = glsl_link(vs, nvs, fs, nfs, p->bindings, &p->xfb, &out, &p->log);
+  if (ok) {
+    glsl_link_opts o;
+    o.attribs = p->bindings;
+    o.fragdata = p->fragdata;
+    o.xfb = &p->xfb;
+    ok = glsl_link(vs, nvs, fs, nfs, &o, &out, &p->log);
+  }
   p->linked = ok;
   if (!ok) return;
   set_exe(p, &out);
@@ -927,18 +977,28 @@ GLenum glsl_type_enum(const glsl_type *t) {
   static const GLenum mats[3][3] = {{GL_FLOAT_MAT2, GL_FLOAT_MAT2x3, GL_FLOAT_MAT2x4},
                                     {GL_FLOAT_MAT3x2, GL_FLOAT_MAT3, GL_FLOAT_MAT3x4},
                                     {GL_FLOAT_MAT4x2, GL_FLOAT_MAT4x3, GL_FLOAT_MAT4}};
+  /* The samplers by target: float, int (isampler) and uint (usampler). */
+  static const GLenum samplers[SGL_TT_COUNT][3] = {
+      {GL_SAMPLER_1D, GL_INT_SAMPLER_1D, GL_UNSIGNED_INT_SAMPLER_1D},
+      {GL_SAMPLER_2D, GL_INT_SAMPLER_2D, GL_UNSIGNED_INT_SAMPLER_2D},
+      {GL_SAMPLER_3D, GL_INT_SAMPLER_3D, GL_UNSIGNED_INT_SAMPLER_3D},
+      {GL_SAMPLER_CUBE, GL_INT_SAMPLER_CUBE, GL_UNSIGNED_INT_SAMPLER_CUBE},
+      {GL_SAMPLER_2D_RECT, GL_INT_SAMPLER_2D_RECT, GL_UNSIGNED_INT_SAMPLER_2D_RECT},
+      {GL_SAMPLER_1D_ARRAY, GL_INT_SAMPLER_1D_ARRAY, GL_UNSIGNED_INT_SAMPLER_1D_ARRAY},
+      {GL_SAMPLER_2D_ARRAY, GL_INT_SAMPLER_2D_ARRAY, GL_UNSIGNED_INT_SAMPLER_2D_ARRAY}};
+  static const GLenum shadows[SGL_TT_COUNT] = {GL_SAMPLER_1D_SHADOW, GL_SAMPLER_2D_SHADOW, 0,
+                                               GL_SAMPLER_CUBE_SHADOW, GL_SAMPLER_2D_RECT_SHADOW,
+                                               GL_SAMPLER_1D_ARRAY_SHADOW, GL_SAMPLER_2D_ARRAY_SHADOW};
+  static const GLenum uints[4] = {GL_UNSIGNED_INT, GL_UNSIGNED_INT_VEC2, GL_UNSIGNED_INT_VEC3,
+                                  GL_UNSIGNED_INT_VEC4};
   if (t->base == B_SAMPLER) {
-    switch (t->sampler) {
-      case SGL_TT_1D: return t->shadow ? GL_SAMPLER_1D_SHADOW : GL_SAMPLER_1D;
-      case SGL_TT_2D: return t->shadow ? GL_SAMPLER_2D_SHADOW : GL_SAMPLER_2D;
-      case SGL_TT_3D: return GL_SAMPLER_3D;
-      case SGL_TT_1D_ARRAY: return GL_SAMPLER_1D_ARRAY;
-      case SGL_TT_2D_ARRAY: return GL_SAMPLER_2D_ARRAY;
-      default: return GL_SAMPLER_CUBE;
-    }
+    int k = t->sampler < SGL_TT_COUNT ? t->sampler : SGL_TT_2D;
+    if (t->shadow && shadows[k]) return shadows[k];
+    return samplers[k][t->sint == B_INT ? 1 : t->sint == B_UINT ? 2 : 0];
   }
   if (t->cols > 1) return mats[t->cols - 2][t->rows - 2];
   if (t->base == B_INT) return ints[t->rows - 1];
+  if (t->base == B_UINT) return uints[t->rows - 1];
   if (t->base == B_BOOL) return bools[t->rows - 1];
   return floats[t->rows - 1];
 }
@@ -992,8 +1052,8 @@ static void set_uniform(GLint loc, GLsizei count, int comps, int is_int, int mco
   cols = u->type.cols;
   /* The call must agree with the type of the uniform. */
   if (rows * cols != comps || (mcols ? cols != mcols : cols > 1) || (count > 1 && u->size == 1) ||
-      (u->type.base == B_FLOAT && is_int) || (u->type.base == B_INT && !is_int) ||
-      (u->type.base == B_SAMPLER && (!is_int || comps != 1))) {
+      (u->type.base == B_FLOAT && is_int) || (u->type.base == B_INT && is_int != 1) ||
+      (u->type.base == B_UINT && is_int != 2) || (u->type.base == B_SAMPLER && (is_int != 1 || comps != 1))) {
     sgl_error(GL_INVALID_OPERATION);
     return;
   }
@@ -1004,7 +1064,9 @@ static void set_uniform(GLint loc, GLsizei count, int comps, int is_int, int mco
     for (i = 0; i < comps; i++) {
       int src = i;
       if (mcols && transpose) src = (i % rows) * cols + i / rows;
-      f[i] = is_int ? (GLfloat)((const GLint *)v)[k * comps + src] : ((const GLfloat *)v)[k * comps + src];
+      f[i] = is_int == 2 ? (GLfloat)((const GLuint *)v)[k * comps + src]
+             : is_int  ? (GLfloat)((const GLint *)v)[k * comps + src]
+                       : ((const GLfloat *)v)[k * comps + src];
       if (u->type.base == B_BOOL) f[i] = f[i] != 0.0f ? 1.0f : 0.0f;
     }
     if (u->type.base == B_SAMPLER) {
@@ -1096,6 +1158,43 @@ void APIENTRY sgl_Uniform3iv(GLint location, GLsizei count, const GLint *value) 
 }
 void APIENTRY sgl_Uniform4iv(GLint location, GLsizei count, const GLint *value) {
   set_uniform(location, count, 4, 1, 0, 0, value);
+}
+
+/* glUniform1ui to glUniform4ui and their vector forms (OpenGL 3.0): set
+ * a uint uniform of the current program. */
+void APIENTRY sgl_Uniform1ui(GLint location, GLuint v0) { set_uniform(location, 1, 1, 2, 0, 0, &v0); }
+void APIENTRY sgl_Uniform2ui(GLint location, GLuint v0, GLuint v1) {
+  GLuint v[2];
+  v[0] = v0;
+  v[1] = v1;
+  set_uniform(location, 1, 2, 2, 0, 0, v);
+}
+void APIENTRY sgl_Uniform3ui(GLint location, GLuint v0, GLuint v1, GLuint v2) {
+  GLuint v[3];
+  v[0] = v0;
+  v[1] = v1;
+  v[2] = v2;
+  set_uniform(location, 1, 3, 2, 0, 0, v);
+}
+void APIENTRY sgl_Uniform4ui(GLint location, GLuint v0, GLuint v1, GLuint v2, GLuint v3) {
+  GLuint v[4];
+  v[0] = v0;
+  v[1] = v1;
+  v[2] = v2;
+  v[3] = v3;
+  set_uniform(location, 1, 4, 2, 0, 0, v);
+}
+void APIENTRY sgl_Uniform1uiv(GLint location, GLsizei count, const GLuint *value) {
+  set_uniform(location, count, 1, 2, 0, 0, value);
+}
+void APIENTRY sgl_Uniform2uiv(GLint location, GLsizei count, const GLuint *value) {
+  set_uniform(location, count, 2, 2, 0, 0, value);
+}
+void APIENTRY sgl_Uniform3uiv(GLint location, GLsizei count, const GLuint *value) {
+  set_uniform(location, count, 3, 2, 0, 0, value);
+}
+void APIENTRY sgl_Uniform4uiv(GLint location, GLsizei count, const GLuint *value) {
+  set_uniform(location, count, 4, 2, 0, 0, value);
 }
 
 /* glUniformMatrix2fv to glUniformMatrix4fv, and glUniformMatrix2x3fv
@@ -1212,6 +1311,14 @@ void APIENTRY sgl_GetUniformiv(GLuint program, GLint location, GLint *params) {
   GLfloat f[16];
   int n = get_uniform(program, location, f), i;
   for (i = 0; i < n; i++) params[i] = (GLint)f[i];
+}
+
+/* glGetUniformuiv (OpenGL 3.0): gives the value of a uniform as
+ * unsigned integers. */
+void APIENTRY sgl_GetUniformuiv(GLuint program, GLint location, GLuint *params) {
+  GLfloat f[16];
+  int n = get_uniform(program, location, f), i;
+  for (i = 0; i < n; i++) params[i] = f[i] <= 0.0f ? 0u : f[i] >= 4294967295.0f ? 0xFFFFFFFFu : (GLuint)f[i];
 }
 
 /* glGetnUniformfv (OpenGL SC 2.0, GL_KHR_robustness): gives the value
