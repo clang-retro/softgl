@@ -728,6 +728,49 @@ static void test_vertex_texture(void) {
   glDeleteTextures(1, &t);
 }
 
+/* A fragment shader reads a mipmap level (texture2DLod), and a vertex
+ * shader reads a uniform array of 300 vectors. */
+static void test_fragment_lod(void) {
+  GLubyte lvl0[4 * 4 * 4], lvl1[2 * 2 * 4];
+  GLuint p = program("uniform vec4 k[300];\n"
+                     "void main() {\n"
+                     "  gl_Position = ftransform();\n"
+                     "  gl_TexCoord[0] = gl_MultiTexCoord0;\n"
+                     "  gl_FrontColor = k[299];\n"
+                     "}\n",
+                     "uniform sampler2D tex;\n"
+                     "void main() { gl_FragColor = texture2DLod(tex, gl_TexCoord[0].xy, 1.0) + gl_Color; }\n");
+  GLfloat blue[4] = {0.0f, 0.0f, 1.0f, 0.0f};
+  GLuint t;
+  int i;
+  for (i = 0; i < 16; i++) {
+    lvl0[4 * i] = 255, lvl0[4 * i + 1] = 0, lvl0[4 * i + 2] = 0, lvl0[4 * i + 3] = 255;
+    if (i < 4) lvl1[4 * i] = 0, lvl1[4 * i + 1] = 255, lvl1[4 * i + 2] = 0, lvl1[4 * i + 3] = 255;
+  }
+  reset();
+  if (!p) return;
+  glGenTextures(1, &t);
+  glBindTexture(GL_TEXTURE_2D, t);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 4, 4, 0, GL_RGBA, GL_UNSIGNED_BYTE, lvl0);
+  glTexImage2D(GL_TEXTURE_2D, 1, GL_RGBA, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, lvl1);
+  {
+    GLubyte one[4] = {0, 255, 0, 255};
+    glTexImage2D(GL_TEXTURE_2D, 2, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, one);
+  }
+  glUseProgram(p);
+  glUniform1i(glGetUniformLocation(p, "tex"), 0);
+  glUniform4fv(glGetUniformLocation(p, "k[299]"), 1, blue);
+  fill();
+  dump("fragment-lod");
+  /* Level 1 is green; uniform 299 adds blue. */
+  expect("a fragment shader reads level 1", 32, 32, 0x00FFFF, 1);
+  glUseProgram(0);
+  glDeleteProgram(p);
+  glDeleteTextures(1, &t);
+}
+
 /* Runs the tests. */
 int main(int argc, char **argv) {
   sgl_context *ctx;
@@ -752,6 +795,7 @@ int main(int argc, char **argv) {
   test_derivatives();
   test_noise();
   test_vertex_texture();
+  test_fragment_lod();
   {
     GLenum e = glGetError();
     if (e != GL_NO_ERROR) {

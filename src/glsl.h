@@ -24,8 +24,11 @@
 #include "sgl.h"
 
 /* The uniform registers of each stage (gl_MaxVertexUniformComponents
- * is four times this). */
-#define SGL_MAX_GLSL_UNIFORMS 256
+ * is four times this). 512 holds the 256 float, 16 integer and 16
+ * boolean constants of a Direct3D 9 vertex shader. */
+#ifndef SGL_MAX_GLSL_UNIFORMS
+#define SGL_MAX_GLSL_UNIFORMS 512
+#endif
 
 /* ---- Memory ---- */
 

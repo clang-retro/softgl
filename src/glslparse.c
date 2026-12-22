@@ -1821,8 +1821,9 @@ static void builtin_protos(sgl_strbuf *b, int stage) {
     sgl_strbuf_printf(b, "bool any(bvec%d);bool all(bvec%d);bvec%d not(bvec%d);", i, i, i, i);
   }
   {
-    /* The texture functions: the plain form and the bias (fragment), or
-     * the level of detail (vertex). */
+    /* The texture functions: the plain form, the bias (fragment) and the
+     * level of detail (vertex, and fragment as in
+     * GL_ARB_shader_texture_lod). */
     static const struct {
       const char *name, *sampler, *coord;
     } tex[] = {
@@ -1841,7 +1842,7 @@ static void builtin_protos(sgl_strbuf *b, int stage) {
       int proj = len > 4 && strcmp(name + len - 4, "Proj") == 0;
       sgl_strbuf_printf(b, "vec4 %s(%s,%s);", name, tex[t].sampler, tex[t].coord);
       if (stage == 1) sgl_strbuf_printf(b, "vec4 %s(%s,%s,float);", name, tex[t].sampler, tex[t].coord);
-      if (stage == 0) {
+      {
         if (proj)
           sgl_strbuf_printf(b, "vec4 %.*sProjLod(%s,%s,float);", (int)(len - 4), name, tex[t].sampler, tex[t].coord);
         else
