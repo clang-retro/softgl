@@ -8,8 +8,8 @@ the Voodoo Graphics, the Voodoo2, the Banshee and the Voodoo3, and
 other built-in drivers give them on a PowerVR PCX2 card,
 on an S3 ViRGE card, on a Matrox card, on an ATI Rage card, on an ATI
 Rage 128 card, on the graphics of a SiS 530 or SiS 620 chipset and on
-a 3Dlabs Permedia 2 card, on an S3 Savage3D, Savage/MX, Savage/IX or
-Savage4 card, on the graphics of an Intel i810 or i815 chipset, on an
+a 3Dlabs Permedia 2 card, on an S3 Savage3D, Savage/MX, Savage/IX,
+Savage4 or SuperSavage card, on the graphics of an Intel i810 or i815 chipset, on an
 NVIDIA RIVA 128, TNT or TNT2 card and on an NVIDIA GeForce 256,
 GeForce2, GeForce3, GeForce4 Ti or GeForce4 MX card. The drivers for the Permedia 2,
 the Savage, the i810 and the NVIDIA cards are not tested. The
@@ -724,9 +724,9 @@ them to softgl:
 `backends/glide/glide_savage.c` has the same Glide 2 functions for the
 3D engine of two S3 Savage families:
 
-- The Savage4 family: the Savage4 (PCI ID 5333h:8A22h), the ProSavage
-  (8A25h, 8A26h), the Twister (8D01h, 8D02h) and the ProSavage DDR
-  (8D03h, 8D04h).
+- The Savage4 family: the Savage4 (PCI ID 5333h:8A22h, 8A23h), the
+  ProSavage (8A25h, 8A26h), the Twister (8D01h, 8D02h), the ProSavage
+  DDR (8D03h, 8D04h) and the SuperSavage MX and IX (8C22h to 8C2Fh).
 - The Savage3D series: the Savage3D (8A20h), the Savage3D-MV (8A21h),
   the Savage/MX (8C10h, 8C11h) and the Savage/IX (8C12h, 8C13h).
 
@@ -734,9 +734,18 @@ The register facts come from the open source Savage drivers: the Mesa
 `savage` DRI driver, the Linux `savage` DRM driver and the X.Org
 `savage` driver. 86Box does not emulate the cards. **The driver is not
 tested on a card.** The test `tests/savage3d.c` examines only the
-commands that the driver writes for the Savage3D series. The
-SuperSavage and the Savage 2000 have other registers, and the driver
-does not find them.
+commands that the driver writes for the Savage3D series.
+
+The SuperSavage has the 3D engine of the Savage4 family, as in the Mesa
+and Linux drivers. Its tiled aperture is PCI region 2, not 32 MB after
+video memory, and the driver turns off block write in the global
+bitmap descriptor, as the X.Org driver does. The X.Org driver does not
+use a tiled screen on the SuperSavage because of a bug. This driver
+keeps a linear screen, but the 3D engine still draws into tiled
+buffers. **This is not tested.**
+
+The Savage 2000 has other 3D registers, and no open source driver
+uses its 3D engine. The driver does not find it.
 
 The 3D engine of the Savage draws only into tiled buffers. A tile is
 2 KB: 64 x 16 pixels of 16 bits. The driver does these steps:

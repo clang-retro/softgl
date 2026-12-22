@@ -118,7 +118,16 @@ static void test_detect(void) {
   fake.regs_bar = 0;
   fake.vram_bar = 1;
   api.GlideInit();
-  check("savage4", sv.regs && !sv.s3d && sv.aperture_pitch == 0x1000u);
+  check("savage4", sv.regs && !sv.s3d && !sv.pro && !sv.super && sv.aperture_pitch == 0x1000u);
+  check("savage4 aperture", sv.aperture_bar == FAKE_BAR1 + 0x02000000ul);
+  api.GlideShutdown();
+  /* The SuperSavage: the Savage4 3D engine, the destination tile format
+   * and the tiled aperture in region 2. */
+  reset_card(0x8C2A);
+  fake.regs_bar = 0;
+  fake.vram_bar = 1;
+  api.GlideInit();
+  check("supersavage", sv.regs && !sv.s3d && sv.pro && sv.super && sv.aperture_bar == FAKE_BAR2);
   api.GlideShutdown();
   check("unmapped", fake.maps == 0);
 }

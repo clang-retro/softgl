@@ -34,6 +34,7 @@
  * (video memory) of the fake card. */
 #define FAKE_BAR0 0xE0000000ul
 #define FAKE_BAR1 0xD0000000ul
+#define FAKE_BAR2 0xC0000000ul /* region 2: an aperture that the fake does not map */
 #define FAKE_REGS_SIZE 0x1000000ul
 #define FAKE_VRAM_SIZE 0x2000000ul
 
@@ -219,9 +220,11 @@ uint32_t sgl_pci_read32(const sgl_pci_device *d, int reg) {
 void sgl_pci_write32(const sgl_pci_device *d, int reg, uint32_t value) { (void)d, (void)reg, (void)value; }
 
 /* Gives the registers (region 0, or fake.regs_bar) or video memory
- * (region 1, or fake.vram_bar) of the fake card. */
+ * (region 1, or fake.vram_bar) of the fake card. Region 2 is
+ * FAKE_BAR2. */
 uint32_t sgl_pci_bar(const sgl_pci_device *d, int bar) {
   (void)d;
+  if (bar == 2 && fake.regs_bar != 2 && fake.vram_bar != 2) return (uint32_t)FAKE_BAR2;
   return bar == fake.regs_bar ? (uint32_t)FAKE_BAR0 : bar == fake.vram_bar ? (uint32_t)FAKE_BAR1 : 0u;
 }
 
