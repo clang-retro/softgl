@@ -149,6 +149,9 @@ static void test_exact(void) {
       "  iv[k - 1] = s;\n"
       "  if (iv[k - 1] != -5000000 || iv[k] != 3 || iv[k - 2] != 1 || iv.y != s) bad |= 32;\n"
       "  if (iav != 123456) bad |= 64;\n"
+      "  if (!all(lessThan(ivec2(-3, s), ivec2(-2, 0))) || !all(equal(ivec2(0, -2147483647 - 1), ivec2(0, -2147483647 - 1))) ||\n"
+      "      any(equal(ivec2(0), ivec2(-2147483647 - 1))))\n"
+      "    bad |= 128;\n"
       "  if (2147483647 + 1 != -2147483647 - 1 || -2147483647 / -1 != 2147483647) bad |= 16;\n"
       "  color = bad == 0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(float(bad) / 255.0, 0.0, 0.0, 1.0);\n"
       "}\n";

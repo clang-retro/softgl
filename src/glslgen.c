@@ -1797,12 +1797,19 @@ static opnd builtin(gen *g, glsl_node *n) {
           emit2(g, OP_MUL, dst(RF_TEMP, r.index + c, mask_n(n->type.rows)), sv(&a[0], n->type.rows), sc(&a[1], c));
         return r;
       }
-      case BF_LESSTHAN: emit2(g, OP_SLT, d, sv(&a[0], rows), sv(&a[1], rows)); break;
-      case BF_LESSTHANEQUAL: emit2(g, OP_SLE, d, sv(&a[0], rows), sv(&a[1], rows)); break;
-      case BF_GREATERTHAN: emit2(g, OP_SGT, d, sv(&a[0], rows), sv(&a[1], rows)); break;
-      case BF_GREATERTHANEQUAL: emit2(g, OP_SGE, d, sv(&a[0], rows), sv(&a[1], rows)); break;
-      case BF_EQUAL: emit2(g, OP_SEQ, d, sv(&a[0], rows), sv(&a[1], rows)); break;
-      case BF_NOTEQUAL: emit2(g, OP_SNE, d, sv(&a[0], rows), sv(&a[1], rows)); break;
+      case BF_LESSTHAN: case BF_LESSTHANEQUAL: case BF_GREATERTHAN: case BF_GREATERTHANEQUAL: case BF_EQUAL:
+      case BF_NOTEQUAL: {
+        /* In the order of BF_LESSTHAN to BF_NOTEQUAL. An int compares
+         * its bits; the uint comparison follows the int one. */
+        static const int ops[6] = {OP_SLT, OP_SLE, OP_SGT, OP_SGE, OP_SEQ, OP_SNE};
+        static const int iops[6] = {IOP_LT, IOP_LE, IOP_GT, IOP_GE, IOP_EQ, IOP_NE};
+        int k = bf - BF_LESSTHAN;
+        if (is_int_base(a[0].type.base))
+          emit_iop(g, iops[k] + (a[0].type.base == B_UINT && k < 4), d, sv(&a[0], rows), sv(&a[1], rows));
+        else
+          emit2(g, ops[k], d, sv(&a[0], rows), sv(&a[1], rows));
+        break;
+      }
       case BF_ANY: case BF_ALL: {
         opnd t = new_temp(g, ty(B_FLOAT, 1, 1));
         dot(g, t.index, 0, sv(&a[0], 4), sk(1), n0);
