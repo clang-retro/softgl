@@ -20,12 +20,14 @@ static void send_mesh_vertex(const iris_vertex *v) {
   glColor4fv(v->color);
   glNormal3fv(v->normal);
   glTexCoord4fv(v->tex);
+  if (iris_cur->depthcue) glFogCoordf(v->fog);
   glVertex4fv(v->pos);
 }
 
 void iris_vertex4(float x, float y, float z, float w) {
   iris_window *win = iris_cur;
   iris_vertex v;
+  float fog = win && win->depthcue ? iris_depthcue_vertex(win, x, y, z, w) : 0.0f;
   if (!win || !win->in_tmesh) {
     glVertex4f(x, y, z, w);
     return;
@@ -37,6 +39,7 @@ void iris_vertex4(float x, float y, float z, float w) {
   memcpy(v.color, win->color, sizeof v.color);
   memcpy(v.normal, win->normal, sizeof v.normal);
   memcpy(v.tex, win->tex, sizeof v.tex);
+  v.fog = fog;
   if (win->mesh_count < 2) {
     if (win->mesh_strip) glVertex4f(x, y, z, w);
     win->mesh[win->mesh_count++] = v;
@@ -81,18 +84,32 @@ void swaptmesh(void) {
   iris_cur->mesh_odd = !iris_cur->mesh_odd;
 }
 
+void iris_begin(GLenum prim) {
+  IRIS_ITEM();
+  if (iris_cur) {
+    iris_cur->in_prim = 1;
+    if (iris_cur->depthcue) iris_depthcue_matrix(iris_cur);
+  }
+  glBegin(prim);
+}
+
+void iris_end(void) {
+  glEnd();
+  if (iris_cur) iris_cur->in_prim = 0;
+}
+
 void bgntmesh(void) {
   if (!iris_cur) return;
+  iris_begin(GL_TRIANGLE_STRIP);
   iris_cur->in_tmesh = 1;
   iris_cur->mesh_count = 0;
   iris_cur->mesh_odd = 0;
   iris_cur->mesh_strip = 1;
-  glBegin(GL_TRIANGLE_STRIP);
 }
 
 void endtmesh(void) {
   if (!iris_cur || !iris_cur->in_tmesh) return;
-  glEnd();
+  iris_end();
   iris_cur->in_tmesh = 0;
   /* The kept vertices of GL_TRIANGLES changed the OpenGL attributes:
    * give back the current ones. */
@@ -103,16 +120,16 @@ void endtmesh(void) {
 }
 
 /* The other primitives are the OpenGL primitive of the same shape. */
-void bgnpoint(void) { glBegin(GL_POINTS); }
-void endpoint(void) { glEnd(); }
-void bgnline(void) { glBegin(GL_LINE_STRIP); }
-void endline(void) { glEnd(); }
-void bgnclosedline(void) { glBegin(GL_LINE_LOOP); }
-void endclosedline(void) { glEnd(); }
-void bgnpolygon(void) { glBegin(GL_POLYGON); }
-void endpolygon(void) { glEnd(); }
-void bgnqstrip(void) { glBegin(GL_QUAD_STRIP); }
-void endqstrip(void) { glEnd(); }
+void bgnpoint(void) { iris_begin(GL_POINTS); }
+void endpoint(void) { iris_end(); }
+void bgnline(void) { iris_begin(GL_LINE_STRIP); }
+void endline(void) { iris_end(); }
+void bgnclosedline(void) { iris_begin(GL_LINE_LOOP); }
+void endclosedline(void) { iris_end(); }
+void bgnpolygon(void) { iris_begin(GL_POLYGON); }
+void endpolygon(void) { iris_end(); }
+void bgnqstrip(void) { iris_begin(GL_QUAD_STRIP); }
+void endqstrip(void) { iris_end(); }
 
 /* The v calls: 2, 3 or 4 coordinates of each type. */
 #define IRIS_V(sfx, T)                                                                                  \
@@ -126,6 +143,7 @@ IRIS_V(d, double)
 
 /* Sets the current texture coordinates. */
 static void set_tex(float s, float t, float r, float q) {
+  IRIS_ITEM();
   if (iris_cur) {
     iris_cur->tex[0] = s;
     iris_cur->tex[1] = t;
@@ -146,6 +164,7 @@ IRIS_T(f, float)
 IRIS_T(d, double)
 
 void n3f(const float n[3]) {
+  IRIS_ITEM();
   if (iris_cur) memcpy(iris_cur->normal, n, sizeof iris_cur->normal);
   glNormal3fv(n);
 }

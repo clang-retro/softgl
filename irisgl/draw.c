@@ -47,6 +47,9 @@
   void name##i(Icoord x, Icoord y, Icoord r, Angle a, Angle b) { name((float)x, (float)y, (float)r, a, b); } \
   void name##s(Scoord x, Scoord y, Scoord r, Angle a, Angle b) { name((float)x, (float)y, (float)r, a, b); }
 
+/* Sends a vertex with z 0. */
+static void iris_vertex2(float x, float y) { iris_vertex4(x, y, 0.0f, 1.0f); }
+
 /* The current graphics position. */
 
 /* Sets the current graphics position. */
@@ -69,10 +72,10 @@ IRIS_XYZ(rmv, rmv)
  * becomes the new position. */
 void draw(Coord x, Coord y, Coord z) {
   if (!iris_cur) return;
-  glBegin(GL_LINES);
-  glVertex3fv(iris_cur->gpos);
-  glVertex3f(x, y, z);
-  glEnd();
+  iris_begin(GL_LINES);
+  iris_vertex4(iris_cur->gpos[0], iris_cur->gpos[1], iris_cur->gpos[2], 1.0f);
+  iris_vertex4(x, y, z, 1.0f);
+  iris_end();
   set_gpos(x, y, z);
 }
 IRIS_XYZ(draw, draw)
@@ -83,9 +86,9 @@ void rdr(Coord dx, Coord dy, Coord dz) {
 IRIS_XYZ(rdr, rdr)
 
 void pnt(Coord x, Coord y, Coord z) {
-  glBegin(GL_POINTS);
-  glVertex3f(x, y, z);
-  glEnd();
+  iris_begin(GL_POINTS);
+  iris_vertex4(x, y, z, 1.0f);
+  iris_end();
   set_gpos(x, y, z);
 }
 IRIS_XYZ(pnt, pnt)
@@ -94,16 +97,23 @@ IRIS_XYZ(pnt, pnt)
  * path for rectangles that stay aligned with the screen. */
 
 void rect(Coord x1, Coord y1, Coord x2, Coord y2) {
-  glBegin(GL_LINE_LOOP);
-  glVertex2f(x1, y1);
-  glVertex2f(x2, y1);
-  glVertex2f(x2, y2);
-  glVertex2f(x1, y2);
-  glEnd();
+  iris_begin(GL_LINE_LOOP);
+  iris_vertex2(x1, y1);
+  iris_vertex2(x2, y1);
+  iris_vertex2(x2, y2);
+  iris_vertex2(x1, y2);
+  iris_end();
 }
 IRIS_RECT(rect)
 
-void rectf(Coord x1, Coord y1, Coord x2, Coord y2) { glRectf(x1, y1, x2, y2); }
+void rectf(Coord x1, Coord y1, Coord x2, Coord y2) {
+  iris_begin(GL_QUADS);
+  iris_vertex2(x1, y1);
+  iris_vertex2(x2, y1);
+  iris_vertex2(x2, y2);
+  iris_vertex2(x1, y2);
+  iris_end();
+}
 IRIS_RECT(rectf)
 
 void sbox(Coord x1, Coord y1, Coord x2, Coord y2) { rect(x1, y1, x2, y2); }
@@ -121,7 +131,7 @@ static void arc_points(float x, float y, float r, double a, double b) {
   if (n < 1) n = 1;
   for (i = 0; i <= n; i++) {
     double t = a + (b - a) * i / n;
-    glVertex2f(x + r * (float)cos(t), y + r * (float)sin(t));
+    iris_vertex2(x + r * (float)cos(t), y + r * (float)sin(t));
   }
 }
 
@@ -135,25 +145,25 @@ static void arc_range(Angle start, Angle end, double *a, double *b) {
 }
 
 void circ(Coord x, Coord y, Coord r) {
-  glBegin(GL_LINE_LOOP);
+  iris_begin(GL_LINE_LOOP);
   arc_points(x, y, r, 0.0, 2.0 * IRIS_PI * (CIRCLE_SEGMENTS - 1) / CIRCLE_SEGMENTS);
-  glEnd();
+  iris_end();
 }
 IRIS_CIRC(circ)
 
 void circf(Coord x, Coord y, Coord r) {
-  glBegin(GL_POLYGON);
+  iris_begin(GL_POLYGON);
   arc_points(x, y, r, 0.0, 2.0 * IRIS_PI * (CIRCLE_SEGMENTS - 1) / CIRCLE_SEGMENTS);
-  glEnd();
+  iris_end();
 }
 IRIS_CIRC(circf)
 
 void arc(Coord x, Coord y, Coord r, Angle start, Angle end) {
   double a, b;
   arc_range(start, end, &a, &b);
-  glBegin(GL_LINE_STRIP);
+  iris_begin(GL_LINE_STRIP);
   arc_points(x, y, r, a, b);
-  glEnd();
+  iris_end();
 }
 IRIS_ARC(arc)
 
@@ -161,10 +171,10 @@ IRIS_ARC(arc)
 void arcf(Coord x, Coord y, Coord r, Angle start, Angle end) {
   double a, b;
   arc_range(start, end, &a, &b);
-  glBegin(GL_TRIANGLE_FAN);
-  glVertex2f(x, y);
+  iris_begin(GL_TRIANGLE_FAN);
+  iris_vertex2(x, y);
   arc_points(x, y, r, a, b);
-  glEnd();
+  iris_end();
 }
 IRIS_ARC(arcf)
 
@@ -175,10 +185,10 @@ IRIS_ARC(arcf)
 #define IRIS_POLY(name, T, dim, prim)                         \
   void name(long n, const T p[][dim]) {                       \
     long i;                                                   \
-    glBegin(prim);                                            \
+    iris_begin(prim);                                            \
     for (i = 0; i < n; i++)                                   \
-      glVertex3f((float)p[i][0], (float)p[i][1], dim == 3 ? (float)p[i][dim - 1] : 0.0f); \
-    glEnd();                                                  \
+      iris_vertex4((float)p[i][0], (float)p[i][1], dim == 3 ? (float)p[i][dim - 1] : 0.0f, 1.0f); \
+    iris_end();                                                  \
   }
 IRIS_POLY(poly, Coord, 3, GL_LINE_LOOP)
 IRIS_POLY(polyi, Icoord, 3, GL_LINE_LOOP)
@@ -228,15 +238,18 @@ void pclos(void) {
   iris_window *w = iris_cur;
   int i;
   if (!w || w->poly_count == 0) return;
-  glBegin(GL_POLYGON);
-  for (i = 0; i < w->poly_count; i++) glVertex3fv(w->poly + i * 3);
-  glEnd();
+  iris_begin(GL_POLYGON);
+  for (i = 0; i < w->poly_count; i++) iris_vertex4(w->poly[i * 3], w->poly[i * 3 + 1], w->poly[i * 3 + 2], 1.0f);
+  iris_end();
   w->poly_count = 0;
 }
 
 /* Text. The character position is the OpenGL raster position. */
 
-void cmov(Coord x, Coord y, Coord z) { glRasterPos3f(x, y, z); }
+void cmov(Coord x, Coord y, Coord z) {
+  IRIS_ITEM();
+  glRasterPos3f(x, y, z);
+}
 IRIS_XYZ(cmov, cmov)
 
 /* Draws str at the character position in the current color, and moves
@@ -244,6 +257,7 @@ IRIS_XYZ(cmov, cmov)
 void charstr(const char *str) {
   GLfloat pos[4];
   GLboolean valid = GL_FALSE;
+  IRIS_ITEM();
   glGetBooleanv(GL_CURRENT_RASTER_POSITION_VALID, &valid);
   if (!valid) return;
   /* glWindowPos takes the raster color from the current color, as

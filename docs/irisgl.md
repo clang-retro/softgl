@@ -13,6 +13,7 @@ back end of softgl also operates for IRIS GL.
 | --- | --- |
 | `include/irisgl/gl/gl.h` | The IRIS GL calls, types and constants. |
 | `include/irisgl/gl/device.h` | The device numbers of the event queue. |
+| `include/irisgl/fmclient.h` | The font manager calls. |
 | `include/irisgl/irisgl_winsys.h` | The window system interface, for ports. |
 | `irisgl/*.c` | The layer (`libsoftgl-irisgl.a`). |
 | `irisgl/winsys_mem.c` | Windows in memory (`libsoftgl-irisgl-mem.a`). |
@@ -58,23 +59,34 @@ code and the OpenGL code in different files.
 | Group | Calls |
 | --- | --- |
 | Windows | `winopen`, `winclose`, `winset`, `winget`, `wintitle`, `prefsize`, `prefposition`, `winconstraints`, `getsize`, `getorigin`, `reshapeviewport`, `gexit` |
-| Configuration | `RGBmode`, `cmode`, `doublebuffer`, `singlebuffer`, `gconfig`, `getdisplaymode`, `getgdesc`, `swapbuffers`, `gflush`, `finish` |
-| Color | `color`, `colorf`, `getcolor`, `mapcolor`, `getmcolor`, `RGBcolor`, `gRGBcolor`, `cpack`, `c3s` to `c4f`, `writemask`, `RGBwritemask`, `wmpack` |
+| Configuration | `RGBmode`, `cmode`, `doublebuffer`, `singlebuffer`, `gconfig`, `getdisplaymode`, `getgdesc`, `getplanes`, `gversion`, `swapbuffers`, `mswapbuffers`, `gflush`, `finish` |
+| Bit planes | `drawmode`, `getdrawmode`, `overlay`, `underlay`, `pupcolor` |
+| Color | `color`, `colorf`, `getcolor`, `mapcolor`, `mapcolors`, `getmcolor`, `getmcolors`, `RGBcolor`, `gRGBcolor`, `cpack`, `c3s` to `c4f`, `writemask`, `RGBwritemask`, `wmpack` |
 | Clear and depth | `clear`, `zbuffer`, `getzbuffer`, `zclear`, `czclear`, `lsetdepth`, `zfunction`, `zwritemask` |
-| Modes | `shademodel`, `backface`, `frontface`, `blendfunction`, `afunction`, `logicop`, `linewidth`, `pntsize`, `deflinestyle`, `setlinestyle`, `lsrepeat`, `defpattern`, `setpattern`, `pntsmooth`, `linesmooth`, `polymode`, `nmode`, `dither` |
+| Modes | `shademodel`, `backface`, `frontface`, `blendfunction`, `afunction`, `logicop`, `linewidth`, `pntsize`, `deflinestyle`, `setlinestyle`, `lsrepeat`, `defpattern`, `setpattern`, `pntsmooth`, `linesmooth`, `polymode`, `nmode`, `dither`, `polysmooth`, `clipplane` |
+| Fog and depthcue | `fogvertex`, `depthcue`, `getdcm`, `lRGBrange`, `lshaderange` |
+| Stencil and accumulation | `stencil`, `sclear`, `swritemask`, `stensize`, `acsize`, `acbuf` |
 | Primitives | `bgnpoint`, `bgnline`, `bgnclosedline`, `bgnpolygon`, `bgntmesh`, `swaptmesh`, `bgnqstrip` and their `end` calls, `v2s` to `v4d`, `n3f`, `t2s` to `t4d` |
 | Old drawing calls | `move`, `rmv`, `draw`, `rdr`, `pnt`, `rect`, `rectf`, `sbox`, `sboxf`, `circ`, `circf`, `arc`, `arcf`, `poly`, `polf`, `pmv`, `pdr`, `pclos`, with their `i`, `s` and `2` forms |
 | Text | `cmov`, `charstr`, `strwidth`, `getheight`, `getdescender`, `getcpos` |
+| Font manager | `fminit`, `fmfindfont`, `fmscalefont`, `fmmakefont`, `fmsetfont`, `fmfreefont`, `fmprstr`, `fmprchar`, `fmgetstrwidth`, `fmgetchrwidth`, `fmgetfontinfo`, `fmgetfontname`, `fmgetcomment`, `fmenumerate`, `fmsetpath`, `fmfontpath`, `fmcachelimit`, `fmgetcacheused` |
+| Curves and patches | `defbasis`, `curvebasis`, `curveprecision`, `crv`, `crvn`, `rcrv`, `rcrvn`, `patchbasis`, `patchprecision`, `patchcurves`, `patch`, `rpatch` |
+| NURBS | `bgnsurface`, `endsurface`, `bgncurve`, `endcurve`, `bgntrim`, `endtrim`, `nurbssurface`, `nurbscurve`, `pwlcurve`, `setnurbsproperty`, `getnurbsproperty` |
 | Matrices | `mmode`, `getmmode`, `ortho`, `ortho2`, `window`, `perspective`, `polarview`, `lookat`, `rot`, `rotate`, `translate`, `scale`, `pushmatrix`, `popmatrix`, `loadmatrix`, `multmatrix`, `getmatrix` |
 | Viewport | `viewport`, `getviewport`, `pushviewport`, `popviewport`, `scrmask`, `getscrmask` |
 | Lighting | `lmdef`, `lmbind`, `lmcolor` |
-| Objects | `makeobj`, `closeobj`, `callobj`, `delobj`, `genobj`, `isobj`, `getopenobj` |
+| Objects | `makeobj`, `editobj`, `closeobj`, `callobj`, `delobj`, `genobj`, `isobj`, `getopenobj`, `gentag`, `maketag`, `istag`, `deltag`, `objinsert`, `objreplace`, `objdelete`, `chunksize`, `compactify` |
+| Picking | `pick`, `endpick`, `picksize`, `gselect`, `endselect`, `initnames`, `pushname`, `popname`, `loadname` |
 | Textures | `texdef2d`, `texbind`, `tevdef`, `tevbind` |
-| Pixels | `lrectread`, `lrectwrite`, `rectcopy`, `readsource`, `rectzoom` |
-| Events | `qdevice`, `unqdevice`, `qread`, `qtest`, `qreset`, `qenter`, `isqueued`, `getvaluator`, `getbutton` |
+| Pixels | `lrectread`, `lrectwrite`, `rectread`, `rectwrite`, `rectcopy`, `readsource`, `rectzoom` |
+| Events | `qdevice`, `unqdevice`, `qread`, `qtest`, `qreset`, `qenter`, `isqueued`, `getvaluator`, `getbutton`, `setvaluator`, `noise`, `tie` |
+| Pop-up menus | `newpup`, `addtopup`, `defpup`, `setpup`, `dopup`, `freepup` |
+| Cursors | `curstype`, `defcursor`, `curorigin`, `setcursor`, `RGBcursor`, `curson`, `cursoff`, `getcursor` |
 
 `minsize`, `maxsize`, `keepaspect`, `stepunit`, `foreground`, `noport`,
-`winpop`, `winpush`, `ginit` and `subpixel` have no effect.
+`winpop`, `winpush`, `ginit`, `subpixel`, `scrsubdivide`, `concave`,
+`glcompat`, `stereobuffer`, `monobuffer`, `multisample`, `blankscreen`,
+`blanktime`, `setmonitor`, `ringbell` and `setbell` have no effect.
 
 ## How it operates
 
@@ -92,12 +104,42 @@ code and the OpenGL code in different files.
 
 ### Color map mode
 
-The context is always RGBA. `color(i)` gives OpenGL the color of entry
-`i` of the color map. The color map has 4096 entries. Entries 0 to 7
-are the named colors (`BLACK` to `WHITE`), and the other entries are a
-gray ramp. `mapcolor` changes the color of the next primitives. It does
-not change pixels that are already in the window. `writemask` can only
-write all bits or no bits.
+In color map mode, the program draws in a softgl color index context
+in memory with 12 bit planes. Each pixel is an index. The color map has
+4096 entries. Entries 0 to 7 are the named colors (`BLACK` to `WHITE`),
+and the other entries are a gray ramp.
+
+When the window shows a frame (`swapbuffers`, `gflush`, `finish`, or an
+event call for a single-buffered window), softgl changes each index to
+its color map color in the window. Thus `mapcolor` also changes the
+color of pixels that are already drawn. `writemask` is the OpenGL index
+mask. `lrectread`, `lrectwrite`, `rectread` and `rectwrite` read and
+write the indices.
+
+### Bit planes
+
+`overlay(n)` and `underlay(n)` set the number of planes for the next
+`gconfig`. Each set of planes is a color index context with its own
+color map. `drawmode` selects the planes for the next calls:
+
+| Mode | Planes |
+| --- | --- |
+| `NORMALDRAW` | The normal planes (RGB or color map). |
+| `OVERDRAW` | The overlay planes. |
+| `PUPDRAW` | The overlay planes. 2 planes when the window has no overlay. |
+| `UNDERDRAW` | The underlay planes. |
+| `CURSORDRAW` | The color map of the cursor. |
+
+`mapcolor`, `getmcolor`, `color` and `clear` use the planes of
+`drawmode`. When the window shows a frame, softgl composes the planes:
+
+1. An overlay index that is not 0 shows its overlay color.
+2. Else, in color map mode, a normal index 0 with an underlay index that
+   is not 0 shows the underlay color.
+3. Else the normal pixel shows.
+
+The overlay does not change the RGB pixels of the normal planes.
+softgl keeps them under the overlay, in both buffers.
 
 ### Matrices
 
@@ -137,15 +179,30 @@ all the triangles of a mesh have the same winding, also in a fan that
 - The lighting model has the attenuation. softgl gives it to each light.
 - When `lmdef` changes a bound definition, the next primitives use the
   new values.
-- `LMC_NULL` operates as `LMC_COLOR`. `COLORINDEXES` has no effect.
+- `LMC_NULL` operates as `LMC_COLOR`.
+- In color map mode, `COLORINDEXES` gives the ambient, diffuse and
+  specular indices of the material (`GL_COLOR_INDEXES`).
 
 ### Objects
 
 `makeobj` compiles the calls up to `closeobj` into the OpenGL display
-list with the same number. A call that changes only the state of the
-layer operates at once, and is not in the object. Examples are `lmdef`,
-`mapcolor`, `deflinestyle` and `qdevice`. softgl does not give object
-editing (`maketag`, `editobj`, `objinsert` and the other calls of tags).
+list of its own. A call that changes only the state of the layer
+operates at once, and is not in the object. Examples are `lmdef`,
+`mapcolor`, `deflinestyle` and `qdevice`.
+
+Each IRIS GL call in an object is one item. One item is an OpenGL
+display list, and a primitive from `bgn` to `end` is one item. The
+object is a list of items and tags, and a main display list calls the
+items in sequence. Thus `editobj` can change the object:
+
+- `maketag` puts a tag at the current position. `STARTTAG` and `ENDTAG`
+  are the start and the end of each object.
+- `objinsert(t)` puts the next calls after tag `t`.
+- `objreplace(t)` replaces the item after tag `t` with the next calls.
+- `objdelete(t1, t2)` removes the items between the two tags.
+- `closeobj` makes the main display list again.
+
+`chunksize` and `compactify` have no effect.
 
 ### Text
 
@@ -153,6 +210,48 @@ The text font is the 6 x 13 pixel font of X11 (`misc-misc`), which is
 in the public domain. It has the characters 32 to 126. Other characters
 show as `?`. The character position is the OpenGL raster position.
 `charstr` uses the current color, not the color at `cmov`.
+
+The font manager (`<fmclient.h>`) has no font files. Each font name
+gives the built-in font. `fmscalefont(f, s)` gives a font with a height
+of `s` pixels. softgl makes the characters of each size from the
+built-in characters with the nearest pixel, when a program first draws
+them. `fmmakefont` uses the scale of the matrix only.
+
+### Picking
+
+`gselect` and `pick` use the OpenGL selection mode. `pick` also puts a
+pick matrix of `picksize` (10 x 10 pixels by default) about the cursor
+before the projection. `endselect` and `endpick` give the number of
+hits. The buffer has, for each hit, the number of names, then the
+names. `pushname`, `popname`, `loadname` and `initnames` are the
+OpenGL name calls.
+
+### Curves, patches and NURBS
+
+- `crv`, `rcrv`, `crvn` and `rcrvn` draw each curve segment as a line
+  strip. `curveprecision` is the number of lines in a segment.
+- `patch` and `rpatch` draw the curves of a patch in the two
+  directions. `patchcurves` is the number of curves, and
+  `patchprecision` is the number of lines in each curve.
+- The NURBS calls use the NURBS of GLU. They need `NURBS=1`. softgl
+  changes the `double` values of IRIS GL to `float` for GLU. A surface
+  has automatic normals.
+
+### Fog and depthcue
+
+- `fogvertex` is the OpenGL fog. The exponential modes have the density,
+  then the color. The linear modes have the start, the end, then the
+  color. The `FG_PIX` modes set `GL_NICEST`.
+- `depthcue(TRUE)` changes the color of each vertex with its depth,
+  from the color of `lRGBrange` or the indices of `lshaderange`. softgl
+  gives the depth as the fog coordinate of the vertex, and uses
+  `GL_FOG_INDEX` in color map mode.
+
+### Stencil and accumulation
+
+`stencil`, `sclear` and `swritemask` are the OpenGL stencil calls. Each
+window has a stencil buffer of 8 bits. `acbuf` is the OpenGL
+accumulation buffer. `stensize` and `acsize` have no effect.
 
 ### Textures
 
@@ -169,9 +268,11 @@ texture environment are bound.
 
 ### Pixels
 
-Each pixel of `lrectread` and `lrectwrite` is an `unsigned long`
-`0xAABBGGRR`, as for `cpack`. The bottom row is first. softgl draws
-each window in one color buffer, thus `readsource` has no effect.
+In RGB mode, each pixel of `lrectread` and `lrectwrite` is an
+`unsigned long` `0xAABBGGRR`, as for `cpack`. In color map mode, each
+pixel is an index. `rectread` and `rectwrite` use `Colorindex`
+(`unsigned short`) indices. The bottom row is first. `readsource` has
+no effect.
 
 ### Events
 
@@ -184,6 +285,43 @@ last place.
 `qread` waits for an event when the window system can wait. The memory
 window system cannot wait. With no event, `qread` gives 0.
 
+- `setvaluator` sets the value, the minimum and the maximum of a
+  valuator.
+- `noise(dev, n)` queues a valuator only when it moves `n` or more
+  from the last queued value.
+- `tie(button, v1, v2)` queues the values of valuators `v1` and `v2`
+  after each event of the button.
+- `TIMER0` to `TIMER3` are timers. `noise(TIMERn, n)` gives one event
+  each `n` ticks. There are 60 ticks in each second (`GD_TIMERHZ`).
+
+### Pop-up menus
+
+`defpup` and `addtopup` add the items of a string. Items have `|`
+between them. An item can have these marks:
+
+| Mark | Meaning |
+| --- | --- |
+| `%t` | The item is the title. |
+| `%x<n>` | The item gives the value `n`. Else it gives its number, from 1. |
+| `%F` | The menu calls a function with the value. The function is the next argument. |
+| `%f` | The item calls a function with the value. The function is the next argument. |
+| `%m` | The item opens a submenu. The menu is the next argument. |
+| `%n` | The item does not call the function of `%F`. |
+| `%l` | A line follows the item. |
+
+`dopup` shows the menu at the cursor and reads events until a mouse
+button goes up. It gives the value of the item under the cursor, or -1.
+`setpup(menu, item, PUP_GREY)` makes an item gray, and a gray item
+gives -1. softgl draws the menu on the window, then puts the pixels
+of the window back.
+
+### Cursors
+
+`defcursor` keeps a cursor of the `curstype` size (16 x 16 or 32 x 32).
+`setcursor` gives it to the window system. Only the first plane of
+the `C16X2` and `C32X2` types is used. The X11 window system makes an
+X11 cursor, and the memory window system ignores cursors.
+
 ## Window systems
 
 The layer does not know a window system. A window system library gives
@@ -194,7 +332,8 @@ linker takes the table of the library that the program links.
 
 Each window is an X11 window with a GLX context of softgl. The X server
 does not need the GLX extension. `gconfig` makes a new context that
-shares the display lists and textures of the old context.
+shares the display lists and textures of the old context. All windows
+of a program share display lists and textures.
 
 | X11 event | IRIS GL device |
 | --- | --- |
@@ -217,12 +356,14 @@ Two calls are for tests:
   (`0xAARRGGBB` pixels, top row first).
 - `irisgl_mem_post(gid, dev, val)` puts an event in the input, as if a
   person pressed a key or moved the mouse.
+- `irisgl_mem_advance(ms)` moves the clock of the timers forward.
 
 ### A new window system
 
 Give a table `irisgl_winsys_default` with these calls: `open`, `close`,
 `make_current`, `reconfigure`, `swap`, `flush`, `geometry`,
-`set_title` (can be NULL), `next_event` and `screen_size`.
+`set_title` (can be NULL), `next_event`, `screen_size`, `milliseconds`
+(can be NULL: no timers) and `set_cursor` (can be NULL).
 `irisgl_winsys.h` tells what each call must do.
 
 ## Performance
@@ -240,9 +381,9 @@ sends its three vertices again. A test drew 8192 triangles in a
 
 ## Limits
 
-- No overlay, underlay or pop-up planes, and no cursors.
-- No NURBS, curves or patches (`nurbssurface`, `crv`, `patch`).
-- No picking or selection (`pick`, `gselect`).
-- No font manager (`fmfont`). Text uses the built-in font only.
-- No fog (`fogvertex`), no stencil calls and no accumulation calls.
-- No `setvaluator`, `tie`, `noise` or timers.
+- The X11 and memory window systems have no hardware planes. softgl
+  composes the overlay, underlay and color map planes in software,
+  each time a window shows a frame.
+- The font manager has no font files. All fonts are the built-in font.
+- A program that waits in `qread` for a timer uses the processor until
+  the timer is due.

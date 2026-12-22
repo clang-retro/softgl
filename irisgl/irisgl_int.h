@@ -13,6 +13,9 @@
 #ifndef IRISGL_INT_H
 #define IRISGL_INT_H
 
+#include <stddef.h>
+#include <stdint.h>
+
 #define GL_GLEXT_PROTOTYPES 1
 #include <GL/gl.h>
 #include <GL/glext.h>
@@ -38,6 +41,7 @@ typedef struct iris_vertex {
   float color[4];
   float normal[3];
   float tex[4];
+  float fog;           /* the fog coordinate of depthcue */
 } iris_vertex;
 
 /* A growable array of the definitions of one kind (materials, lights,
@@ -47,6 +51,16 @@ typedef struct iris_table {
   int count;          /* the number of items, including index 0 */
   int item_size;      /* the size of one item in bytes */
 } iris_table;
+
+/* A bit plane set in memory that softgl shows with the window: the
+ * normal planes in color map mode, the overlay planes or the underlay
+ * planes. Each is a softgl color index context. */
+typedef struct iris_plane {
+  struct sgl_context *ctx;
+  uint32_t *buf;                /* the indices, top row first */
+  int width, height;
+  int bits;                     /* the bits of an index, 0 when there is no plane */
+} iris_plane;
 
 /* The IRIS GL state of one window. */
 typedef struct iris_window {
@@ -89,7 +103,15 @@ typedef struct iris_window {
 
   iris_table textures;          /* texdef2d index -> GLuint texture object */
   long texture, tev;            /* the bound texture and environment, 0 for none */
-  Object open_obj;              /* the object between makeobj and closeobj */
+  int in_prim;                  /* 1: between a bgn call and its end call */
+  long drawmode;                /* NORMALDRAW, OVERDRAW, UNDERDRAW, PUPDRAW or CURSORDRAW */
+  iris_plane ci, over, under;   /* the planes in memory (present.c) */
+  int want_over, want_under;    /* the bits of overlay and underlay for gconfig */
+  unsigned char *image;         /* the RGBA image of the last composition */
+  size_t image_size;
+  short cursor;                 /* the cursor of setcursor */
+  int depthcue;                 /* 1: depthcue is on */
+  GLfloat mvp[16];              /* the projection x viewing matrix at the bgn call, for depthcue */
 } iris_window;
 
 /* The current window, or NULL. */
@@ -97,6 +119,40 @@ extern iris_window *iris_cur;
 
 /* The global color map: r, g, b of each index, 0 to 255. */
 extern unsigned char iris_colormap[IRIS_COLORMAP_SIZE][3];
+
+/* The color maps of the overlay, underlay and cursor planes. */
+extern unsigned char iris_overmap[256][3], iris_undermap[256][3], iris_cursormap[4][3];
+
+/* Planes (present.c). */
+
+/* Gives 1 when the current drawing of w uses color indices: color map
+ * mode, or a drawmode other than NORMALDRAW. */
+int iris_index_target(const iris_window *w);
+
+/* Makes the context of the drawing target of w current: the window
+ * context, or the context of a plane. */
+void iris_target(iris_window *w);
+
+/* Makes the planes that the configuration of w needs, at gconfig. */
+void iris_planes_config(iris_window *w);
+
+/* Frees the planes of w. */
+void iris_planes_free(iris_window *w);
+
+/* Shows the frame of w: composes the planes into the window when there
+ * are planes, then swaps (swap 1) or flushes the window. */
+void iris_present(iris_window *w, int swap);
+
+/* Pop-up menus: iris_menu_show with rgba NULL keeps the window pixels of
+ * the rectangle; then each call draws the RGBA menu image (bottom row
+ * first) and shows the window. iris_menu_hide puts the pixels back. */
+void iris_menu_show(iris_window *w, int x, int y, int width, int height, const unsigned char *rgba);
+void iris_menu_hide(iris_window *w);
+
+/* Waits for the next event of the window system for a pop-up menu,
+ * records the device value, and does not queue it (window.c). Gives 0
+ * when the window system has no event and cannot wait. */
+int iris_menu_event(unsigned short *dev, short *val);
 
 /* Gives the window of a window number, or NULL. */
 iris_window *iris_window_of(long gid);
@@ -138,6 +194,26 @@ double iris_depth01(long z);
 
 /* Sends one vertex to OpenGL or to the triangle mesh. */
 void iris_vertex4(float x, float y, float z, float w);
+
+/* Depthcue (modes.c): computes the projection x viewing matrix of w at
+ * the start of a primitive, and gives the fog coordinate of a vertex to
+ * OpenGL. Gives the fog coordinate. */
+void iris_depthcue_matrix(iris_window *w);
+float iris_depthcue_vertex(iris_window *w, float x, float y, float z, float vw);
+
+/* Multiplies the current matrix by the pick region while pick is on
+ * (pick.c). The projection calls use it. */
+void iris_pick_matrix(void);
+
+/* Starts and ends an OpenGL primitive for the IRIS GL calls. */
+void iris_begin(GLenum prim);
+void iris_end(void);
+
+/* Starts a new item of the open object (object.c). Each call that gives
+ * OpenGL drawing or state calls starts with IRIS_ITEM, so that object
+ * editing can find each call. */
+void iris_obj_item(void);
+#define IRIS_ITEM() iris_obj_item()
 
 /* Packs r, g, b and a (0 to 255) as an IRIS GL color: 0xAABBGGRR. */
 #define IRIS_PACK(r, g, b, a) \

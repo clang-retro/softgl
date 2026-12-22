@@ -22,7 +22,7 @@ static int failures;
 static const char *prefix;
 
 /* Records a failure named what when cond is 0. */
-static void check(const char *what, int cond) {
+static inline void check(const char *what, int cond) {
   if (!cond) {
     printf("FAIL %s\n", what);
     failures++;
@@ -30,7 +30,7 @@ static void check(const char *what, int cond) {
 }
 
 /* Opens a W x H window in RGB mode. dbl is 1 for double buffering. */
-static long open_rgb(int dbl) {
+static inline long open_rgb(int dbl) {
   long gid;
   prefsize(W, H);
   gid = winopen("test");
@@ -49,7 +49,7 @@ static long open_rgb(int dbl) {
 
 /* Gives the pixel at x, y of the drawing buffer as 0xBBGGRR (cpack
  * order, without alpha). */
-static unsigned long px(int x, int y) {
+static inline unsigned long px(int x, int y) {
   unsigned long p = 0;
   lrectread((Screencoord)x, (Screencoord)y, (Screencoord)x, (Screencoord)y, &p);
   return p & 0xFFFFFF;
@@ -57,7 +57,7 @@ static unsigned long px(int x, int y) {
 
 /* Records a failure when the pixel at x, y is not want (0xBBGGRR), within
  * tol for each component. */
-static void expect(const char *what, int x, int y, unsigned long want, int tol) {
+static inline void expect(const char *what, int x, int y, unsigned long want, int tol) {
   unsigned long got = px(x, y);
   int i;
   for (i = 0; i < 24; i += 8) {
@@ -70,8 +70,19 @@ static void expect(const char *what, int x, int y, unsigned long want, int tol) 
   }
 }
 
+/* Gives the pixel at x, y (y up) of the shown frame of window gid as
+ * 0xBBGGRR. */
+static inline unsigned long frame_px(long gid, int x, int y) {
+  int w, h;
+  const uint32_t *f = irisgl_mem_frame(gid, &w, &h);
+  uint32_t p;
+  if (!f || x >= w || y >= h) return 0xFFFFFFFFUL;
+  p = f[(h - 1 - y) * w + x];
+  return ((p >> 16) & 0xFF) | (p & 0xFF00) | ((p & 0xFF) << 16);
+}
+
 /* Writes the shown frame of window gid as prefix-name.ppm. */
-static void dump(long gid, const char *name) {
+static inline void dump(long gid, const char *name) {
   char path[256];
   const uint32_t *p;
   int w, h, i;
@@ -88,7 +99,7 @@ static void dump(long gid, const char *name) {
 }
 
 /* Prints the result line and gives the exit status. */
-static int finish_tests(const char *name) {
+static inline int finish_tests(const char *name) {
   if (failures) {
     printf("%s: %d failures\n", name, failures);
     return 1;

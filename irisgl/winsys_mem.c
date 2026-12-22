@@ -33,6 +33,13 @@ typedef struct mem_window {
 static irisgl_event input[INPUT_SIZE];
 static int in_head, in_count;
 
+/* The clock of irisgl_mem_advance. */
+static unsigned long clock_ms;
+
+static unsigned long mem_milliseconds(void) { return clock_ms; }
+
+void irisgl_mem_advance(unsigned long milliseconds) { clock_ms += milliseconds; }
+
 /* Gives win the buffers of cfg. Gives 1 on success. */
 static int mem_buffers(mem_window *win, const irisgl_wincfg *cfg) {
   size_t n = (size_t)cfg->width * (size_t)cfg->height;
@@ -70,7 +77,7 @@ static void mem_close(void *w) {
 static void *mem_open(const irisgl_wincfg *cfg) {
   mem_window *win = (mem_window *)calloc(1, sizeof *win);
   if (!win) return NULL;
-  win->ctx = sgl_create_context(NULL);
+  win->ctx = sgl_create_context(cfg->share ? ((mem_window *)cfg->share)->ctx : NULL);
   if (!win->ctx || !mem_buffers(win, cfg) || !sgl_make_current(win->ctx)) {
     if (win->ctx) sgl_destroy_context(win->ctx);
     free(win->back);
@@ -123,6 +130,7 @@ static void mem_screen_size(long *width, long *height) {
 const irisgl_winsys irisgl_winsys_default = {
     "memory",     mem_open,     mem_close,      mem_make_current, mem_reconfigure, mem_swap,
     mem_flush,    mem_geometry, NULL,           mem_next_event,   mem_screen_size,
+    mem_milliseconds, NULL,
 };
 
 const uint32_t *irisgl_mem_frame(long gid, int *width, int *height) {

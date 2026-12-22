@@ -29,6 +29,25 @@ static int q_head, q_count;
 static unsigned char queued[IRIS_MAX_DEVICE];   /* 1: qdevice gave the device */
 static short dev_state[IRIS_MAX_DEVICE];        /* the last value of each device */
 
+/* The valuator limits of setvaluator, and the noise of each device: a
+ * valuator puts an event in the queue only when its value moved by the
+ * noise since the last event. For a timer, the noise is the number of
+ * ticks (GD_TIMERHZ each second) between events. */
+typedef struct dev_limits {
+  short min, max;
+  short noise;
+  short last;           /* the value of the last queued event */
+  unsigned long next;   /* timers: the time of the next event, in milliseconds */
+} dev_limits;
+static dev_limits *limits[IRIS_MAX_DEVICE];
+
+/* The ties: a button event also puts the values of two valuators in the
+ * queue. */
+static unsigned short ties[IRIS_MAX_DEVICE][2];
+
+/* The ticks of the timer devices in each second. */
+#define TIMER_HZ 60
+
 const irisgl_winsys *iris_winsys(void) { return &irisgl_winsys_default; }
 
 iris_window *iris_window_of(long gid) {
@@ -106,22 +125,84 @@ static void enqueue(unsigned short dev, short val) {
   q_count++;
 }
 
+/* Gives the limits of a device, and makes them when they are new.
+ * Gives NULL when there is not sufficient memory. */
+static dev_limits *limits_of(Device dev) {
+  if (!limits[dev] && (limits[dev] = (dev_limits *)calloc(1, sizeof(dev_limits))) != NULL) {
+    limits[dev]->min = -32768;
+    limits[dev]->max = 32767;
+  }
+  return limits[dev];
+}
+
+/* Records the value of a device and puts it in the queue when the
+ * program queued the device. */
+static void device_event(unsigned short dev, short val) {
+  dev_limits *l;
+  if (dev >= IRIS_MAX_DEVICE) return;
+  l = limits[dev];
+  if (l) {
+    if (val < l->min) val = l->min;
+    if (val > l->max) val = l->max;
+  }
+  dev_state[dev] = val;
+  if (!queued[dev]) return;
+  if (l && l->noise > 1 && dev >= VALOFFSET && dev < PSEUDOFFSET) {
+    int moved = val - l->last;
+    if (moved < l->noise && -moved < l->noise) return;
+  }
+  if (l) l->last = val;
+  enqueue(dev, val);
+  /* The tied valuators follow a button. */
+  if (ties[dev][0]) enqueue(ties[dev][0], dev_state[ties[dev][0]]);
+  if (ties[dev][1]) enqueue(ties[dev][1], dev_state[ties[dev][1]]);
+}
+
+/* Gives 1 when a timer is queued: qread then cannot wait for the window
+ * system only. */
+static int has_timers(void) {
+  Device t;
+  for (t = TIMER0; t <= TIMER3; t++)
+    if (queued[t] && limits[t] && limits[t]->noise > 0 && iris_winsys()->milliseconds) return 1;
+  return 0;
+}
+
+/* Puts the events of the timers that are due in the queue. */
+static void timer_events(void) {
+  Device t;
+  unsigned long now;
+  if (!iris_winsys()->milliseconds) return;
+  now = iris_winsys()->milliseconds();
+  for (t = TIMER0; t <= TIMER3; t++) {
+    dev_limits *l = limits[t];
+    unsigned long period;
+    if (!queued[t] || !l || l->noise < 1) continue;
+    period = (unsigned long)l->noise * 1000UL / TIMER_HZ;
+    if (!l->next) l->next = now + period;
+    /* One event for each period that passed, as for a slow reader. */
+    while ((long)(now - l->next) >= 0 && q_count < QUEUE_SIZE) {
+      enqueue(t, 0);
+      l->next += period;
+    }
+  }
+}
+
 /* Takes the events of the window system into the device state and the
  * queue. With wait 1, waits until the queue has an event or the window
- * system has no more. */
+ * system has no more. A single-buffered window shows its frame first,
+ * because a program that reads events waits for a person to see it. */
 static void pump(int wait) {
   irisgl_event ev;
-  while (iris_winsys()->next_event(wait && q_count == 0, &ev)) {
+  if (iris_cur && !iris_cur->cfg.doublebuffer) iris_present(iris_cur, 0);
+  timer_events();
+  while (iris_winsys()->next_event(wait && q_count == 0 && !has_timers(), &ev)) {
     long gid = ev.win ? iris_gid_of(ev.win) : 0;
     /* The window pseudo devices give the window number. */
     if (ev.dev == REDRAW || ev.dev == WINQUIT || ev.dev == WINSHUT || ev.dev == WINFREEZE || ev.dev == WINTHAW)
       ev.val = (short)gid;
     else if (ev.dev == INPUTCHANGE)
       ev.val = ev.val ? (short)gid : 0;
-    if (ev.dev < IRIS_MAX_DEVICE) {
-      dev_state[ev.dev] = ev.val;
-      if (queued[ev.dev]) enqueue(ev.dev, ev.val);
-    }
+    device_event(ev.dev, ev.val);
     if (q_count && wait) break;
   }
 }
@@ -165,7 +246,7 @@ void winconstraints(void) {
 
 long winopen(const char *title) {
   iris_window *w;
-  int slot;
+  int slot, i;
   if (!colormap_ready) init_colormap();
   for (slot = 0; slot < IRIS_MAX_WINDOWS && windows[slot]; slot++) {
   }
@@ -181,6 +262,10 @@ long winopen(const char *title) {
   default_size(&w->cfg);
   w->want_zbits = 24;
   memset(&next_cfg, 0, sizeof next_cfg);
+  /* All windows share their display lists and textures: the objects are
+   * global. */
+  for (i = 0; i < IRIS_MAX_WINDOWS && !w->cfg.share; i++)
+    if (windows[i]) w->cfg.share = windows[i]->ws;
   w->ws = iris_winsys()->open(&w->cfg);
   if (!w->ws) {
     free(w);
@@ -188,6 +273,7 @@ long winopen(const char *title) {
   }
   windows[slot] = w;
   iris_cur = w;
+  iris_planes_config(w);
   iris_reset_state(w);
   /* IRIS GL queues REDRAW and INPUTCHANGE for each program, and a new
    * window gets a REDRAW and the input focus. */
@@ -200,6 +286,7 @@ long winopen(const char *title) {
 void winclose(long gid) {
   iris_window *w = iris_window_of(gid);
   if (!w) return;
+  iris_planes_free(w);
   iris_winsys()->close(w->ws);
   iris_table_free(&w->textures);
   free(w->poly);
@@ -217,7 +304,7 @@ void winset(long gid) {
   iris_window *w = iris_window_of(gid);
   if (!w) return;
   iris_cur = w;
-  iris_winsys()->make_current(w->ws);
+  iris_target(w);
 }
 
 long winget(void) { return iris_cur ? iris_gid_of(iris_cur->ws) : 0; }
@@ -273,6 +360,7 @@ void gconfig(void) {
   w->cfg.depth_bits = w->want_zbits;
   iris_winsys()->reconfigure(w->ws, &w->cfg);
   /* The context can be new: give it the IRIS GL state again. */
+  iris_planes_config(w);
   iris_reset_state(w);
   iris_apply_lighting(w);
 }
@@ -284,17 +372,17 @@ long getdisplaymode(void) {
 }
 
 void swapbuffers(void) {
-  if (iris_cur && iris_cur->cfg.doublebuffer) iris_winsys()->swap(iris_cur->ws);
+  if (iris_cur && iris_cur->cfg.doublebuffer) iris_present(iris_cur, 1);
 }
 
 void gflush(void) {
   glFlush();
-  if (iris_cur && !iris_cur->cfg.doublebuffer) iris_winsys()->flush(iris_cur->ws);
+  if (iris_cur && !iris_cur->cfg.doublebuffer) iris_present(iris_cur, 0);
 }
 
 void finish(void) {
   glFinish();
-  if (iris_cur && !iris_cur->cfg.doublebuffer) iris_winsys()->flush(iris_cur->ws);
+  if (iris_cur && !iris_cur->cfg.doublebuffer) iris_present(iris_cur, 0);
 }
 
 /* The values of getgdesc for softgl: 8 bits for each component, a
@@ -359,6 +447,13 @@ long qtest(void) {
 long qread(short *val) {
   unsigned short dev;
   pump(1);
+  /* With a timer, qread asks again until the timer is due. It stops
+   * when the clock does not move (the memory window system). */
+  while (!q_count && has_timers()) {
+    unsigned long before = iris_winsys()->milliseconds();
+    pump(0);
+    if (!q_count && iris_winsys()->milliseconds() == before) break;
+  }
   if (!q_count) {
     /* The window system cannot wait (memory windows): no event. */
     *val = 0;
@@ -374,6 +469,37 @@ long qread(short *val) {
 long getvaluator(Device dev) {
   pump(0);
   return dev < IRIS_MAX_DEVICE ? dev_state[dev] : 0;
+}
+
+int iris_menu_event(unsigned short *dev, short *val) {
+  irisgl_event ev;
+  if (!iris_winsys()->next_event(1, &ev)) return 0;
+  if (ev.dev < IRIS_MAX_DEVICE) dev_state[ev.dev] = ev.val;
+  *dev = ev.dev;
+  *val = ev.val;
+  return 1;
+}
+
+void setvaluator(Device dev, short init, short vmin, short vmax) {
+  dev_limits *l;
+  if (dev >= IRIS_MAX_DEVICE || !(l = limits_of(dev))) return;
+  l->min = vmin;
+  l->max = vmax;
+  dev_state[dev] = init < vmin ? vmin : init > vmax ? vmax : init;
+  l->last = dev_state[dev];
+}
+
+void noise(Device dev, short delta) {
+  dev_limits *l;
+  if (dev >= IRIS_MAX_DEVICE || !(l = limits_of(dev))) return;
+  l->noise = delta;
+  l->next = 0;
+}
+
+void tie(Device b, Device v1, Device v2) {
+  if (b >= IRIS_MAX_DEVICE) return;
+  ties[b][0] = v1 < IRIS_MAX_DEVICE ? v1 : 0;
+  ties[b][1] = v2 < IRIS_MAX_DEVICE ? v2 : 0;
 }
 
 Boolean getbutton(Device dev) {

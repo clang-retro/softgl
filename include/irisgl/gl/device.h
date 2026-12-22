@@ -154,4 +154,10 @@
 #define WINSHUT 546
 #define WINCLOSE 537
 
+/* Timers: noise gives the ticks between events. */
+#define TIMER0 515
+#define TIMER1 516
+#define TIMER2 517
+#define TIMER3 518
+
 #endif /* IRISGL_DEVICE_H */

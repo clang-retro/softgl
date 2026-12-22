@@ -161,8 +161,12 @@ typedef long Offset;
 #define GD_BITS_NORM_SNG_MMAP 14
 #define GD_BITS_NORM_DBL_MMAP 15
 #define GD_BITS_NORM_ZBUFFER 16
+#define GD_BITS_OVER_SNG_CMODE 17
+#define GD_BITS_UNDR_SNG_CMODE 18
+#define GD_BITS_PUP_SNG_CMODE 19
 #define GD_BITS_NORM_SNG_ALPHA 21
 #define GD_BITS_NORM_DBL_ALPHA 22
+#define GD_BITS_CURSOR 23
 #define GD_BLEND 25
 #define GD_DITHER 28
 #define GD_LINESMOOTH_RGB 31
@@ -185,6 +189,10 @@ typedef long Offset;
 #define GD_POLYMODE 77
 #define GD_TEXTURE 80
 #define GD_TEXTURE_PERSP 82
+#define GD_TIMERHZ 66
+#define GD_FOGVERTEX 74
+#define GD_FOGPIXEL 81
+#define GD_POLYSMOOTH 78
 #define GD_NOLIMIT (-2)
 #define GD_WSYS_NONE 0
 #define GD_WSYS_4S 1
@@ -268,6 +276,105 @@ typedef long Offset;
 #define TV_COLOR 0x200
 #define TV_NULL 0x000
 #define TV_ENV0 0
+
+/* drawmode */
+#define NORMALDRAW 0x010
+#define PUPDRAW 0x020
+#define OVERDRAW 0x040
+#define UNDERDRAW 0x080
+#define CURSORDRAW 0x100
+
+/* Pop-up menus */
+#define PUP_NONE 0
+#define PUP_GREY 0x1
+#define PUP_BOX 0x2
+#define PUP_CHECK 0x4
+
+/* curstype */
+#define C16X1 0
+#define C16X2 1
+#define C32X1 2
+#define C32X2 3
+#define CCROSS 4
+
+/* Object editing */
+#define STARTTAG (-2)
+#define ENDTAG (-3)
+
+/* stencil */
+#define ST_KEEP 0
+#define ST_ZERO 1
+#define ST_REPLACE 2
+#define ST_INCR 3
+#define ST_DECR 4
+#define ST_INVERT 5
+#define SF_NEVER 0
+#define SF_LESS 1
+#define SF_EQUAL 2
+#define SF_LEQUAL 3
+#define SF_GREATER 4
+#define SF_NOTEQUAL 5
+#define SF_GEQUAL 6
+#define SF_ALWAYS 7
+
+/* polysmooth */
+#define PYSM_OFF 0
+#define PYSM_ON 1
+#define PYSM_SHRINK 2
+
+/* fogvertex */
+#define FG_OFF 0
+#define FG_ON 1
+#define FG_DEFINE 2
+#define FG_VTX_EXP 2
+#define FG_VTX_LIN 3
+#define FG_PIX_EXP 4
+#define FG_PIX_LIN 5
+#define FG_VTX_EXP2 6
+#define FG_PIX_EXP2 7
+
+/* acbuf */
+#define AC_CLEAR 0
+#define AC_ACCUMULATE 1
+#define AC_CLEAR_ACCUMULATE 2
+#define AC_RETURN 3
+#define AC_MULT 4
+#define AC_ADD 5
+
+/* clipplane */
+#define CP_OFF 0
+#define CP_ON 1
+#define CP_DEFINE 2
+
+/* NURBS */
+#define N_PIXEL_TOLERANCE 1
+#define N_CULLING 2
+#define N_DISPLAY 3
+#define N_ERRORCHECKING 4
+#define N_SUBDIVISIONS 5
+#define N_S_STEPS 6
+#define N_T_STEPS 7
+#define N_TILES 8
+#define N_FILL 1.0
+#define N_OUTLINE_POLY 2.0
+#define N_OUTLINE_PATCH 5.0
+#define N_ISOLINE_S 12.0
+#define N_ST 0x8
+#define N_STW 0xd
+#define N_XYZ 0x4c
+#define N_XYZW 0x51
+#define N_TEX 0x88
+#define N_TEXW 0x8d
+#define N_RGBA 0xd0
+#define N_RGBAW 0xd5
+#define N_P2D 0x8
+#define N_P2DR 0xd
+#define N_V3D 0x4c
+#define N_V3DR 0x51
+#define N_T2D 0x88
+#define N_T2DR 0x8d
+#define N_C4D 0xd0
+#define N_C4DR 0xd5
 
 /* The size of the screen of the first IRIS workstations. */
 #define XMAXSCREEN 1279
@@ -560,6 +667,126 @@ void qenter(Device dev, short val);
 Boolean isqueued(Device dev);
 long getvaluator(Device dev);
 Boolean getbutton(Device dev);
+
+/* Fog, depthcue, stencil, accumulation and clip planes. */
+void fogvertex(long mode, const float *params);
+void depthcue(Boolean mode);
+long getdcm(void);
+void lRGBrange(short rmin, short gmin, short bmin, short rmax, short gmax, short bmax, long znear, long zfar);
+void lshaderange(Colorindex lowindex, Colorindex highindex, long znear, long zfar);
+void stencil(long enable, unsigned long ref, long func, unsigned long mask, long fail, long pass, long zpass);
+void sclear(unsigned long sval);
+void swritemask(unsigned long mask);
+void stensize(long planes);
+void acsize(long planes);
+void acbuf(long op, float value);
+void clipplane(long index, long mode, const float *params);
+void polysmooth(long mode);
+
+/* Calls of hardware that softgl does not have: no effect. */
+void scrsubdivide(long mode, const float *params);
+void concave(Boolean b);
+void glcompat(long mode, long value);
+void stereobuffer(void);
+void monobuffer(void);
+void multisample(Boolean b);
+void blankscreen(Boolean b);
+void blanktime(long count);
+void setmonitor(short type);
+long getmonitor(void);
+void ringbell(void);
+void setbell(char mode);
+void mswapbuffers(long fbuf);
+void gversion(char v[12]);
+long getplanes(void);
+
+/* Picking and selection. */
+void pick(short buffer[], long numnam);
+long endpick(short buffer[]);
+void picksize(short deltax, short deltay);
+void gselect(short buffer[], long numnam);
+long endselect(short buffer[]);
+void initnames(void);
+void loadname(short name);
+void pushname(short name);
+void popname(void);
+
+/* Object editing. */
+Tag gentag(void);
+void maketag(Tag t);
+Boolean istag(Tag t);
+void deltag(Tag t);
+void editobj(Object obj);
+void objinsert(Tag t);
+void objreplace(Tag t);
+void objdelete(Tag t1, Tag t2);
+void chunksize(long chunk);
+void compactify(Object obj);
+
+/* Curves and patches. */
+void defbasis(long id, const Matrix mat);
+void curvebasis(short id);
+void curveprecision(short nsegments);
+void crv(const Coord geom[4][3]);
+void crvn(long n, const Coord geom[][3]);
+void rcrv(const Coord geom[4][4]);
+void rcrvn(long n, const Coord geom[][4]);
+void patchbasis(long uid, long vid);
+void patchprecision(long usegments, long vsegments);
+void patchcurves(long ucurves, long vcurves);
+void patch(const Matrix geomx, const Matrix geomy, const Matrix geomz);
+void rpatch(const Matrix geomx, const Matrix geomy, const Matrix geomz, const Matrix geomw);
+
+/* NURBS. A program that uses them links with the C++ compiler. */
+void bgnsurface(void);
+void endsurface(void);
+void bgncurve(void);
+void endcurve(void);
+void bgntrim(void);
+void endtrim(void);
+void nurbssurface(long scount, const double sknot[], long tcount, const double tknot[], long s_offset,
+                  long t_offset, const double *ctlarray, long sorder, long torder, long type);
+void nurbscurve(long knot_count, const double *knot_list, long offset, const double *ctlarray, long order,
+                long type);
+void pwlcurve(long n, const double *data_array, long byte_size, long type);
+void setnurbsproperty(long property, float value);
+void getnurbsproperty(long property, float *value);
+
+/* Planes: overlay, underlay, pop-up and cursor. */
+void drawmode(long mode);
+long getdrawmode(void);
+void overlay(long planes);
+void underlay(long planes);
+void pupcolor(unsigned long c);
+void mapcolors(Colorindex first, Colorindex last, const short *r, const short *g, const short *b);
+void getmcolors(Colorindex first, Colorindex last, short *r, short *g, short *b);
+
+/* Cursors. */
+void curstype(long type);
+void defcursor(short n, const unsigned short *curs);
+void curorigin(short n, short xorigin, short yorigin);
+void setcursor(short index, Colorindex color, Colorindex wtm);
+void RGBcursor(short index, short red, short green, short blue, short redm, short greenm, short bluem);
+void curson(void);
+void cursoff(void);
+void getcursor(short *index, Colorindex *color, Colorindex *wtm, Boolean *b);
+
+/* Pop-up menus. */
+long newpup(void);
+void addtopup(long pup, const char *str, ...);
+long defpup(const char *str, ...);
+long dopup(long pup);
+void setpup(long pup, long entry, unsigned long mode);
+void freepup(long pup);
+
+/* More pixel calls: one Colorindex for each pixel. */
+long rectread(Screencoord x1, Screencoord y1, Screencoord x2, Screencoord y2, Colorindex *parray);
+void rectwrite(Screencoord x1, Screencoord y1, Screencoord x2, Screencoord y2, const Colorindex *parray);
+
+/* More event queue calls. */
+void setvaluator(Device dev, short init, short vmin, short vmax);
+void noise(Device dev, short delta);
+void tie(Device b, Device v1, Device v2);
 
 #ifdef __cplusplus
 }
