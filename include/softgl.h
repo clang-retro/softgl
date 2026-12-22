@@ -62,6 +62,17 @@ sgl_context *sgl_get_current(void);
  * sufficient memory. */
 int sgl_set_buffer(sgl_context *ctx, int width, int height, void *pixels, long rowpixels);
 
+/* Points the window color buffers 1 to n of ctx at memory of the
+ * caller, for multiple render targets: buffer k gets output k of a
+ * fragment shader (gl_FragData[k]), and the same color as buffer 0
+ * without a shader. glClear clears them too. Each buffer has the
+ * format, the width and the height of the buffer of sgl_set_buffer,
+ * and rowpixels[i] pixels from one row to the next. n is 0 (no extra
+ * buffers) to GL_MAX_DRAW_BUFFERS - 1 (3 in the default build). The memory must stay valid while ctx uses it. Call it
+ * after sgl_set_buffer: sgl_set_buffer removes the extra buffers. Gives
+ * 1 on success, and 0 when an argument is not correct. */
+int sgl_set_color_buffers(sgl_context *ctx, int n, void *const *pixels, const long *rowpixels);
+
 /* Gives the bits of each element of a depth buffer: 16 (uint16_t) or 32
  * (uint32_t). The build sets it (SGL_DEPTH_BITS). The far value (1.0)
  * is 0xFFFF for 16 bits and 0x7FFFFFFF or more for 32 bits. Values go

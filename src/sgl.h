@@ -371,6 +371,10 @@ typedef struct sgl_surface {
   const struct sgl_backend *be;
   void *be_user;
   GLenum draw_buffers[SGL_MAX_DRAW_BUFFERS], read_buffer;
+  /* sgl_set_color_buffers: the color buffers after buffer 0. */
+  uint32_t *mrt_color[SGL_MAX_DRAW_BUFFERS];
+  long mrt_rowpixels[SGL_MAX_DRAW_BUFFERS];
+  int mrt;
 } sgl_surface;
 
 /* A map of an evaluator. */
