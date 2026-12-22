@@ -577,6 +577,12 @@ static opnd builtin_storage(gen *g, const glsl_symbol *s) {
     case BV_POSITION: out = SGL_VP_OUT_HPOS; break;
     case BV_POINTSIZE: out = SGL_VP_OUT_PSIZ; mask = 1; from = 0; break;
     case BV_CLIPVERTEX: out = SGL_VP_OUT_CLIPV; break;
+    case BV_CLIPDISTANCE:
+      /* GLSL 1.30: each element (a temporary with the value in x) goes
+       * to one component of the two output registers. */
+      o = new_temp(g, *t);
+      for (e = 0; e < t->array; e++) add_output(g, o.index + e, SGL_VP_OUT_CLIPD + e / 4, 1, 1 << (e % 4), 0);
+      return o;
     case BV_FRONTCOLOR: out = SGL_VP_OUT_COL0; break;
     case BV_BACKCOLOR: out = SGL_VP_OUT_BFC0; break;
     case BV_FRONTSECONDARYCOLOR: out = SGL_VP_OUT_COL1; break;

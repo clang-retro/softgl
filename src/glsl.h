@@ -278,6 +278,7 @@ enum {
   /* Vertex shader outputs. */
   BV_POSITION, BV_POINTSIZE, BV_CLIPVERTEX,
   BV_VERTEXID, /* GLSL 1.30: an input of the vertex shader */
+  BV_CLIPDISTANCE, /* GLSL 1.30: an output of the vertex shader */
   /* Vertex shader attributes. */
   BV_VERTEX, BV_NORMAL, BV_COLOR_IN, BV_SECONDARYCOLOR_IN, BV_FOGCOORD,
   BV_MULTITEXCOORD0, /* to BV_MULTITEXCOORD0 + 7 */

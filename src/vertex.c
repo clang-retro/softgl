@@ -432,6 +432,17 @@ GLfloat sgl_fog_of(const sgl_context *c, GLenum mode, GLfloat z) {
   return sgl_clamp01(f);
 }
 
+/* Tells if the vertex shader writes gl_ClipDistance (GLSL 1.30): then
+ * the user planes use the distances of the vertices. */
+static int clip_dist(const sgl_context *c) { return c->vp && sgl_program_writes(c->vp, SGL_VP_OUT_CLIPD); }
+
+/* Gives the distance of v from user plane i (negative outside). */
+static GLfloat user_dist(const sgl_context *c, const sgl_vertex *v, int i) {
+  const GLdouble *p = c->a.clip_plane[i];
+  if (clip_dist(c)) return v->cdist[i];
+  return (GLfloat)(p[0] * v->eye[0] + p[1] * v->eye[1] + p[2] * v->eye[2] + p[3] * v->eye[3]);
+}
+
 /* Computes the clip mask of a vertex. */
 static unsigned clip_mask(const sgl_context *c, const sgl_vertex *v) {
   GLfloat x = v->clip[0], y = v->clip[1], z = v->clip[2], w = v->clip[3];
@@ -444,14 +455,8 @@ static unsigned clip_mask(const sgl_context *c, const sgl_vertex *v) {
   if (z > w) m |= CLIP_FAR;
   if (c->clip_user) {
     int i;
-    for (i = 0; i < SGL_MAX_CLIP_PLANES; i++) {
-      if (!(c->clip_user & (1u << i))) continue;
-      {
-        const GLdouble *p = c->a.clip_plane[i];
-        if (p[0] * v->eye[0] + p[1] * v->eye[1] + p[2] * v->eye[2] + p[3] * v->eye[3] < 0.0)
-          m |= CLIP_USER0 << i;
-      }
-    }
+    for (i = 0; i < SGL_MAX_CLIP_PLANES; i++)
+      if ((c->clip_user & (1u << i)) && user_dist(c, v, i) < 0.0f) m |= CLIP_USER0 << i;
   }
   return m;
 }
@@ -483,6 +488,8 @@ static void program_vertex(sgl_context *c, const GLfloat obj[4], sgl_vertex *v) 
    * with gl_ClipVertex of GLSL. */
   if (sgl_program_writes(c->vp, SGL_VP_OUT_CLIPV))
     memcpy(v->eye, out[SGL_VP_OUT_CLIPV], sizeof v->eye);
+  else if (sgl_program_writes(c->vp, SGL_VP_OUT_CLIPD))
+    memcpy(v->cdist, out[SGL_VP_OUT_CLIPD], sizeof v->cdist);
   else if (c->need_eye)
     sgl_matrix_apply(c->modelview.top, obj, v->eye);
   clamp_color(v->color[0], out[SGL_VP_OUT_COL0], 4);
@@ -597,10 +604,8 @@ static GLfloat plane_dist(const sgl_context *c, const sgl_vertex *v, unsigned bi
     case CLIP_FAR: return v->clip[3] - v->clip[2];
     default: {
       int i = 0;
-      const GLdouble *p;
       while ((unsigned)(CLIP_USER0 << i) != bit) i++;
-      p = c->a.clip_plane[i];
-      return (GLfloat)(p[0] * v->eye[0] + p[1] * v->eye[1] + p[2] * v->eye[2] + p[3] * v->eye[3]);
+      return user_dist(c, v, i);
     }
   }
 }
@@ -645,6 +650,8 @@ static void lerp_vertex(const sgl_context *c, const sgl_vertex *a, const sgl_ver
       out->spec[0][i] = a->spec[0][i] + (b->spec[0][i] - a->spec[0][i]) * t;
       if (c->two_sided) out->spec[1][i] = a->spec[1][i] + (b->spec[1][i] - a->spec[1][i]) * t;
     }
+  if (c->clip_user && clip_dist(c))
+    for (i = 0; i < SGL_MAX_CLIP_PLANES; i++) out->cdist[i] = a->cdist[i] + (b->cdist[i] - a->cdist[i]) * t;
   if (c->vp && sgl_program_varyings(c->vp))
     for (u = 0; u < SGL_MAX_VARYINGS; u++)
       for (i = 0; i < 4; i++) out->var[u][i] = a->var[u][i] + (b->var[u][i] - a->var[u][i]) * t;
@@ -882,12 +889,14 @@ void APIENTRY sgl_Begin(GLenum mode) {
   if (c->vp) {
     /* The vertex program replaces the lighting and the texture
      * coordinates: the vertices have all the outputs. The user clip
-     * planes are on only with ARB_position_invariant. */
+     * planes are on only with ARB_position_invariant, gl_ClipVertex or
+     * gl_ClipDistance. */
     c->lit = 0;
     c->need_normal = 0;
     c->sec_on = !c->index_mode;
     c->tex_coords = (1u << SGL_MAX_TEXTURE_UNITS) - 1u;
-    if (!sgl_program_invariant(c->vp)) c->clip_user = 0;
+    if (!sgl_program_invariant(c->vp) && !sgl_program_writes(c->vp, SGL_VP_OUT_CLIPV) && !clip_dist(c))
+      c->clip_user = 0;
     c->need_eye = c->clip_user != 0;
     c->point_atten = 0;
     c->two_sided = c->a.enabled[SGL_VERTEX_PROGRAM_TWO_SIDE];

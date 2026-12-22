@@ -358,7 +358,8 @@ The vertex program:
 - `glMatrixMode(GL_MATRIX0_ARB)` to `GL_MATRIX7_ARB` select the
   program matrices. Each matrix has a stack of 4.
 - The clip planes of the user operate only with
-  `OPTION ARB_position_invariant`.
+  `OPTION ARB_position_invariant`. A GLSL vertex shader that writes
+  `gl_ClipVertex` or `gl_ClipDistance` also turns them on.
 - `GL_VERTEX_PROGRAM_TWO_SIDE_ARB` selects the back colors for the
   back faces. `GL_VERTEX_PROGRAM_POINT_SIZE_ARB` sets the size of a
   point from `result.pointsize`. Without it, the size is the size of
@@ -638,6 +639,12 @@ GLSL 1.30:
 - `gl_VertexID` gives the index of the vertex in the arrays of
   `glDrawArrays` and `glDrawElements`, and 0 for a vertex from
   `glVertex`.
+- `gl_ClipDistance[i]` of the vertex shader is the distance of the
+  vertex from clip plane i. `glEnable(GL_CLIP_DISTANCEi)` turns the
+  plane on. The primitive keeps the parts where the distance is 0 or
+  more. `gl_MaxClipDistances` and `GL_MAX_CLIP_DISTANCES` are 6. The
+  fragment shader cannot read `gl_ClipDistance`, and transform
+  feedback cannot record it.
 - `glUniform1ui` to `glUniform4ui`, their `v` forms, and
   `glGetUniformuiv`. `glGetActiveUniform` gives `GL_UNSIGNED_INT` to
   `GL_UNSIGNED_INT_VEC4`. `glUniform*i` on a `uint` uniform gives
@@ -663,8 +670,8 @@ GLSL 1.30:
   filter. A coordinate outside the level gives the texel of the wrap
   mode.
 
-`gl_ClipDistance`, `textureOffset`, `textureGrad` and the shadow
-samplers of cube maps and arrays are not available yet.
+`textureOffset`, `textureGrad` and the shadow samplers of cube maps and
+arrays are not available yet.
 `glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.20` until they are.
 
 Limits:
@@ -1578,7 +1585,8 @@ values that OpenGL gives back:
   generic vertex attributes. The output is `PASS softgl gl20`.
 - `tests/glsl130.c`: GLSL 1.30: `uint` and the integer operators,
   exact 32-bit integers, the integer attributes, the texture functions
-  and the integer samplers, the new built-in functions, `switch`, `flat` and `noperspective` varyings, the outputs of a
+  and the integer samplers, the new built-in functions,
+  `gl_ClipDistance`, `switch`, `flat` and `noperspective` varyings, the outputs of a
   fragment shader into two draw buffers, `gl_VertexID`, the `uint`
   uniforms, and the compile and link errors. The output is
   `PASS softgl glsl130`.

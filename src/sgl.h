@@ -231,6 +231,7 @@ typedef struct sgl_vertex {
   GLfloat psize;       /* a vertex program: the point size (result.pointsize) */
   GLfloat var[SGL_MAX_VARYINGS][4]; /* GLSL: the varying vectors */
   GLfloat eye[4];      /* eye coordinates (for clipping by the user planes) */
+  GLfloat cdist[SGL_MAX_CLIP_PLANES]; /* GLSL 1.30: gl_ClipDistance */
   unsigned clipmask;   /* the planes that it is outside of */
   GLboolean edge;      /* the edge flag */
 } sgl_vertex;
@@ -1198,7 +1199,9 @@ enum {
   /* GLSL: the varyings and gl_ClipVertex. */
   SGL_VP_OUT_VAR0 = SGL_VP_OUT_TEX0 + SGL_MAX_TEXTURE_UNITS,
   SGL_VP_OUT_CLIPV = SGL_VP_OUT_VAR0 + SGL_MAX_VARYINGS,
-  SGL_VP_OUTPUTS
+  /* GLSL 1.30: gl_ClipDistance, four values in each register. */
+  SGL_VP_OUT_CLIPD,
+  SGL_VP_OUTPUTS = SGL_VP_OUT_CLIPD + (SGL_MAX_CLIP_PLANES + 3) / 4
 };
 enum {
   SGL_FP_IN_WPOS, SGL_FP_IN_COL0, SGL_FP_IN_COL1, SGL_FP_IN_FOGC, SGL_FP_IN_TEX0,

@@ -2518,7 +2518,9 @@ static void prelude_text(sgl_strbuf *b, int stage, int version) {
                       "varying vec4 gl_TexCoord[gl_MaxTextureCoords];varying float gl_FogFragCoord;"
                       "varying vec2 gl_PointCoord;");
   }
-  if (version >= 130 && stage == 0) sgl_strbuf_printf(b, "attribute int gl_VertexID;");
+  if (version >= 130) sgl_strbuf_printf(b, "const int gl_MaxClipDistances=%d;", SGL_MAX_CLIP_PLANES);
+  if (version >= 130 && stage == 0)
+    sgl_strbuf_printf(b, "attribute int gl_VertexID;float gl_ClipDistance[gl_MaxClipDistances];");
   builtin_protos(b, stage, version);
   if (version >= 130) {
     builtin130_protos(b);
@@ -2532,7 +2534,7 @@ static const struct {
   int bv;
 } builtin_vars[] = {
     {"gl_Position", BV_POSITION}, {"gl_PointSize", BV_POINTSIZE}, {"gl_ClipVertex", BV_CLIPVERTEX},
-    {"gl_VertexID", BV_VERTEXID},
+    {"gl_VertexID", BV_VERTEXID}, {"gl_ClipDistance", BV_CLIPDISTANCE},
     {"gl_Vertex", BV_VERTEX}, {"gl_Normal", BV_NORMAL}, {"gl_FogCoord", BV_FOGCOORD},
     {"gl_MultiTexCoord0", BV_MULTITEXCOORD0}, {"gl_MultiTexCoord1", BV_MULTITEXCOORD0 + 1},
     {"gl_MultiTexCoord2", BV_MULTITEXCOORD0 + 2}, {"gl_MultiTexCoord3", BV_MULTITEXCOORD0 + 3},

@@ -11,6 +11,7 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 #include <GL/glext.h>
+#include <stdarg.h>
 
 #include "harness.h"
 #include "shaders.h"
@@ -32,11 +33,18 @@ static void quad(void) {
   glEnd();
 }
 
-/* Links vs_pos with the fragment shader fs, with "pos" at attribute
- * 0. */
-static GLuint frag(const char *fs) {
-  GLuint p = glCreateProgram(), v = shader(GL_VERTEX_SHADER, vs_pos), f = shader(GL_FRAGMENT_SHADER, fs);
+/* Links the vertex shader vs and the fragment shader fs, with "pos" at
+ * attribute 0.
+ * Parameters:
+ *   vs, fs  the texts of the shaders.
+ *   ...     more attributes to bind: pairs of a name and an int
+ *           location, then NULL.
+ * Gives the program, or 0 (a test failure). */
+static GLuint linked(const char *vs, const char *fs, ...) {
+  GLuint p = glCreateProgram(), v = shader(GL_VERTEX_SHADER, vs), f = shader(GL_FRAGMENT_SHADER, fs);
   GLint ok = 0;
+  const char *name;
+  va_list ap;
   if (!v || !f) {
     printf("FAIL: shader: %s\n", info);
     failures++;
@@ -47,6 +55,9 @@ static GLuint frag(const char *fs) {
   glDeleteShader(v);
   glDeleteShader(f);
   glBindAttribLocation(p, 0, "pos");
+  va_start(ap, fs);
+  while ((name = va_arg(ap, const char *)) != NULL) glBindAttribLocation(p, (GLuint)va_arg(ap, int), name);
+  va_end(ap);
   glLinkProgram(p);
   glGetProgramiv(p, GL_LINK_STATUS, &ok);
   if (!ok) {
@@ -57,6 +68,9 @@ static GLuint frag(const char *fs) {
   }
   return p;
 }
+
+/* Links vs_pos with the fragment shader fs (see linked). */
+static GLuint frag(const char *fs) { return linked(vs_pos, fs, (const char *)NULL); }
 
 /* Tests uint, the integer operators and the conversions: the shader
  * sets one bit of the red channel for each result that is not correct,
@@ -165,30 +179,7 @@ static void test_exact(void) {
     h ^= (GLuint)(65 + i);
     h *= 16777619u;
   }
-  p = glCreateProgram();
-  {
-    GLuint v = shader(GL_VERTEX_SHADER, vs), f = shader(GL_FRAGMENT_SHADER, fs);
-    GLint ok = 0;
-    if (!v || !f) {
-      printf("FAIL: shader: %s\n", info);
-      failures++;
-      return;
-    }
-    glAttachShader(p, v);
-    glAttachShader(p, f);
-    glDeleteShader(v);
-    glDeleteShader(f);
-    glBindAttribLocation(p, 0, "pos");
-    glBindAttribLocation(p, 1, "ia");
-    glLinkProgram(p);
-    glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok) {
-      glGetProgramInfoLog(p, sizeof info, NULL, info);
-      printf("FAIL: link: %s\n", info);
-      failures++;
-      return;
-    }
-  }
+  if (!(p = linked(vs, fs, "ia", 1, (const char *)NULL))) return;
   /* An int attribute takes the float value of the current attribute. */
   glVertexAttrib1f(1, 123456.0f);
   glUseProgram(p);
@@ -230,30 +221,10 @@ static void test_int_attribs(void) {
   static const GLfloat pos[] = {-1, -1, 1, -1, 1, 1, -1, 1};
   static const GLint ia[] = {-2000000001, 16777217, -2000000001, 16777217,
                              -2000000001, 16777217, -2000000001, 16777217};
-  GLuint p = glCreateProgram(), v = shader(GL_VERTEX_SHADER, vs), f = shader(GL_FRAGMENT_SHADER, fs);
+  GLuint p, gu[4] = {0, 0, 0, 0};
   GLint ok = 0, gi[4] = {0, 0, 0, 0};
-  GLuint gu[4] = {0, 0, 0, 0};
-  if (!v || !f) {
-    printf("FAIL: shader: %s\n", info);
-    failures++;
-    return;
-  }
   reset();
-  glAttachShader(p, v);
-  glAttachShader(p, f);
-  glDeleteShader(v);
-  glDeleteShader(f);
-  glBindAttribLocation(p, 0, "pos");
-  glBindAttribLocation(p, 1, "ia");
-  glBindAttribLocation(p, 6, "ua");
-  glLinkProgram(p);
-  glGetProgramiv(p, GL_LINK_STATUS, &ok);
-  if (!ok) {
-    glGetProgramInfoLog(p, sizeof info, NULL, info);
-    printf("FAIL: link: %s\n", info);
-    failures++;
-    return;
-  }
+  if (!(p = linked(vs, fs, "ia", 1, "ua", 6, (const char *)NULL))) return;
   /* The current values. */
   glVertexAttribI2i(1, -2000000001, 16777217);
   glVertexAttribI2ui(6, 0xFFFFFFF1u, 7u);
@@ -623,6 +594,44 @@ static void test_vertex_id(void) {
   glDeleteProgram(p);
 }
 
+/* Tests gl_ClipDistance: distance 0 is x, so GL_CLIP_DISTANCE0 cuts
+ * the left half of the quad; distance 5 is -1, so GL_CLIP_DISTANCE5
+ * cuts all of it. A distance that is not enabled changes nothing. */
+static void test_clip_distance(void) {
+  static const char vs[] =
+      "#version 130\n"
+      "in vec4 pos;\n"
+      "void main() {\n"
+      "  gl_Position = pos;\n"
+      "  gl_ClipDistance[0] = pos.x;\n"
+      "  gl_ClipDistance[gl_MaxClipDistances - 1] = -1.0;\n"
+      "}\n";
+  static const char fs[] =
+      "#version 130\n"
+      "out vec4 color;\n"
+      "void main() { color = vec4(0.0, 1.0, 0.0, 1.0); }\n";
+  GLuint p;
+  GLint max = 0;
+  reset();
+  glGetIntegerv(GL_MAX_CLIP_DISTANCES, &max);
+  check("GL_MAX_CLIP_DISTANCES", max == 6);
+  if (!(p = linked(vs, fs, (const char *)NULL))) return;
+  glUseProgram(p);
+  glEnable(GL_CLIP_DISTANCE0);
+  quad();
+  dump("clipdistance");
+  expect("gl_ClipDistance cuts the left half", 16, 32, 0x000000, 0);
+  expect("gl_ClipDistance keeps the right half", 48, 32, 0x00FF00, 0);
+  glClear(GL_COLOR_BUFFER_BIT);
+  glEnable(GL_CLIP_DISTANCE5);
+  quad();
+  expect("a negative gl_ClipDistance cuts all", 48, 32, 0x000000, 0);
+  glDisable(GL_CLIP_DISTANCE0);
+  glDisable(GL_CLIP_DISTANCE5);
+  glUseProgram(0);
+  glDeleteProgram(p);
+}
+
 /* Tests the errors of GLSL 1.30, and that its words are names in GLSL
  * 1.20. */
 static void test_errors(void) {
@@ -675,6 +684,7 @@ int main(int argc, char **argv) {
   test_interpolation();
   test_fragouts();
   test_vertex_id();
+  test_clip_distance();
   test_errors();
   sgl_destroy_context(ctx);
   if (failures) return 1;
