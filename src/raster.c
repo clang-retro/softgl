@@ -1540,6 +1540,7 @@ typedef struct fpstate {
    * each unit for one pixel in x and in y, for the level of detail. */
   GLfloat grad[SGL_MAX_TEXTURE_UNITS][6];
   fptex tex[SGL_MAX_TEXTURE_UNITS][5];
+  int derivs;                   /* the program has dFdx or dFdy */
 } fpstate;
 
 /* Gives the texture object of unit u for a texture target (SGL_TT_) of
@@ -1573,6 +1574,16 @@ static GLfloat fp_rho(const fpstate *s, int u, const sgl_texture *t) {
     ry = (g[1] * g[1] + g[3] * g[3] + g[5] * g[5]) * q;
   }
   return sqrtf(rx > ry ? rx : ry);
+}
+
+/* Gives the components (0 to 1) of texel of unit tu in out. */
+static void texel_out(const tunit *tu, uint32_t texel, GLfloat out[4]) {
+  out[0] = (GLfloat)((texel >> 16) & 0xFF) * (1.0f / 255.0f);
+  out[1] = (GLfloat)((texel >> 8) & 0xFF) * (1.0f / 255.0f);
+  out[2] = (GLfloat)(texel & 0xFF) * (1.0f / 255.0f);
+  out[3] = (GLfloat)(texel >> 24) * (1.0f / 255.0f);
+  /* An alpha texture has no color. */
+  if (tu->base == GL_ALPHA) out[0] = out[1] = out[2] = 0.0f;
 }
 
 /* Samples a texture for a fragment program (see sgl_sampler in sgl.h).
@@ -1620,12 +1631,36 @@ static void fp_sample(void *user, int unit, int target, int op, const GLfloat co
     cr *= q;
   }
   texel = fetch(tu, fix(cs * x->ss), fix(ct * x->ts), fix(cr * x->ps));
-  out[0] = (GLfloat)((texel >> 16) & 0xFF) * (1.0f / 255.0f);
-  out[1] = (GLfloat)((texel >> 8) & 0xFF) * (1.0f / 255.0f);
-  out[2] = (GLfloat)(texel & 0xFF) * (1.0f / 255.0f);
-  out[3] = (GLfloat)(texel >> 24) * (1.0f / 255.0f);
-  /* An alpha texture has no color. */
-  if (tu->base == GL_ALPHA) out[0] = out[1] = out[2] = 0.0f;
+  texel_out(tu, texel, out);
+}
+
+/* Samples a texture for a vertex program or a GLSL vertex shader (see
+ * sgl_sampler in sgl.h). user is the context. A vertex has no
+ * neighbors: TEX and TXP read the base level, TXB uses the bias as the
+ * level of detail, and TXL reads the level in w. */
+void sgl_vertex_sample(void *user, int unit, int target, int op, const GLfloat coord[4], GLfloat out[4]) {
+  sgl_context *c = (sgl_context *)user;
+  const sgl_texture *t = fp_texture(c, unit, target);
+  GLfloat cs = coord[0], ct = coord[1], cr = coord[2], ss, ts, ps, rho = 1.0f;
+  frag f;
+  if (!t || !sgl_base_level(t)) {
+    /* A unit with no complete texture gives (0, 0, 0, 1). */
+    out[0] = out[1] = out[2] = 0.0f;
+    out[3] = 1.0f;
+    return;
+  }
+  if (op == 1 || op == 3) rho = (GLfloat)pow(2.0, (double)coord[3]);
+  if (op == 2 && coord[3] != 0.0f) {
+    GLfloat q = 1.0f / coord[3];
+    cs *= q;
+    ct *= q;
+    cr *= q;
+  }
+  memset(&f, 0, sizeof f);
+  f.c = c;
+  setup_texture(&f, 0, unit, t, rho);
+  set_scales(&ss, &ts, &ps, &f.tu[0]);
+  texel_out(&f.tu[0], fetch(&f.tu[0], fix(cs * ss), fix(ct * ts), fix(cr * ps)), out);
 }
 
 /* Sets up the state of the fragment program of c for a primitive.
@@ -1638,6 +1673,7 @@ static int fp_setup(fpstate *s, sgl_context *c) {
   s->p = c->fp;
   s->depth_out = sgl_program_writes(c->fp, SGL_FP_OUT_DEPTH);
   s->fog_mode = sgl_program_fog(c->fp);
+  s->derivs = sgl_program_derivs(c->fp);
   s->f.fog = s->fog_mode != 0;
   s->reads = 0;
   for (k = 0; k < SGL_FP_INPUTS; k++)
@@ -1671,8 +1707,12 @@ static void fp_vertex_inputs(const sgl_context *c, const sgl_vertex *v, int side
 }
 
 /* Runs the fragment program for the fragment at x, y with window z z
- * (0 to 1) and inputs in, and writes the result. */
-static void fp_fragment(fpstate *s, int x, int y, GLfloat z, GLfloat (*in)[4]) {
+ * (0 to 1) and inputs in, and writes the result. When the program has
+ * derivatives, nb has the inputs of the pixel at the right and of the
+ * pixel above. Without nb, they are the inputs of the fragment with
+ * the window position of those pixels (a point, a line or a pixel
+ * rectangle). */
+static void fp_fragment(fpstate *s, int x, int y, GLfloat z, GLfloat (*in)[4], GLfloat (*nb)[SGL_FP_INPUTS][4]) {
   const frag *f = &s->f;
   sgl_context *c = f->c;
   GLfloat out[SGL_FP_OUTPUTS][4];
@@ -1683,7 +1723,23 @@ static void fp_fragment(fpstate *s, int x, int y, GLfloat z, GLfloat (*in)[4]) {
   if (f->stipple && !((c->a.stipple[y & 31] >> (x & 31)) & 1)) return;
   memset(out, 0, sizeof out);
   out[SGL_FP_OUT_COLOR][3] = 1.0f;
-  if (!sgl_program_run(s->p, (const GLfloat(*)[4])in, out, fp_sample, s)) return; /* KIL */
+  if (s->derivs) {
+    GLfloat own[2][SGL_FP_INPUTS][4];
+    GLfloat (*lanes[3])[4];
+    if (!nb) {
+      memcpy(own[0], in, sizeof own[0]);
+      memcpy(own[1], in, sizeof own[1]);
+      own[0][SGL_FP_IN_WPOS][0] += 1.0f;
+      own[1][SGL_FP_IN_WPOS][1] += 1.0f;
+      nb = own;
+    }
+    lanes[0] = in;
+    lanes[1] = nb[0];
+    lanes[2] = nb[1];
+    if (!sgl_program_run_quad(s->p, lanes, out, fp_sample, s)) return; /* KIL */
+  } else if (!sgl_program_run(s->p, (const GLfloat(*)[4])in, out, fp_sample, s)) {
+    return; /* KIL */
+  }
   if (s->depth_out) z = out[SGL_FP_OUT_DEPTH][2];
   z = sgl_clamp01(z);
   for (i = 0; i < 4; i++) rgba[i] = (int)(sgl_clamp01(out[SGL_FP_OUT_COLOR][i]) * 255.0f + 0.5f);
@@ -1718,7 +1774,7 @@ static void fp_pixel(sgl_context *c, int x, int y, uint32_t z, const GLfloat rgb
   in[SGL_FP_IN_WPOS][1] = (GLfloat)y + 0.5f;
   in[SGL_FP_IN_WPOS][2] = zf;
   in[SGL_FP_IN_WPOS][3] = c->a.raster_pos[3] != 0.0f ? 1.0f / c->a.raster_pos[3] : 1.0f;
-  fp_fragment(&s, x, y, zf, in);
+  fp_fragment(&s, x, y, zf, in, NULL);
 }
 
 
@@ -1729,6 +1785,32 @@ static inline int top_left(const GLfloat *a, const GLfloat *b) {
   return dy < 0.0f || (dy == 0.0f && dx > 0.0f);
 }
 
+/* Fills the inputs in of a fragment program at px, py in the triangle v
+ * (counterclockwise) whose vertex inputs are vin. l has the edge
+ * functions at px, py, and inv is 1 / the area. Gives the window z. */
+static GLfloat fp_tri_at(const fpstate *s, const sgl_vertex *const v[3], GLfloat (*vin)[SGL_FP_INPUTS][4],
+                         const GLfloat l[3], GLfloat inv, GLfloat zoff, GLfloat px, GLfloat py,
+                         GLfloat (*in)[4]) {
+  GLfloat b[3], w[3], sum, z;
+  int i, r, k;
+  for (i = 0; i < 3; i++) b[i] = l[i] * inv;
+  z = b[0] * v[0]->win[2] + b[1] * v[1]->win[2] + b[2] * v[2]->win[2] + zoff;
+  /* Perspective: the weights of the vertices by 1 / w. */
+  for (i = 0; i < 3; i++) w[i] = b[i] * v[i]->win[3];
+  sum = w[0] + w[1] + w[2];
+  if (sum != 0.0f)
+    for (i = 0; i < 3; i++) w[i] /= sum;
+  in[SGL_FP_IN_WPOS][0] = px;
+  in[SGL_FP_IN_WPOS][1] = py;
+  in[SGL_FP_IN_WPOS][2] = z;
+  in[SGL_FP_IN_WPOS][3] = sum;
+  for (r = 1; r < SGL_FP_INPUTS; r++) {
+    if (!(s->reads & (1u << r))) continue;
+    for (k = 0; k < 4; k++) in[r][k] = w[0] * vin[0][r][k] + w[1] * vin[1][r][k] + w[2] * vin[2][r][k];
+  }
+  return z;
+}
+
 /* Draws a triangle with the fragment program of c (see
  * sgl_raster_triangle). */
 static void fp_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, const sgl_vertex *d,
@@ -1737,7 +1819,7 @@ static void fp_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b
   const sgl_vertex *v[3];
   GLfloat vin[3][SGL_FP_INPUTS][4], in[SGL_FP_INPUTS][4];
   GLfloat area, inv, zoff = 0.0f, fminx, fmaxx, fminy, fmaxy;
-  int x0, x1, y0, y1, x, y, i, k, r, tl[3];
+  int x0, x1, y0, y1, x, y, i, k, tl[3];
   aa_shape sh;
   if (!fp_setup(&s, c)) return;
   s.f.aa = c->a.enabled[SGL_POLYGON_SMOOTH];
@@ -1809,7 +1891,7 @@ static void fp_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b
   for (y = y0; y < y1; y++) {
     GLfloat py = (GLfloat)y + 0.5f;
     for (x = x0; x < x1; x++) {
-      GLfloat px = (GLfloat)x + 0.5f, l[3], w[3], sum, z;
+      GLfloat px = (GLfloat)x + 0.5f, l[3], z;
       l[0] = edge_at(v[1]->win, v[2]->win, px, py);
       l[1] = edge_at(v[2]->win, v[0]->win, px, py);
       l[2] = edge_at(v[0]->win, v[1]->win, px, py);
@@ -1822,22 +1904,22 @@ static void fp_triangle(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b
         if (l[0] < 0.0f || l[1] < 0.0f || l[2] < 0.0f) continue;
         if ((l[0] == 0.0f && !tl[0]) || (l[1] == 0.0f && !tl[1]) || (l[2] == 0.0f && !tl[2])) continue;
       }
-      for (i = 0; i < 3; i++) l[i] *= inv;
-      z = l[0] * v[0]->win[2] + l[1] * v[1]->win[2] + l[2] * v[2]->win[2] + zoff;
-      /* Perspective: the weights of the vertices by 1 / w. */
-      for (i = 0; i < 3; i++) w[i] = l[i] * v[i]->win[3];
-      sum = w[0] + w[1] + w[2];
-      if (sum != 0.0f)
-        for (i = 0; i < 3; i++) w[i] /= sum;
-      in[SGL_FP_IN_WPOS][0] = px;
-      in[SGL_FP_IN_WPOS][1] = py;
-      in[SGL_FP_IN_WPOS][2] = z;
-      in[SGL_FP_IN_WPOS][3] = sum;
-      for (r = 1; r < SGL_FP_INPUTS; r++) {
-        if (!(s.reads & (1u << r))) continue;
-        for (k = 0; k < 4; k++) in[r][k] = w[0] * vin[0][r][k] + w[1] * vin[1][r][k] + w[2] * vin[2][r][k];
+      z = fp_tri_at(&s, v, vin, l, inv, zoff, px, py, in);
+      if (s.derivs) {
+        /* The inputs of the pixel at the right and of the pixel above,
+         * on the plane of the triangle. */
+        GLfloat nl[3], nb[2][SGL_FP_INPUTS][4];
+        for (k = 0; k < 2; k++) {
+          GLfloat nx = px + (k == 0 ? 1.0f : 0.0f), ny = py + (k == 1 ? 1.0f : 0.0f);
+          nl[0] = edge_at(v[1]->win, v[2]->win, nx, ny);
+          nl[1] = edge_at(v[2]->win, v[0]->win, nx, ny);
+          nl[2] = edge_at(v[0]->win, v[1]->win, nx, ny);
+          fp_tri_at(&s, v, vin, nl, inv, zoff, nx, ny, nb[k]);
+        }
+        fp_fragment(&s, x, y, z, in, nb);
+      } else {
+        fp_fragment(&s, x, y, z, in, NULL);
       }
-      fp_fragment(&s, x, y, z, in);
     }
   }
 }
@@ -1896,7 +1978,7 @@ static void fp_aa_row(void *user, int y, int x, int n, const unsigned char *cov)
     p->in[SGL_FP_IN_WPOS][2] = z;
     p->in[SGL_FP_IN_WPOS][3] = w;
     p->s->f.cov = cov[i];
-    fp_fragment(p->s, x + i, y, z, p->in);
+    fp_fragment(p->s, x + i, y, z, p->in, NULL);
   }
 }
 
@@ -1950,7 +2032,7 @@ static void fp_line(sgl_context *c, const sgl_vertex *a, const sgl_vertex *b, in
       in[SGL_FP_IN_WPOS][1] = (GLfloat)py + 0.5f;
       in[SGL_FP_IN_WPOS][2] = z;
       in[SGL_FP_IN_WPOS][3] = sum;
-      fp_fragment(&s, px, py, z, in);
+      fp_fragment(&s, px, py, z, in, NULL);
     }
   }
 }
@@ -2004,7 +2086,7 @@ static void fp_point(sgl_context *c, const sgl_vertex *a, int side, int size, GL
       in[SGL_FP_IN_WPOS][1] = (GLfloat)y + 0.5f;
       in[SGL_FP_IN_WPOS][2] = a->win[2];
       in[SGL_FP_IN_WPOS][3] = a->win[3];
-      fp_fragment(&s, x, y, a->win[2], in);
+      fp_fragment(&s, x, y, a->win[2], in, NULL);
     }
   }
 }

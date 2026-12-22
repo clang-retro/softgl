@@ -952,7 +952,7 @@ int sgl_glsl_get(sgl_context *c, GLenum pname, GLfloat *v) {
       v[0] = SGL_MAX_GLSL_UNIFORMS * 4;
       return 1;
     case GL_MAX_VARYING_FLOATS: v[0] = SGL_MAX_VARYINGS * 4; return 1;
-    case GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS: v[0] = 0; return 1;
+    case GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS: v[0] = SGL_MAX_TEXTURE_UNITS; return 1;
     case GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS: v[0] = SGL_MAX_TEXTURE_UNITS; return 1;
     case GL_FRAGMENT_SHADER_DERIVATIVE_HINT: v[0] = (GLfloat)c->a.hint_derivative; return 1;
     default: return 0;

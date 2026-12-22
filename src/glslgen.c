@@ -620,7 +620,6 @@ static opnd uniform_storage(gen *g, const glsl_symbol *s) {
   int n = glsl_regs(&s->type), i, first = g->nparams;
   if (s->type.base == B_SAMPLER) {
     int k = s->type.array ? s->type.array : 1;
-    if (g->stage == 0) link_error(g->L, "vertex shaders cannot read textures (no vertex texture units)");
     if (g->samplers + k > SGL_MAX_SAMPLERS) {
       link_error(g->L, "too many samplers");
       return mk_opnd(RF_SAMPLER, 0, s->type);
@@ -1590,10 +1589,36 @@ static opnd builtin(gen *g, glsl_node *n) {
         break;
       }
       case BF_NOT: emit2(g, OP_SEQ, d, sv(&a[0], rows), sk(0)); break;
-      default:
-        /* dFdx, dFdy, fwidth and noise: 0 (see docs/software-opengl.md). */
-        emit1(g, OP_MOV, d, sk(0));
+      case BF_DFDX: case BF_DFDY: case BF_FWIDTH:
+        if (!g->stage) {
+          /* A vertex has no neighbors: the change is 0. */
+          emit1(g, OP_MOV, d, sk(0));
+        } else if (bf != BF_FWIDTH) {
+          emit1(g, bf == BF_DFDX ? OP_DDX : OP_DDY, d, sv(&a[0], rows));
+        } else {
+          /* fwidth(p) = abs(dFdx(p)) + abs(dFdy(p)). */
+          opnd t = new_temp(g, n->type);
+          dst_op dt = dst(RF_TEMP, t.index, mask_n(rows));
+          emit1(g, OP_DDX, d, sv(&a[0], rows));
+          emit1(g, OP_DDY, dt, sv(&a[0], rows));
+          emit1(g, OP_ABS, d, sv(&r, rows));
+          emit1(g, OP_ABS, dt, sv(&t, rows));
+          emit2(g, OP_ADD, d, sv(&r, rows), sv(&t, rows));
+        }
         break;
+      default: {
+        /* noise1 to noise4: OP_NOISE of the n0 components of the
+         * argument. */
+        inst x;
+        memset(&x, 0, sizeof x);
+        x.op = OP_NOISE;
+        x.unit = (uint8_t)n0;
+        x.d = d;
+        x.s[0] = sv(&a[0], n0);
+        x.s[1] = x.s[2] = sk(0);
+        push(g, &x, 0);
+        break;
+      }
     }
   }
   return r;
@@ -1854,9 +1879,27 @@ static sgl_program *gen_stage(linker *L, int stage, glsl_unit **units, int nunit
     inst *x = &p->code[i];
     int k;
     if (x->op == OP_JMP || x->op == OP_JZ) x->d.index = (int16_t)(x->d.index + g.npro);
+    if (x->op == OP_DDX || x->op == OP_DDY) p->derivs = 1;
     if (x->d.file == RF_OUTPUT) p->outputs |= 1u << x->d.index;
     for (k = 0; k < 3; k++)
       if (x->s[k].file == RF_INPUT && x->s[k].index < ATTR_BASE) p->inputs |= 1u << x->s[k].index;
+  }
+  /* The lanes of the neighbors run up to the last OP_DDX or OP_DDY, and
+   * up to each jump after it to an instruction before it (a loop). */
+  if (p->derivs) {
+    int changed = 1;
+    for (i = 0; i < p->ncode; i++)
+      if (p->code[i].op == OP_DDX || p->code[i].op == OP_DDY) p->deriv_end = i;
+    while (changed) {
+      changed = 0;
+      for (i = p->deriv_end + 1; i < p->ncode; i++) {
+        const inst *x = &p->code[i];
+        if ((x->op == OP_JMP || x->op == OP_JZ) && x->d.index <= p->deriv_end) {
+          p->deriv_end = i;
+          changed = 1;
+        }
+      }
+    }
   }
   p->ntemps = g.maxtemps;
   p->samplers = g.samplers;

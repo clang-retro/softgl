@@ -27,7 +27,10 @@ enum {
   OP_SEQ, OP_SNE, OP_SGT, OP_SLE, /* comparisons for each component: 1 or 0 */
   OP_FN1,  /* the function unit (FN_) of s[0], for each component */
   OP_FN2,  /* the function unit (FN_) of s[0] and s[1], for each component */
-  OP_TXL   /* a texture sample at the level of detail s[0].w */
+  OP_TXL,  /* a texture sample at the level of detail s[0].w */
+  OP_DDX,  /* the change of s[0] to the pixel at the right (dFdx) */
+  OP_DDY,  /* the change of s[0] to the pixel above (dFdy) */
+  OP_NOISE /* noise of the first unit components of s[0]: a value for each component */
 };
 
 /* The functions of OP_FN1 and OP_FN2. */
@@ -124,6 +127,9 @@ struct sgl_program {
    * sampler_unit[unit]. */
   int samplers;
   uint8_t sampler_unit[SGL_MAX_SAMPLERS];
+  int derivs;                /* GLSL: the code has OP_DDX or OP_DDY */
+  int deriv_end;             /* the last instruction that needs the lanes of
+                              * the neighbors (sgl_program_run_quad) */
 };
 
 #endif

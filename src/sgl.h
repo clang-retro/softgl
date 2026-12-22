@@ -45,6 +45,14 @@
 #define GL_COLOR_INDEX16_EXT 0x80E7
 #endif
 
+/* Asks the compiler to inline a function in each caller (a function of
+ * the inner loop that has more than one caller). */
+#if defined(__GNUC__) || defined(__clang__)
+#define SGL_ALWAYS_INLINE inline __attribute__((always_inline))
+#else
+#define SGL_ALWAYS_INLINE inline
+#endif
+
 /* A thread-local variable on systems with threads. The classic Mac OS,
  * AmigaOS, Atari TOS and OS-9 (the CD-i) have no thread-local storage: there, one
  * context is current for the whole program. */
@@ -984,6 +992,10 @@ int sgl_program_begin(sgl_context *c);
 int sgl_program_pixels(sgl_context *c);
 int sgl_program_run(const sgl_program *p, const GLfloat (*in)[4], GLfloat (*out)[4],
                     sgl_sampler sample, void *user);
+int sgl_program_run_quad(const sgl_program *p, GLfloat (*const in[3])[4], GLfloat (*out)[4],
+                         sgl_sampler sample, void *user);
+int sgl_program_derivs(const sgl_program *p);
+void sgl_vertex_sample(void *user, int unit, int target, int op, const GLfloat coord[4], GLfloat out[4]);
 void sgl_program_inputs(sgl_context *c, const GLfloat obj[4], GLfloat (*in)[4]);
 int sgl_program_invariant(const sgl_program *p);
 GLenum sgl_program_fog(const sgl_program *p);
