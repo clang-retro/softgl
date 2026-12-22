@@ -2399,8 +2399,11 @@ static void texture130_protos(sgl_strbuf *b, int stage) {
    * projective forms ("" for none, else one or two types), the texel
    * coordinates of texelFetch ("" for none), the size type, the type of
    * the derivatives of textureGrad and the type of the offsets ("" for
-   * none). A shadow sampler (shadow 1) gives a float and has no
-   * isampler or usampler form. */
+   * none). A shadow sampler (shadow 1 or more) gives a float and has no
+   * isampler or usampler form. The shadow samplers of cube maps and
+   * arrays (shadow 2) have no textureLod of a cube map; shadow 3 (a 2D
+   * array) has only texture, textureGrad, textureGradOffset and
+   * textureSize. */
   static const struct {
     const char *name, *coord, *proj1, *proj2, *fetch, *size, *grad, *off;
     int shadow;
@@ -2413,6 +2416,9 @@ static void texture130_protos(sgl_strbuf *b, int stage) {
       {"sampler2DArray", "vec3", "", "", "ivec3", "ivec3", "vec2", "ivec2", 0},
       {"sampler1DShadow", "vec3", "vec4", "", "", "int", "float", "int", 1},
       {"sampler2DShadow", "vec3", "vec4", "", "", "ivec2", "vec2", "ivec2", 1},
+      {"samplerCubeShadow", "vec4", "", "", "", "ivec2", "vec3", "", 2},
+      {"sampler1DArrayShadow", "vec3", "", "", "", "ivec2", "float", "int", 2},
+      {"sampler2DArrayShadow", "vec4", "", "", "", "ivec3", "vec2", "ivec2", 3},
   };
   static const char *const prefix[3] = {"", "i", "u"};
   size_t i, k;
@@ -2421,21 +2427,22 @@ static void texture130_protos(sgl_strbuf *b, int stage) {
     for (pr = 0; pr < (s[i].shadow ? 1 : 3); pr++) {
       const char *g = prefix[pr], *proj[2], *d = s[i].grad, *o = s[i].off;
       char ret[8], smp[24];
+      int all = s[i].shadow < 3, lod = all && strcmp(s[i].name, "samplerCubeShadow") != 0;
       /* The return type and the sampler type of this form. */
       snprintf(ret, sizeof ret, "%s", s[i].shadow ? "float" : pr == 1 ? "ivec4" : pr == 2 ? "uvec4" : "vec4");
       snprintf(smp, sizeof smp, "%s%s", g, s[i].name);
       proj[0] = s[i].proj1;
       proj[1] = s[i].proj2;
       sgl_strbuf_printf(b, "%s texture(%s,%s);", ret, smp, s[i].coord);
-      sgl_strbuf_printf(b, "%s textureLod(%s,%s,float);", ret, smp, s[i].coord);
       sgl_strbuf_printf(b, "%s textureGrad(%s,%s,%s,%s);", ret, smp, s[i].coord, d, d);
       sgl_strbuf_printf(b, "%s textureSize(%s,int);", s[i].size, smp);
-      if (stage == 1) sgl_strbuf_printf(b, "%s texture(%s,%s,float);", ret, smp, s[i].coord);
+      if (lod) sgl_strbuf_printf(b, "%s textureLod(%s,%s,float);", ret, smp, s[i].coord);
+      if (stage == 1 && all) sgl_strbuf_printf(b, "%s texture(%s,%s,float);", ret, smp, s[i].coord);
       if (*s[i].fetch) sgl_strbuf_printf(b, "%s texelFetch(%s,%s,int);", ret, smp, s[i].fetch);
-      if (*o) {
+      if (*o) sgl_strbuf_printf(b, "%s textureGradOffset(%s,%s,%s,%s,%s);", ret, smp, s[i].coord, d, d, o);
+      if (*o && all) {
         sgl_strbuf_printf(b, "%s textureOffset(%s,%s,%s);", ret, smp, s[i].coord, o);
         sgl_strbuf_printf(b, "%s textureLodOffset(%s,%s,float,%s);", ret, smp, s[i].coord, o);
-        sgl_strbuf_printf(b, "%s textureGradOffset(%s,%s,%s,%s,%s);", ret, smp, s[i].coord, d, d, o);
         if (stage == 1) sgl_strbuf_printf(b, "%s textureOffset(%s,%s,%s,float);", ret, smp, s[i].coord, o);
         if (*s[i].fetch) sgl_strbuf_printf(b, "%s texelFetchOffset(%s,%s,int,%s);", ret, smp, s[i].fetch, o);
       }

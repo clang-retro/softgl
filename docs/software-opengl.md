@@ -33,7 +33,8 @@ OpenGL 1.2 and GLSL 1.20. It exports the OpenGL 1.1 functions, as
 `opengl32.dll` of Windows NT 4.0 exports them:
 
 - `glGetString(GL_VERSION)` gives `2.1.0`.
-  `glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.20`.
+  `glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.30` (refer to
+  "GLSL 1.30").
   `glGetString(GL_RENDERER)` gives `clang-retro Generic`.
 - These extensions are available. `wglGetProcAddress` gives their
   functions:
@@ -680,9 +681,14 @@ GLSL 1.30:
   logarithm of the longest derivative, in texels of the base level.
 - `textureLod`, `textureProjLod` and a bias use the size of the level
   that they read.
+- `samplerCubeShadow`, `sampler1DArrayShadow` and
+  `sampler2DArrayShadow` compare with the last coordinate. A depth
+  texture can be a cube map, a 1D or 2D array or a rectangle. Only the
+  shaders can read a depth cube map or a depth array.
 
-The shadow samplers of cube maps and arrays are not available yet.
-`glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.20` until they are.
+`glGetString(GL_SHADING_LANGUAGE_VERSION)` gives `1.30`. The fragment
+shader cannot read `gl_ClipDistance`. `GL_EXT_gpu_shader4` (the names
+of these functions in a GLSL 1.20 shader) is not available.
 
 Limits:
 

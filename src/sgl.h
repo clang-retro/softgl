@@ -1226,16 +1226,22 @@ enum { SGL_TT_1D, SGL_TT_2D, SGL_TT_3D, SGL_TT_CUBE, SGL_TT_RECT, SGL_TT_1D_ARRA
  * coordinates) into out. op is 0 for TEX, 1 for TXB (arg[0][3] is the
  * bias), 2 for TXP (the coordinates are divided by arg[0][3]) and 3 for
  * TXL (arg[0][3] is the level of detail). SGL_SAMPLE_SIZE is below.
- * arg[1] is there only with SGL_SAMPLE_OFFSET. */
+ * arg[1] is there only with SGL_SAMPLE_OFFSET or SGL_SAMPLE_REF. */
 typedef void (*sgl_sampler)(void *user, int unit, int target, int op, const GLfloat (*arg)[4],
                             GLfloat out[4]);
 /* The op of a sampler for the size of a texture level (OP_TXQ): the
  * level is coord[0]. */
 #define SGL_SAMPLE_SIZE 5
 /* A bit of the target of a sampler: arg[1] has a texel offset (integer
- * values as floats) for each coordinate (GLSL 1.30 textureOffset). The
- * instruction has the offset in s[1]. */
+ * values as floats) in x, y and z (GLSL 1.30 textureOffset). The
+ * instruction has arg[1] in s[1]. */
 #define SGL_SAMPLE_OFFSET 0x40
+/* A bit of the target of a sampler: arg[1][3] is the reference of the
+ * depth comparison (GLSL 1.30 shadow samplers of cube maps and arrays,
+ * where the coordinates have no place for it). */
+#define SGL_SAMPLE_REF 0x20
+/* The bits of the target of a sampler that are not the SGL_TT_ target. */
+#define SGL_SAMPLE_FLAGS (SGL_SAMPLE_RAW | SGL_SAMPLE_OFFSET | SGL_SAMPLE_REF)
 /* A bit of the target of a sampler: an integer texture gives the bits
  * of its texels (GLSL 1.30 isampler and usampler). */
 #define SGL_SAMPLE_RAW 0x80

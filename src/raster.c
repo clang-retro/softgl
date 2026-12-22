@@ -771,9 +771,9 @@ static int cube_coords(const tunit *f, int32_t s, int32_t t, int32_t r, int32_t 
 
 /* Gives the depth texel at x, y (texel indices from wrap_coord) of a
  * unit. */
-static inline uint32_t depth_at(const tunit *f, int x, int y) {
+static inline uint32_t depth_at(const tunit *f, const uint32_t *img, int x, int y) {
   if ((unsigned)x > (unsigned)f->wmask || (unsigned)y > (unsigned)f->hmask) return f->border_depth;
-  return f->texels[ROW(f, y) + x];
+  return img[ROW(f, y) + x];
 }
 
 /* Gives the value (0 to 255) of the depth texel d of a unit: the
@@ -783,15 +783,14 @@ static inline int depth_value(const tunit *f, uint32_t d, uint32_t ref) {
   return compare(f->cmp, ref, d) ? 255 : 0;
 }
 
-/* Gives a texel of a depth texture at s, t (texel units, 16.16). r is
- * the reference of the comparison, in units of SGL_TEX_DEPTH_MAX. The
- * linear filter mixes the results of four comparisons, which makes
- * the edges of shadows soft. */
-static uint32_t fetch_depth(const tunit *f, int32_t s, int32_t t, int32_t r) {
-  uint32_t ref = r < 0 ? 0 : ((uint32_t)r > SGL_TEX_DEPTH_MAX ? SGL_TEX_DEPTH_MAX : (uint32_t)r);
+/* Gives a texel of image img of a depth texture at s, t (texel units,
+ * 16.16). ref is the reference of the comparison, in units of
+ * SGL_TEX_DEPTH_MAX. The linear filter mixes the results of four
+ * comparisons, which makes the edges of shadows soft. */
+static uint32_t depth_texel(const tunit *f, const uint32_t *img, int32_t s, int32_t t, uint32_t ref) {
   int v;
   if (!f->linear) {
-    v = depth_value(f, depth_at(f, wrap_coord(s >> 16, f->wmask, f->wrap_s), wrap_coord(t >> 16, f->hmask, f->wrap_t)),
+    v = depth_value(f, depth_at(f, img, wrap_coord(s >> 16, f->wmask, f->wrap_s), wrap_coord(t >> 16, f->hmask, f->wrap_t)),
                     ref);
   } else {
     int32_t u = s - 0x8000, w = t - 0x8000;
@@ -800,10 +799,10 @@ static uint32_t fetch_depth(const tunit *f, int32_t s, int32_t t, int32_t r) {
     int c00, c10, c01, c11, top, bot;
     x0 = wrap_coord(x0, f->wmask, f->wrap_s);
     y0 = wrap_coord(y0, f->hmask, f->wrap_t);
-    c00 = depth_value(f, depth_at(f, x0, y0), ref);
-    c10 = depth_value(f, depth_at(f, x1, y0), ref);
-    c01 = depth_value(f, depth_at(f, x0, y1), ref);
-    c11 = depth_value(f, depth_at(f, x1, y1), ref);
+    c00 = depth_value(f, depth_at(f, img, x0, y0), ref);
+    c10 = depth_value(f, depth_at(f, img, x1, y0), ref);
+    c01 = depth_value(f, depth_at(f, img, x0, y1), ref);
+    c11 = depth_value(f, depth_at(f, img, x1, y1), ref);
     top = c00 + (SGL_MUL16(c10 - c00, fx) >> 8);
     bot = c01 + (SGL_MUL16(c11 - c01, fx) >> 8);
     v = top + (SGL_MUL16(bot - top, fy) >> 8);
@@ -814,6 +813,13 @@ static uint32_t fetch_depth(const tunit *f, int32_t s, int32_t t, int32_t r) {
     default: return 0xFF000000u | (uint32_t)v * 0x010101u;
   }
 }
+
+/* Gives a texel of a 1D or 2D depth texture at s, t (texel units,
+ * 16.16); r is the reference of the comparison (see depth_texel). */
+static uint32_t fetch_depth(const tunit *f, int32_t s, int32_t t, int32_t r) {
+  return depth_texel(f, f->texels, s, t, r < 0 ? 0 : ((uint32_t)r > SGL_TEX_DEPTH_MAX ? SGL_TEX_DEPTH_MAX : (uint32_t)r));
+}
+
 
 /* Gives the mean of the samples of the anisotropic filter of a unit at
  * s, t (texel units, 16.16): f->aniso samples on a line through s, t. */
@@ -843,6 +849,19 @@ static inline int layer_of(const tunit *f, int32_t lc) {
 static uint32_t fetch_layer(const tunit *f, int32_t s, int32_t t, int32_t r) {
   int layer = layer_of(f, f->array1 ? t : r);
   return fetch_at(f, f->texels + (size_t)layer * f->image_size, s, f->array1 ? 0 : t);
+}
+
+/* Gives a texel of a depth cube map or a depth array texture at s, t, r
+ * (the coordinates of fetch) with the reference ref of the comparison
+ * (0 to 1), for the shadow samplers of GLSL 1.30. */
+static uint32_t fetch_depth_image(const tunit *f, int32_t s, int32_t t, int32_t r, GLfloat ref) {
+  uint32_t q = (uint32_t)((double)sgl_clamp01(ref) * (double)SGL_TEX_DEPTH_MAX);
+  if (f->cube) {
+    int32_t sc, tc;
+    int face = cube_coords(f, s, t, r, &sc, &tc);
+    return depth_texel(f, f->face[face < 0 ? 0 : face], sc, tc, q);
+  }
+  return depth_texel(f, f->texels + (size_t)layer_of(f, f->array1 ? t : r) * f->image_size, s, f->array1 ? 0 : t, q);
 }
 
 /* Gives a texel of the texture of a unit at s, t and, for a 3D
@@ -2066,10 +2085,12 @@ static void texture_size(const sgl_texture *t, GLfloat lod, GLfloat out[4]) {
  *   cs, ct, cr  the coordinates.
  *   off       NULL, or the texel offset of each coordinate (GLSL 1.30
  *             textureOffset). The layer of an array has no offset.
+ *   ref       NULL, or the reference of the comparison of a depth cube
+ *             map or array texture (GLSL 1.30 shadow samplers).
  *   raw       1 to give the bits of an integer texture.
  *   out       the texel. */
 static void sample_at(const tunit *tu, GLfloat ss, GLfloat ts, GLfloat ps, GLfloat cs, GLfloat ct, GLfloat cr,
-                      const GLfloat *off, int raw, GLfloat out[4]) {
+                      const GLfloat *off, const GLfloat *ref, int raw, GLfloat out[4]) {
   int32_t si = fix(cs * ss), ti = fix(ct * ts), ri = fix(cr * ps);
   if (off) {
     /* The offsets are in texels of the level: 16.16 values. */
@@ -2089,6 +2110,11 @@ static void sample_at(const tunit *tu, GLfloat ss, GLfloat ts, GLfloat ps, GLflo
     }
     return;
   }
+  if (tu->depth && (tu->cube || tu->layers)) {
+    /* The fixed function has no depth cube maps or arrays. */
+    texel_out(tu, fetch_depth_image(tu, si, ti, ri, ref ? *ref : 0.0f), out);
+    return;
+  }
   texel_out(tu, fetch(tu, si, ti, ri), out);
 }
 
@@ -2102,8 +2128,8 @@ static void fp_sample(void *user, int unit, int target, int op, const GLfloat (*
   const tunit *tu;
   tunit biased;
   GLfloat cs = coord[0], ct = coord[1], cr = coord[2], ss, ts, ps;
-  const GLfloat *off = target & SGL_SAMPLE_OFFSET ? arg[1] : NULL;
-  target &= ~(SGL_SAMPLE_RAW | SGL_SAMPLE_OFFSET);
+  const GLfloat *off = target & SGL_SAMPLE_OFFSET ? arg[1] : NULL, *ref = target & SGL_SAMPLE_REF ? &arg[1][3] : NULL;
+  target &= ~SGL_SAMPLE_FLAGS;
   x = &s->tex[unit][target];
   tu = &x->tu;
   if (op == SGL_SAMPLE_SIZE) {
@@ -2153,7 +2179,7 @@ static void fp_sample(void *user, int unit, int target, int op, const GLfloat (*
     ts = x->ts;
     ps = x->ps;
   }
-  sample_at(tu, ss, ts, ps, cs, ct, cr, off, raw, out);
+  sample_at(tu, ss, ts, ps, cs, ct, cr, off, ref, raw, out);
 }
 
 /* Samples a texture for a vertex program or a GLSL vertex shader (see
@@ -2164,7 +2190,7 @@ void sgl_vertex_sample(void *user, int unit, int target, int op, const GLfloat (
   sgl_context *c = (sgl_context *)user;
   const GLfloat *coord = arg[0];
   int raw = target & SGL_SAMPLE_RAW;
-  const sgl_texture *t = fp_texture(c, unit, target & ~(SGL_SAMPLE_RAW | SGL_SAMPLE_OFFSET));
+  const sgl_texture *t = fp_texture(c, unit, target & ~SGL_SAMPLE_FLAGS);
   GLfloat cs = coord[0], ct = coord[1], cr = coord[2], ss, ts, ps, rho = 1.0f;
   frag f;
   if (op == SGL_SAMPLE_SIZE) {
@@ -2188,7 +2214,8 @@ void sgl_vertex_sample(void *user, int unit, int target, int op, const GLfloat (
   f.c = c;
   setup_texture(&f, 0, unit, t, rho);
   set_scales(&ss, &ts, &ps, &f.tu[0]);
-  sample_at(&f.tu[0], ss, ts, ps, cs, ct, cr, target & SGL_SAMPLE_OFFSET ? arg[1] : NULL, raw, out);
+  sample_at(&f.tu[0], ss, ts, ps, cs, ct, cr, target & SGL_SAMPLE_OFFSET ? arg[1] : NULL,
+            target & SGL_SAMPLE_REF ? &arg[1][3] : NULL, raw, out);
 }
 
 /* Sets up the state of the fragment program of c for a primitive.

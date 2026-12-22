@@ -381,6 +381,73 @@ static void test_textures(void) {
   glActiveTexture(GL_TEXTURE0);
 }
 
+/* Tests the shadow samplers of cube maps and arrays of GLSL 1.30 on
+ * depth textures: the reference of the comparison is the last
+ * coordinate. Green when all are correct. */
+static void test_shadow_samplers(void) {
+  static const char fs[] =
+      "#version 130\n"
+      "uniform samplerCubeShadow cs;\n"
+      "uniform sampler2DArrayShadow as;\n"
+      "uniform sampler1DArrayShadow a1;\n"
+      "out vec4 color;\n"
+      "void main() {\n"
+      "  int bad = 0;\n"
+      "  if (texture(cs, vec4(1.0, 0.0, 0.0, 0.3)) != 0.0 || texture(cs, vec4(0.0, 1.0, 0.0, 0.3)) != 1.0) bad |= 1;\n"
+      "  if (texture(as, vec4(0.5, 0.5, 1.0, 0.5)) != 1.0 || texture(as, vec4(0.5, 0.5, 0.0, 0.5)) != 0.0) bad |= 2;\n"
+      "  if (texture(a1, vec3(0.5, 1.0, 0.5)) != 1.0 || texture(a1, vec3(0.5, 0.0, 0.5)) != 0.0 ||\n"
+      "      textureLod(a1, vec3(0.5, 0.0, 0.1), 0.0) != 1.0)\n"
+      "    bad |= 4;\n"
+      "  if (textureGrad(as, vec4(0.5, 0.5, 1.0, 0.5), vec2(0.0), vec2(0.0)) != 1.0 ||\n"
+      "      textureGrad(cs, vec4(1.0, 0.0, 0.0, 0.2), vec3(0.0), vec3(0.0)) != 1.0)\n"
+      "    bad |= 8;\n"
+      "  if (textureSize(cs, 0) != ivec2(1, 1) || textureSize(as, 0) != ivec3(1, 1, 2) || textureSize(a1, 0) != ivec2(1, 2))\n"
+      "    bad |= 16;\n"
+      "  color = bad == 0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(float(bad) / 255.0, 0.0, 0.0, 1.0);\n"
+      "}\n";
+  /* The +X face is at 0.25, the others at 0.5. Layer 0 of the arrays is
+   * at 0.25, layer 1 at 0.75. */
+  static const GLfloat face[2] = {0.25f, 0.5f}, layers[2] = {0.25f, 0.75f};
+  static const GLenum targets[3] = {GL_TEXTURE_CUBE_MAP, GL_TEXTURE_2D_ARRAY, GL_TEXTURE_1D_ARRAY};
+  GLuint tex[3], p;
+  GLint units = 0;
+  int i;
+  glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
+  if (units < 3) return;
+  reset();
+  glGenTextures(3, tex);
+  for (i = 0; i < 3; i++) {
+    glActiveTexture(GL_TEXTURE0 + (GLenum)i);
+    glBindTexture(targets[i], tex[i]);
+    if (i == 0) {
+      int f;
+      for (f = 0; f < 6; f++)
+        glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + (GLenum)f, 0, GL_DEPTH_COMPONENT, 1, 1, 0, GL_DEPTH_COMPONENT,
+                     GL_FLOAT, &face[f ? 1 : 0]);
+    } else if (i == 1) {
+      glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_DEPTH_COMPONENT, 1, 1, 2, 0, GL_DEPTH_COMPONENT, GL_FLOAT, layers);
+    } else {
+      glTexImage2D(GL_TEXTURE_1D_ARRAY, 0, GL_DEPTH_COMPONENT, 1, 2, 0, GL_DEPTH_COMPONENT, GL_FLOAT, layers);
+    }
+    glTexParameteri(targets[i], GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(targets[i], GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(targets[i], GL_TEXTURE_COMPARE_MODE, GL_COMPARE_R_TO_TEXTURE);
+    glTexParameteri(targets[i], GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+  }
+  check("depth cube maps and arrays load", glGetError() == GL_NO_ERROR);
+  if (!(p = frag(fs))) return;
+  glUseProgram(p);
+  glUniform1i(glGetUniformLocation(p, "cs"), 0);
+  glUniform1i(glGetUniformLocation(p, "as"), 1);
+  glUniform1i(glGetUniformLocation(p, "a1"), 2);
+  quad();
+  glUseProgram(0);
+  expect("the shadow samplers of cube maps and arrays", 32, 32, 0x00FF00, 0);
+  glDeleteProgram(p);
+  glDeleteTextures(3, tex);
+  glActiveTexture(GL_TEXTURE0);
+}
+
 /* Tests the new built-in functions of GLSL 1.30. Green when all are
  * correct. */
 static void test_builtins(void) {
@@ -700,6 +767,7 @@ int main(int argc, char **argv) {
   test_exact();
   test_int_attribs();
   test_textures();
+  test_shadow_samplers();
   test_builtins();
   test_switch();
   test_interpolation();

@@ -17,7 +17,7 @@ SGL_THREAD const struct sgl_dispatch *sgl_cur = &sgl_nop_table;
 static const char kVendor[] = "clang-retro";
 static const char kRenderer[] = "clang-retro Generic";
 static const char kVersion[] = "2.1.0";
-static const char kShadingLanguageVersion[] = "1.20";
+static const char kShadingLanguageVersion[] = "1.30";
 static const char kExtensions[] =
     "GL_WIN_swap_hint GL_EXT_bgra GL_EXT_paletted_texture GL_EXT_vertex_array "
     "GL_ARB_multitexture GL_ARB_transpose_matrix GL_ARB_texture_env_add GL_EXT_texture_env_add "

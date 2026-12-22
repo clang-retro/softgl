@@ -2053,9 +2053,10 @@ static SGL_ALWAYS_INLINE int step(const sgl_program *p, const inst *x, const GLf
         r[0] = r[1] = r[2] = 0.0f, r[3] = 1.0f;
         break;
       }
-      /* GLSL 1.30 textureOffset: the offset follows the coordinates. */
+      /* GLSL 1.30: the offset and the reference of a comparison follow
+       * the coordinates. */
       memcpy(arg[0], a, sizeof arg[0]);
-      if (x->target & SGL_SAMPLE_OFFSET) fetch_src(p, &x->s[1], in, tmp, *a0, arg[1]);
+      if (x->target & (SGL_SAMPLE_OFFSET | SGL_SAMPLE_REF)) fetch_src(p, &x->s[1], in, tmp, *a0, arg[1]);
       sample(user, p->samplers ? p->sampler_unit[x->unit] : x->unit, x->target, op, (const GLfloat(*)[4])arg, r);
       break;
     }

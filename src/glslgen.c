@@ -1530,17 +1530,18 @@ static opnd call(gen *g, glsl_node *n) {
 }
 
 /* Adds a texture instruction: op of sampler slot with target at coord
- * into r. off is NULL, or the texel offsets as float values (then the
- * target has SGL_SAMPLE_OFFSET). */
-static void tex_inst(gen *g, int op, int slot, int target, opnd coord, const opnd *off, opnd r) {
+ * into r. extra is NULL, or the second argument of the sampler (the
+ * texel offsets and the reference of a comparison): then the target has
+ * SGL_SAMPLE_OFFSET or SGL_SAMPLE_REF. */
+static void tex_inst(gen *g, int op, int slot, int target, opnd coord, const opnd *extra, opnd r) {
   inst x;
   memset(&x, 0, sizeof x);
   x.op = (uint8_t)op;
   x.unit = (uint8_t)slot;
-  x.target = (uint8_t)(off ? target | SGL_SAMPLE_OFFSET : target);
+  x.target = (uint8_t)target;
   x.d = dst(RF_TEMP, r.index, 0xF);
   x.s[0] = sv(&coord, 4);
-  x.s[1] = off ? sv(off, 4) : sk(0);
+  x.s[1] = extra ? sv(extra, 4) : sk(0);
   x.s[2] = sk(0);
   push(g, &x, 0);
 }
@@ -1639,22 +1640,46 @@ static int texture_form(int bf) {
   }
 }
 
+/* Gives the component of the coordinates that has the reference of the
+ * comparison for a shadow sampler of a cube map or an array (GLSL
+ * 1.30), or -1: the other shadow samplers have it in r, where the
+ * sampler reads it. */
+static int ref_comp(const glsl_type *t) {
+  if (!t->shadow) return -1;
+  switch (t->sampler) {
+    case SGL_TT_CUBE: case SGL_TT_2D_ARRAY: return 3;
+    case SGL_TT_1D_ARRAY: return 2;
+    default: return -1;
+  }
+}
+
 /* Gives the value of a texture function. The arguments are the sampler,
  * the coordinates, then the level of detail (TF_LOD) or the two
  * derivatives (TF_GRAD), then the offset (TF_OFFSET), then the bias. */
 static opnd texture(gen *g, glsl_node *n, opnd *a, int nargs) {
   int bf = n->op, slot = a[0].index, target = a[0].type.sampler, form = texture_form(bf);
   int proj = form & TF_PROJ, op = OP_TEX, cn, next = 2 + (form & TF_LOD ? 1 : 0) + (form & TF_GRAD ? 2 : 0);
-  int bias = nargs > next + (form & TF_OFFSET ? 1 : 0);
-  opnd c, r, off, *offp = NULL;
+  int bias = nargs > next + (form & TF_OFFSET ? 1 : 0), ref = ref_comp(&a[0].type);
+  opnd c, r, extra, *extrap = NULL;
   /* An isampler or a usampler gives the bits of an integer texture. */
   if (a[0].type.sint) target |= SGL_SAMPLE_RAW;
   if (bf == BF_TEXTURESIZE) return texture_size(g, a[0], a[1], n->type);
   if (bf == BF_TEXELFETCH) return texel_fetch(g, a[0], a[1], a[2], NULL, target);
   if (bf == BF_TEXELFETCHOFFSET) return texel_fetch(g, a[0], a[1], a[2], &a[3], target);
-  if (form & TF_OFFSET) {
-    off = padded(g, a[next], comps(&a[next].type), 1);
-    offp = &off;
+  /* The second argument of the sampler: the offset in xyz, the
+   * reference of the comparison in w. */
+  if (form & TF_OFFSET || ref >= 0) {
+    if (form & TF_OFFSET) {
+      extra = padded(g, a[next], comps(&a[next].type), 1);
+      target |= SGL_SAMPLE_OFFSET;
+    } else {
+      extra = new_temp(g, ty(B_FLOAT, 4, 1));
+    }
+    if (ref >= 0) {
+      emit1(g, OP_MOV, dst(RF_TEMP, extra.index, 8), sc(&a[1], ref));
+      target |= SGL_SAMPLE_REF;
+    }
+    extrap = &extra;
   }
   c = new_temp(g, ty(B_FLOAT, 4, 1));
   r = new_temp(g, ty(B_FLOAT, 4, 1));
@@ -1664,7 +1689,7 @@ static opnd texture(gen *g, glsl_node *n, opnd *a, int nargs) {
   cn = comps(&a[1].type);
   if (!(form & (TF_PROJ | TF_LOD | TF_GRAD)) && !bias) {
     /* A plain sample reads the coordinates where they are. */
-    tex_inst(g, OP_TEX, slot, target, a[1], offp, r);
+    tex_inst(g, OP_TEX, slot, target, a[1], extrap, r);
     return r;
   }
   /* The coordinates in xyz and the divisor q in w. */
@@ -1692,7 +1717,7 @@ static opnd texture(gen *g, glsl_node *n, opnd *a, int nargs) {
   } else if (proj) {
     op = OP_TXP;
   }
-  tex_inst(g, op, slot, target, c, offp, r);
+  tex_inst(g, op, slot, target, c, extrap, r);
   return r;
 }
 
