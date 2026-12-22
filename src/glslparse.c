@@ -110,6 +110,7 @@ typedef struct parser {
   int n, pos;
   int errors;
   int prelude;                /* reading the prelude: "gl_" names are permitted */
+  int es;                     /* GLSL ES 1.00: the precision qualifiers are words */
   glsl_symbol *scope;         /* the symbols, the innermost first */
   int depth;                  /* the depth of the scopes: 0 is the outer level */
   glsl_symbol *func;          /* the function being defined */
@@ -354,6 +355,13 @@ static int at_type(parser *p) {
   return s && s->kind == SYM_STRUCT;
 }
 
+/* Tells if the current token is a precision qualifier of GLSL ES. The
+ * precision qualifiers change nothing: all values are floats of 32
+ * bits. */
+static int at_precision(parser *p) {
+  return p->es && (is_word(p, "lowp") || is_word(p, "mediump") || is_word(p, "highp"));
+}
+
 /* Tells if the current token is a qualifier. */
 static int at_qualifier(parser *p) {
   return is_word(p, "const") || is_word(p, "attribute") || is_word(p, "uniform") || is_word(p, "varying");
@@ -442,8 +450,10 @@ static glsl_type parse_struct(parser *p) {
 
 /* Parses a type: a basic type, a structure or the name of a structure. */
 static glsl_type parse_type(parser *p) {
-  glsl_token *t = peek(p);
+  glsl_token *t;
   glsl_type ty;
+  if (at_precision(p)) next(p);
+  t = peek(p);
   if (t->kind != TK_IDENT) {
     error(p, t->line, "type expected, not '%s'", tok_text(t));
     return err_type();
@@ -1695,6 +1705,17 @@ static glsl_node *parse_declaration(parser *p) {
     expect(p, TK_SEMI, ";");
     return NULL;
   }
+  if (p->es && is_word(p, "precision")) {
+    /* GLSL ES: "precision highp float;" sets the default precision of a
+     * type, which changes nothing. */
+    next(p);
+    if (!at_precision(p)) error(p, line, "'precision' needs lowp, mediump or highp");
+    t = parse_type(p);
+    if (t.base != B_ERROR && !is_scalar(&t, B_FLOAT) && !is_scalar(&t, B_INT) && t.base != B_SAMPLER)
+      error(p, line, "a precision is only for float, int and the samplers");
+    expect(p, TK_SEMI, ";");
+    return NULL;
+  }
   q = parse_qualifier(p);
   t = parse_type(p);
   if (t.base == B_ERROR) {
@@ -1755,7 +1776,7 @@ static glsl_node *parse_block(parser *p, int new_scope) {
 
 /* Tells if the statement starts a declaration. */
 static int at_declaration(parser *p) {
-  if (at_qualifier(p)) return 1;
+  if (at_qualifier(p) || at_precision(p) || (p->es && is_word(p, "precision"))) return 1;
   if (!at_type(p)) return 0;
   if (is_word(p, "struct")) return 1;
   /* "vec4(...)" is a constructor; "vec4 v" and "S s" are declarations. */
@@ -2035,10 +2056,13 @@ static void prelude_text(sgl_strbuf *b, int stage) {
                     "const int gl_MaxVertexUniformComponents=%d;const int gl_MaxVaryingFloats=%d;"
                     "const int gl_MaxVertexTextureImageUnits=%d;const int gl_MaxCombinedTextureImageUnits=%d;"
                     "const int gl_MaxTextureImageUnits=%d;const int gl_MaxFragmentUniformComponents=%d;"
-                    "const int gl_MaxDrawBuffers=%d;",
+                    "const int gl_MaxDrawBuffers=%d;"
+                    /* GLSL ES 1.00 gives the limits in vectors. */
+                    "const int gl_MaxVertexUniformVectors=%d;const int gl_MaxFragmentUniformVectors=%d;"
+                    "const int gl_MaxVaryingVectors=%d;",
                     SGL_MAX_LIGHTS, SGL_MAX_CLIP_PLANES, units, units, SGL_MAX_VERTEX_ATTRIBS,
                     SGL_MAX_GLSL_UNIFORMS * 4, SGL_MAX_VARYINGS * 4, units, units, units, SGL_MAX_GLSL_UNIFORMS * 4,
-                    SGL_MAX_DRAW_BUFFERS);
+                    SGL_MAX_DRAW_BUFFERS, SGL_MAX_GLSL_UNIFORMS, SGL_MAX_GLSL_UNIFORMS, SGL_MAX_VARYINGS);
   sgl_strbuf_printf(b,
                     "uniform mat4 gl_ModelViewMatrix;uniform mat4 gl_ProjectionMatrix;"
                     "uniform mat4 gl_ModelViewProjectionMatrix;uniform mat4 gl_TextureMatrix[gl_MaxTextureCoords];"
@@ -2208,7 +2232,7 @@ static void mark_builtins(parser *p) {
 }
 
 /* Compiles a shader (see glsl.h). */
-glsl_unit *glsl_compile(int stage, const char *src, sgl_strbuf *log) {
+glsl_unit *glsl_compile(int stage, const char *src, int es, sgl_strbuf *log) {
   glsl_unit *u = (glsl_unit *)calloc(1, sizeof *u);
   parser p;
   sgl_strbuf pre;
@@ -2232,8 +2256,8 @@ glsl_unit *glsl_compile(int stage, const char *src, sgl_strbuf *log) {
     return NULL;
   }
   {
-    int n;
-    glsl_token *t = glsl_preprocess(p.a, pre.s, log, &n);
+    int n, version = 110;
+    glsl_token *t = glsl_preprocess(p.a, pre.s, log, &n, &version);
     free(pre.s);
     if (!t) {
       glsl_unit_free(u);
@@ -2253,12 +2277,14 @@ glsl_unit *glsl_compile(int stage, const char *src, sgl_strbuf *log) {
     }
   }
   {
-    int n;
-    glsl_token *t = glsl_preprocess(p.a, src, log, &n);
+    int n, version = es ? 100 : 110;
+    glsl_token *t = glsl_preprocess(p.a, src, log, &n, &version);
     if (!t) {
       glsl_unit_free(u);
       return NULL;
     }
+    u->version = version;
+    p.es = version == 100;
     p.t = t;
     p.n = n;
     p.pos = 0;

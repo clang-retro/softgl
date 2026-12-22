@@ -2616,9 +2616,10 @@ void APIENTRY sgl_VertexAttribPointerARB(GLuint index, GLint size, GLenum type, 
     sgl_error(GL_INVALID_VALUE);
     return;
   }
+  type = sgl_array_type(type);
   switch (type) {
     case GL_BYTE: case GL_UNSIGNED_BYTE: case GL_SHORT: case GL_UNSIGNED_SHORT: case GL_INT:
-    case GL_UNSIGNED_INT: case GL_FLOAT: case GL_DOUBLE: case GL_HALF_FLOAT: break;
+    case GL_UNSIGNED_INT: case GL_FLOAT: case GL_DOUBLE: case GL_HALF_FLOAT: case GL_FIXED: break;
     default: sgl_error(GL_INVALID_ENUM); return;
   }
   a = &c->c.attrib[index];

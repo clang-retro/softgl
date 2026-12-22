@@ -42,7 +42,7 @@ static const egl_config configs[] = {
 #define NCONFIGS ((int)(sizeof configs / sizeof configs[0]))
 
 /* The APIs that the configs can make contexts for. */
-#define RENDERABLE (EGL_OPENGL_ES_BIT | EGL_OPENGL_BIT)
+#define RENDERABLE (EGL_OPENGL_ES_BIT | EGL_OPENGL_ES2_BIT | EGL_OPENGL_BIT)
 
 /* A surface. */
 typedef struct egl_surface {
@@ -63,7 +63,7 @@ typedef struct egl_context {
   const egl_config *config;
   sgl_context *ctx;
   EGLenum api;                /* EGL_OPENGL_ES_API or EGL_OPENGL_API */
-  EGLint version;             /* the OpenGL ES version, 1 */
+  EGLint version;             /* the OpenGL ES version, 1 or 2 */
   int current;
   int doomed;
   struct egl_context *next;
@@ -544,7 +544,7 @@ EGLBoolean EGLAPIENTRY eglSwapInterval(EGLDisplay dpy, EGLint interval) {
 }
 
 /* eglCreateContext: makes a context of the API of eglBindAPI. For
- * OpenGL ES, EGL_CONTEXT_CLIENT_VERSION is 1. */
+ * OpenGL ES, EGL_CONTEXT_CLIENT_VERSION is 1 (the default) or 2. */
 EGLContext EGLAPIENTRY eglCreateContext(EGLDisplay dpy, EGLConfig config, EGLContext share_context,
                                         const EGLint *attrib_list) {
   const egl_config *c;
@@ -558,7 +558,7 @@ EGLContext EGLAPIENTRY eglCreateContext(EGLDisplay dpy, EGLConfig config, EGLCon
       return FAIL(EGL_BAD_ATTRIBUTE, EGL_NO_CONTEXT);
     version = attrib_list[i + 1];
   }
-  if (thread_api == EGL_OPENGL_ES_API && version != 1) return FAIL(EGL_BAD_MATCH, EGL_NO_CONTEXT);
+  if (thread_api == EGL_OPENGL_ES_API && version != 1 && version != 2) return FAIL(EGL_BAD_MATCH, EGL_NO_CONTEXT);
   if (share && share->api != thread_api) return FAIL(EGL_BAD_MATCH, EGL_NO_CONTEXT);
   k = (egl_context *)calloc(1, sizeof *k);
   if (!k) return FAIL(EGL_BAD_ALLOC, EGL_NO_CONTEXT);

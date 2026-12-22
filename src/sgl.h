@@ -658,7 +658,8 @@ typedef struct sgl_client {
 enum sgl_profile {
   SGL_PROFILE_GL,  /* OpenGL (sgl_create_context) */
   SGL_PROFILE_ES1, /* OpenGL ES 1.1 (sgl_create_es_context) */
-  SGL_PROFILE_SC1  /* OpenGL SC 1.0 (sgl_create_sc_context) */
+  SGL_PROFILE_SC1, /* OpenGL SC 1.0 (sgl_create_sc_context) */
+  SGL_PROFILE_ES2  /* OpenGL ES 2.0 (sgl_create_es_context) */
 };
 
 struct sgl_context {
@@ -961,6 +962,7 @@ void sgl_buffer_free_all(sgl_shared *s);
 void sgl_query_free_all(sgl_context *c);
 
 /* array.c */
+GLenum sgl_array_type(GLenum type);
 GLfloat sgl_half_to_float(GLushort h);
 
 /* es.c */

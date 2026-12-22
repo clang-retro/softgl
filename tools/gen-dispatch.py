@@ -540,6 +540,14 @@ ES1 = [
 ]
 EXTENSIONS += ES1
 
+# OpenGL ES 2.0 (shader.c): the functions that OpenGL 2.1 does not have.
+ES2 = [
+    ("void", "GetShaderPrecisionFormat", "GLenum shadertype, GLenum precisiontype, GLint *range, GLint *precision"),
+    ("void", "ReleaseShaderCompiler", ""),
+    ("void", "ShaderBinary", "GLsizei count, const GLuint *shaders, GLenum binaryformat, const void *binary, GLsizei length"),
+]
+EXTENSIONS += ES2
+
 # Other names of the functions: the names of the ARB and EXT extensions
 # that became part of OpenGL. Each is exported and given by
 # wglGetProcAddress, and calls the entry of the core name.
@@ -661,6 +669,11 @@ ALIASES = dict(
     + [("MapBufferOES", "MapBuffer"), ("UnmapBufferOES", "UnmapBuffer"),
        ("GetBufferPointervOES", "GetBufferPointerv"), ("BlendEquationOES", "BlendEquation"),
        ("BlendFuncSeparateOES", "BlendFuncSeparate"), ("BlendEquationSeparateOES", "BlendEquationSeparate")]
+    # OpenGL ES 2.0 and OpenGL 3.0 (GL_ARB_framebuffer_object): the
+    # names of the framebuffer functions with no suffix.
+    + [(n[:-3], n) for _, n, _ in FBO]
+    # GL_OES_vertex_array_object of OpenGL ES 2.0.
+    + [(n + "OES", n) for n in ("BindVertexArray", "DeleteVertexArrays", "GenVertexArrays", "IsVertexArray")]
     # The names of the 3Dfx MiniGL for GL_SGIS_multitexture.
     + [("MTexCoord2fSGIS", "MultiTexCoord2fSGIS"), ("MTexCoord2fvSGIS", "MultiTexCoord2fvSGIS")])
 
@@ -686,7 +699,7 @@ PassTexCoordATI SampleMapATI ColorFragmentOp1ATI ColorFragmentOp2ATI ColorFragme
 AlphaFragmentOp1ATI AlphaFragmentOp2ATI AlphaFragmentOp3ATI
 MapBufferRange FlushMappedBufferRange BindVertexArray DeleteVertexArrays GenVertexArrays
 PointSizePointerOES DrawTexsOES DrawTexiOES DrawTexxOES DrawTexfOES DrawTexsvOES DrawTexivOES
-DrawTexxvOES DrawTexfvOES QueryMatrixxOES
+DrawTexxvOES DrawTexfvOES QueryMatrixxOES ReleaseShaderCompiler ShaderBinary
 """.split()) | set(n for _, n, _ in FBO) | set(
     n for _, n, _ in GLSL if not n.startswith("Uniform") and n != "UseProgram")
 

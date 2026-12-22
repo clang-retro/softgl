@@ -78,10 +78,12 @@ Refer to [opengl-es.md](opengl-es.md).
 | ES 1.1 | Paletted textures (`GL_OES_compressed_paletted_texture`) | Done | `tests/es1.c`. The texture keeps the colors. |
 | ES 1.1 | Texture rectangles (`GL_OES_draw_texture`) | Done | `tests/es1.c` |
 | ES 1.1 | `<GLES/gl.h>`, `<GLES/glext.h>` | Done | `tests/egl.c` |
-| ES 2.0 | Shaders (GLSL ES 1.00) | Missing | |
+| ES 2.0 | GLSL ES 1.00, precision qualifiers, `#version 100` | Done | `tests/es2.c`. The precision qualifiers change nothing. |
+| ES 2.0 | `glGetShaderPrecisionFormat`, `glReleaseShaderCompiler`, `glShaderBinary` | Done | `tests/es2.c`. No shader binary formats. |
+| ES 2.0 | `GL_FIXED` and half-float attributes, the OES extensions, `<GLES2/gl2.h>` | Done | `tests/es2.c` |
 | SC 1.0 | The context, `<GLSC/gl.h>` | Done | `tests/sc1.c`. The limits of OpenGL SC are not errors. |
 | SC 2.0 | | Missing | |
-| EGL 1.4 | Display, configs, window and pbuffer surfaces, contexts | Done | `tests/egl.c`. No native pixmaps. |
+| EGL 1.4 | Display, configs, window and pbuffer surfaces, contexts | Done | `tests/egl.c`, `tests/es2.c`. OpenGL ES 1.1 and 2.0. No native pixmaps. |
 
 ## GLU
 

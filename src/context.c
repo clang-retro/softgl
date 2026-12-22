@@ -56,6 +56,13 @@ static const char kExtensionsES1[] =
     "GL_OES_framebuffer_object GL_OES_texture_npot GL_EXT_texture_filter_anisotropic GL_EXT_blend_minmax "
     "GL_EXT_texture_lod_bias GL_EXT_texture_compression_dxt1 GL_EXT_multi_draw_arrays";
 
+/* The extensions of an OpenGL ES 2.0 context. */
+static const char kExtensionsES2[] =
+    "GL_OES_element_index_uint GL_OES_mapbuffer GL_OES_texture_npot GL_OES_rgb8_rgba8 GL_OES_depth24 "
+    "GL_OES_stencil8 GL_OES_depth_texture GL_OES_standard_derivatives GL_OES_fragment_precision_high "
+    "GL_OES_vertex_array_object GL_OES_vertex_half_float GL_EXT_texture_filter_anisotropic "
+    "GL_EXT_blend_minmax GL_EXT_texture_compression_dxt1 GL_EXT_multi_draw_arrays";
+
 /* The strings of each API (sgl_profile): the version, the extensions,
  * and the shading language version (NULL when the API has none). */
 static const struct {
@@ -64,6 +71,7 @@ static const struct {
     {kVersion, kExtensions, kShadingLanguageVersion},
     {"OpenGL ES-CM 1.1", kExtensionsES1, NULL},
     {"OpenGL SC 1.0", "GL_EXT_paletted_texture GL_EXT_shared_texture_palette", NULL},
+    {"OpenGL ES 2.0 softgl", kExtensionsES2, "OpenGL ES GLSL ES 1.00"},
 };
 
 /* Gives the extension string of context c. */
@@ -439,7 +447,9 @@ static sgl_context *create_profile(sgl_context *share, int profile) {
 
 /* Makes an OpenGL ES rendering context (see softgl.h). */
 sgl_context *sgl_create_es_context(sgl_context *share, int version) {
-  return version == 1 ? create_profile(share, SGL_PROFILE_ES1) : NULL;
+  if (version == 1) return create_profile(share, SGL_PROFILE_ES1);
+  if (version == 2) return create_profile(share, SGL_PROFILE_ES2);
+  return NULL;
 }
 
 /* Makes an OpenGL SC rendering context (see softgl.h). */
@@ -2048,11 +2058,14 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
     case GL_GENERATE_MIPMAP_HINT: v[0] = a->hint_mipmap; *kind = Q_ENUM; return 1;
     case GL_CURRENT_PROGRAM: case GL_MAX_VERTEX_UNIFORM_COMPONENTS: case GL_MAX_FRAGMENT_UNIFORM_COMPONENTS:
     case GL_MAX_VARYING_FLOATS: case GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS: case GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS:
-    case GL_FRAGMENT_SHADER_DERIVATIVE_HINT: {
+    case GL_FRAGMENT_SHADER_DERIVATIVE_HINT: case GL_MAX_VERTEX_UNIFORM_VECTORS:
+    case GL_MAX_FRAGMENT_UNIFORM_VECTORS: case GL_MAX_VARYING_VECTORS: case GL_SHADER_COMPILER:
+    case GL_NUM_SHADER_BINARY_FORMATS: {
       GLfloat f[1];
       sgl_glsl_get(c, pname, f);
       v[0] = f[0];
       if (pname == GL_FRAGMENT_SHADER_DERIVATIVE_HINT) *kind = Q_ENUM;
+      if (pname == GL_SHADER_COMPILER) *kind = Q_BOOL;
       return 1;
     }
     case GL_CLIP_VOLUME_CLIPPING_HINT_EXT: v[0] = a->hint_clip_volume; *kind = Q_ENUM; return 1;

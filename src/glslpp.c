@@ -284,7 +284,8 @@ typedef struct pp {
   int failed;
   int line_offset;            /* #line: the change of the line numbers */
   int seen_token;             /* a token (not #version) came before */
-  int version;                /* #version: 110 (the default) or 120 */
+  int version;                /* #version: 100 (GLSL ES 1.00), 110 or 120 */
+  int es_only;                /* an OpenGL ES context: only version 100 */
 } pp;
 
 /* Writes an error at line. */
@@ -372,7 +373,7 @@ static void expand(pp *s, const glsl_token *t, int n, toklist *out, int line) {
       int v = c.text[2] == 'F' ? 0 : s->version;
       c.kind = TK_INTCONST;
       c.ival = v;
-      c.text = v == 120 ? "120" : v ? "110" : "0";
+      c.text = v == 120 ? "120" : v == 100 ? "100" : v ? "110" : "0";
       push(out, &c);
       i++;
       continue;
@@ -680,6 +681,40 @@ static void undef(pp *s, const char *name) {
   }
 }
 
+/* Defines the macro name as 1, for the macros that the language
+ * defines. */
+static void predefine(pp *s, const char *name) {
+  macro *m = (macro *)glsl_alloc(s->a, sizeof *m);
+  glsl_token *one = (glsl_token *)glsl_alloc(s->a, sizeof *one);
+  if (!m || !one) return;
+  memset(m, 0, sizeof *m);
+  memset(one, 0, sizeof *one);
+  one->kind = TK_INTCONST;
+  one->ival = 1;
+  one->text = "1";
+  m->name = name;
+  m->body = one;
+  m->nbody = 1;
+  m->next = s->macros;
+  s->macros = m;
+}
+
+/* Sets the version of the shader. GLSL ES 1.00 defines GL_ES, the high
+ * precision of the fragment shader and the GLSL ES extensions of
+ * softgl. */
+static void set_version(pp *s, int version) {
+  s->version = version;
+  if (version != 100) return;
+  predefine(s, "GL_ES");
+  predefine(s, "GL_FRAGMENT_PRECISION_HIGH");
+  predefine(s, "GL_OES_standard_derivatives");
+}
+
+/* Tells if softgl has the GLSL extension name. */
+static int has_extension(const pp *s, const char *name) {
+  return s->version == 100 && strcmp(name, "GL_OES_standard_derivatives") == 0;
+}
+
 /* The state of one #if group. */
 typedef struct ifgroup {
   int active;                 /* the lines of the group are used */
@@ -689,7 +724,7 @@ typedef struct ifgroup {
 } ifgroup;
 
 /* Changes the text src into the tokens for the parser (see glsl.h). */
-glsl_token *glsl_preprocess(glsl_arena *a, const char *src, sgl_strbuf *log, int *n) {
+glsl_token *glsl_preprocess(glsl_arena *a, const char *src, sgl_strbuf *log, int *n, int *version) {
   toklist in, pending;
   pp s;
   ifgroup stack[64];
@@ -698,9 +733,10 @@ glsl_token *glsl_preprocess(glsl_arena *a, const char *src, sgl_strbuf *log, int
   memset(&in, 0, sizeof in);
   memset(&pending, 0, sizeof pending);
   memset(&s, 0, sizeof s);
-  s.version = 110;
   s.a = a;
   s.log = log;
+  s.es_only = *version == 100;
+  set_version(&s, *version);
   if (!lex(a, src, &in, log)) {
     if (in.fail || a->fail) glsl_log(log, "ERROR", 0, "out of memory");
     free(in.t);
@@ -782,16 +818,22 @@ glsl_token *glsl_preprocess(glsl_arena *a, const char *src, sgl_strbuf *log, int
       } else if (strcmp(name, "version") == 0) {
         if (s.seen_token) {
           pp_error(&s, line, "#version must come before all other tokens%s", NULL);
-        } else if (nd < 1 || args[0].kind != TK_INTCONST || (args[0].ival != 110 && args[0].ival != 120)) {
+        } else if (nd < 1 || args[0].kind != TK_INTCONST ||
+                   (args[0].ival != 100 && (s.es_only || (args[0].ival != 110 && args[0].ival != 120)))) {
           char buf[32];
           snprintf(buf, sizeof buf, "%ld", nd >= 1 && args[0].kind == TK_INTCONST ? args[0].ival : 0L);
-          pp_error(&s, line, "GLSL version %s is not supported (only 110 and 120)", buf);
-        } else {
-          s.version = (int)args[0].ival;
+          pp_error(&s, line,
+                   s.es_only ? "GLSL ES version %s is not supported (only 100)"
+                             : "GLSL version %s is not supported (only 100, 110 and 120)",
+                   buf);
+        } else if (args[0].ival != s.version) {
+          set_version(&s, (int)args[0].ival);
         }
       } else if (strcmp(name, "extension") == 0) {
-        /* softgl has no GLSL extensions: "all" with warn or disable is
-         * correct, "require" is an error, and the others warn. */
+        /* The only GLSL extension of softgl is
+         * GL_OES_standard_derivatives of GLSL ES. For the others, "all"
+         * with warn or disable is correct, "require" is an error, and the
+         * others warn. */
         const char *ext = nd >= 1 && args[0].kind == TK_IDENT ? args[0].text : NULL;
         const char *beh = nd >= 3 && args[1].kind == TK_COLON && args[2].kind == TK_IDENT ? args[2].text : NULL;
         if (!ext || !beh) {
@@ -799,6 +841,10 @@ glsl_token *glsl_preprocess(glsl_arena *a, const char *src, sgl_strbuf *log, int
         } else if (strcmp(ext, "all") == 0) {
           if (strcmp(beh, "warn") != 0 && strcmp(beh, "disable") != 0)
             pp_error(&s, line, "#extension all can only be warn or disable%s", NULL);
+        } else if (has_extension(&s, ext)) {
+          if (strcmp(beh, "require") != 0 && strcmp(beh, "enable") != 0 && strcmp(beh, "warn") != 0 &&
+              strcmp(beh, "disable") != 0)
+            pp_error(&s, line, "bad #extension behavior '%s'", beh);
         } else if (strcmp(beh, "require") == 0) {
           pp_error(&s, line, "extension '%s' is not supported", ext);
         } else if (strcmp(beh, "enable") == 0 || strcmp(beh, "warn") == 0) {
@@ -855,6 +901,7 @@ glsl_token *glsl_preprocess(glsl_arena *a, const char *src, sgl_strbuf *log, int
       }
     }
   }
+  *version = s.version;
   free(in.t);
   free(pending.t);
   free(s.out.t);

@@ -788,6 +788,9 @@ struct sgl_dispatch {
   void (APIENTRY *DrawTexxvOES)(const GLfixed *coords);
   void (APIENTRY *DrawTexfOES)(GLfloat x, GLfloat y, GLfloat z, GLfloat width, GLfloat height);
   void (APIENTRY *DrawTexfvOES)(const GLfloat *coords);
+  void (APIENTRY *GetShaderPrecisionFormat)(GLenum shadertype, GLenum precisiontype, GLint *range, GLint *precision);
+  void (APIENTRY *ReleaseShaderCompiler)(void);
+  void (APIENTRY *ShaderBinary)(GLsizei count, const GLuint *shaders, GLenum binaryformat, const void *binary, GLsizei length);
 };
 
 /* The operation codes of the commands in a display list. */
@@ -1467,6 +1470,9 @@ void APIENTRY sgl_DrawTexxOES(GLfixed x, GLfixed y, GLfixed z, GLfixed width, GL
 void APIENTRY sgl_DrawTexxvOES(const GLfixed *coords);
 void APIENTRY sgl_DrawTexfOES(GLfloat x, GLfloat y, GLfloat z, GLfloat width, GLfloat height);
 void APIENTRY sgl_DrawTexfvOES(const GLfloat *coords);
+void APIENTRY sgl_GetShaderPrecisionFormat(GLenum shadertype, GLenum precisiontype, GLint *range, GLint *precision);
+void APIENTRY sgl_ReleaseShaderCompiler(void);
+void APIENTRY sgl_ShaderBinary(GLsizei count, const GLuint *shaders, GLenum binaryformat, const void *binary, GLsizei length);
 
 /* The hand-written save functions (list.c). */
 void APIENTRY save_TexImage1D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLint border, GLenum format, GLenum type, const void *pixels);

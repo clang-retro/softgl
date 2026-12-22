@@ -73,8 +73,10 @@ typedef struct glsl_token {
 
 /* The tokens of a shader after the preprocessor. Gives NULL (and writes
  * the log) when there is an error. n is the number of tokens; the last
- * is TK_EOF. */
-glsl_token *glsl_preprocess(glsl_arena *a, const char *src, sgl_strbuf *log, int *n);
+ * is TK_EOF. version is the version of a shader with no #version (100
+ * for an OpenGL ES context, else 110); it gets the version of the
+ * shader. Version 100 is GLSL ES 1.00. */
+glsl_token *glsl_preprocess(glsl_arena *a, const char *src, sgl_strbuf *log, int *n, int *version);
 
 /* ---- Types ---- */
 
@@ -215,15 +217,18 @@ struct glsl_node {
 typedef struct glsl_unit {
   glsl_arena arena;
   int stage;                  /* 0: vertex, 1: fragment */
+  int version;                /* 100 (GLSL ES 1.00), 110 or 120 */
   glsl_symbol *globals;       /* the outer symbols, the last declared first; the
                                * built-in symbols come after `builtins` */
   glsl_symbol *builtins;      /* the first built-in symbol in globals */
   glsl_node *inits;           /* the declarations of the global variables, in order */
 } glsl_unit;
 
-/* Compiles the text of a shader of stage (0 vertex, 1 fragment). Gives
- * NULL when it has an error; the log gets the messages. */
-glsl_unit *glsl_compile(int stage, const char *src, sgl_strbuf *log);
+/* Compiles the text of a shader of stage (0 vertex, 1 fragment). es is
+ * 1 for an OpenGL ES context, where a shader with no #version is GLSL ES
+ * 1.00 and only #version 100 is permitted. Gives NULL when it has an
+ * error; the log gets the messages. */
+glsl_unit *glsl_compile(int stage, const char *src, int es, sgl_strbuf *log);
 void glsl_unit_free(glsl_unit *u);
 
 /* The built-in functions (BF_). */

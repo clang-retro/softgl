@@ -1,7 +1,7 @@
 # OpenGL ES, OpenGL SC and EGL
 
-softgl gives three APIs in addition to OpenGL: OpenGL ES 1.1 (also for
-OpenGL ES 1.0 programs), OpenGL SC 1.0 and EGL 1.4. All of them use
+softgl gives four APIs in addition to OpenGL: OpenGL ES 1.1 (also for
+OpenGL ES 1.0 programs), OpenGL ES 2.0, OpenGL SC 1.0 and EGL 1.4. All of them use
 the same renderer and the same library, `libsoftgl.a`. This document
 tells how to make the contexts, which headers to use, and the limits.
 
@@ -11,11 +11,12 @@ tells how to make the contexts, which headers to use, and the limits.
 | --- | --- | --- |
 | OpenGL 2.1 | `sgl_create_context(share)` | `2.1.0` |
 | OpenGL ES 1.1 | `sgl_create_es_context(share, 1)` | `OpenGL ES-CM 1.1` |
+| OpenGL ES 2.0 | `sgl_create_es_context(share, 2)` | `OpenGL ES 2.0 softgl` |
 | OpenGL SC 1.0 | `sgl_create_sc_context(share, 1)` | `OpenGL SC 1.0` |
 
-The API of a context sets only the strings of `glGetString` and
-`glGetStringi`: the version, the extensions and the shading language
-version. All the functions of the library operate in each context.
+The API of a context sets the strings of `glGetString` and
+`glGetStringi` (the version, the extensions and the shading language
+version) and the default version of its shaders. All the functions of the library operate in each context.
 Thus a program can use an OpenGL function in an OpenGL ES context. The
 specifications do not permit this, but it does not cause errors.
 
@@ -30,12 +31,15 @@ shading language.
 | `<GLES/gl.h>` | The OpenGL ES 1.1 common profile: its types, tokens and functions. |
 | `<GLES/glext.h>` | The OpenGL ES 1.1 extensions of softgl. |
 | `<GLES/glplatform.h>` | `GL_API` and `GL_APIENTRY`. |
+| `<GLES2/gl2.h>` | The OpenGL ES 2.0 types, tokens and functions. |
+| `<GLES2/gl2ext.h>` | The OpenGL ES 2.0 extensions of softgl. |
+| `<GLES2/gl2platform.h>` | `GL_APICALL` and `GL_APIENTRY`. |
 | `<GLSC/gl.h>` | The OpenGL SC 1.0 types, tokens and functions, and `GL_EXT_paletted_texture`. |
 | `<EGL/egl.h>`, `<EGL/eglplatform.h>` | EGL 1.4. |
 | `<KHR/khrplatform.h>` | The types of fixed size of the Khronos headers. |
 
-Do not include `<GLES/gl.h>` or `<GLSC/gl.h>` together with
-`<GL/gl.h>` in one file. `<GL/glext.h>` also has the OpenGL ES
+Include only one of `<GL/gl.h>`, `<GLES/gl.h>`, `<GLES2/gl2.h>` and
+`<GLSC/gl.h>` in one file. `<GL/glext.h>` also has the OpenGL ES
 functions with the `OES` suffix (for example `glOrthoxOES`), for
 programs that use the OpenGL headers.
 
@@ -94,6 +98,65 @@ texture coordinate generation do not apply. The color is the current
 color. The fragment operations (texture environment, fog, depth test,
 blending) apply as for a triangle.
 
+## OpenGL ES 2.0
+
+### Functions
+
+OpenGL ES 2.0 is a part of OpenGL 2.0 with some functions that OpenGL
+2.0 does not have. softgl adds these functions to all contexts
+(`GL_ARB_ES2_compatibility`):
+
+- `glGetShaderPrecisionFormat` gives a range of 2^127 and a precision
+  of 23 bits for each float precision, and a range of 2^24 and a
+  precision of 0 for each int precision. All values are floats of 32
+  bits.
+- `glReleaseShaderCompiler` does nothing.
+- `glShaderBinary` gives `GL_INVALID_ENUM`, because softgl has no shader
+  binary formats (`GL_NUM_SHADER_BINARY_FORMATS` is 0).
+- `glClearDepthf` and `glDepthRangef`.
+- The framebuffer functions with no suffix, for example
+  `glGenFramebuffers`. They are the functions of
+  `GL_EXT_framebuffer_object`.
+
+`GL_MAX_VERTEX_UNIFORM_VECTORS` and `GL_MAX_FRAGMENT_UNIFORM_VECTORS`
+are 512, and `GL_MAX_VARYING_VECTORS` is 8. A generic attribute array
+can have the type `GL_FIXED` or `GL_HALF_FLOAT_OES`.
+
+### GLSL ES 1.00
+
+A shader of an OpenGL ES 2.0 context is GLSL ES 1.00. `#version 100`
+is permitted, and other versions are errors. In an OpenGL context,
+`#version 100` makes a shader GLSL ES 1.00, and a shader with no
+`#version` is GLSL 1.10.
+
+A GLSL ES 1.00 shader has these differences:
+
+- The precision qualifiers `lowp`, `mediump` and `highp` are permitted
+  before a type, and `precision highp float;` sets a default
+  precision. They change nothing.
+- The macros `GL_ES`, `GL_FRAGMENT_PRECISION_HIGH` and
+  `GL_OES_standard_derivatives` are 1, and `__VERSION__` is 100.
+- `#extension GL_OES_standard_derivatives : require` is permitted.
+  `dFdx`, `dFdy` and `fwidth` are always available.
+- The constants `gl_MaxVertexUniformVectors`,
+  `gl_MaxFragmentUniformVectors` and `gl_MaxVaryingVectors` give the
+  limits in vectors.
+
+softgl does not make the limits of GLSL ES into errors. For example,
+the built-in uniforms of OpenGL (such as `gl_ModelViewMatrix`) and the
+implicit conversions of GLSL 1.20 are available in a GLSL ES shader.
+
+### Extensions
+
+| Extension | Notes |
+| --- | --- |
+| `GL_OES_vertex_array_object` | The `OES` names of the vertex array object functions. |
+| `GL_OES_vertex_half_float` | `GL_HALF_FLOAT_OES` attributes. |
+| `GL_OES_standard_derivatives`, `GL_OES_fragment_precision_high` | Refer to "GLSL ES 1.00". |
+| `GL_OES_mapbuffer`, `GL_OES_element_index_uint`, `GL_OES_texture_npot`, `GL_OES_depth_texture` | The OpenGL features. |
+| `GL_OES_rgb8_rgba8`, `GL_OES_depth24`, `GL_OES_stencil8` | Renderbuffer formats. |
+| `GL_EXT_texture_filter_anisotropic`, `GL_EXT_blend_minmax`, `GL_EXT_texture_compression_dxt1`, `GL_EXT_multi_draw_arrays` | The OpenGL features. |
+
 ## OpenGL ES 1.0
 
 OpenGL ES 1.1 contains all of OpenGL ES 1.0, thus an OpenGL ES 1.0
@@ -126,8 +189,8 @@ four configs:
 | 3 | RGB 888 | Yes | 0 |
 | 4 | RGBA 8888 | Yes | 4 |
 
-All configs can make OpenGL ES and OpenGL contexts
-(`EGL_OPENGL_ES_BIT | EGL_OPENGL_BIT`) and window and pbuffer surfaces.
+All configs can make OpenGL ES 1.1, OpenGL ES 2.0 and OpenGL contexts
+(`EGL_OPENGL_ES_BIT | EGL_OPENGL_ES2_BIT | EGL_OPENGL_BIT`) and window and pbuffer surfaces.
 `eglChooseConfig` obeys the match and sort rules of EGL 1.4.
 
 ### Surfaces
@@ -158,7 +221,8 @@ size, the pixels are black.
 ### Contexts
 
 `eglBindAPI(EGL_OPENGL_ES_API)` (the default) makes OpenGL ES
-contexts. `EGL_CONTEXT_CLIENT_VERSION` must be 1. `eglBindAPI(EGL_OPENGL_API)`
+contexts. `EGL_CONTEXT_CLIENT_VERSION` is 1 (the default) or 2. All
+configs have `EGL_OPENGL_ES2_BIT`. `eglBindAPI(EGL_OPENGL_API)`
 makes OpenGL 2.1 contexts. A context of config 4 has 4 samples for
 each pixel (`sgl_set_samples`).
 
@@ -173,6 +237,8 @@ The current context, surfaces, API and error are kept for each thread.
 ## Tests
 
 - `tests/es1.c`: the OpenGL ES 1.1 features through the OpenGL headers.
+- `tests/es2.c`: OpenGL ES 2.0 and GLSL ES 1.00 through
+  `<GLES2/gl2ext.h>` and `<EGL/egl.h>` only.
 - `tests/egl.c`: EGL 1.4 through `<EGL/egl.h>` and `<GLES/glext.h>`
   only.
 - `tests/sc1.c`: the OpenGL SC 1.0 context through `<GLSC/gl.h>` only.
