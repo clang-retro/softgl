@@ -41,6 +41,19 @@ sgl_context *sgl_create_context(sgl_context *share);
  * when there is not sufficient memory. */
 sgl_context *sgl_create_index_context(sgl_context *share, int index_bits);
 
+/* Makes an OpenGL ES rendering context. version is 1 (OpenGL ES 1.1,
+ * the common profile, which also runs OpenGL ES 1.0 programs). The context has the functions of OpenGL ES and
+ * of the OES extensions, and glGetString gives the OpenGL ES strings.
+ * share is as for sgl_create_context. Gives NULL for a version that is
+ * not available or when there is not sufficient memory. */
+sgl_context *sgl_create_es_context(sgl_context *share, int version);
+
+/* Makes an OpenGL SC (safety critical) rendering context. version is 1
+ * (OpenGL SC 1.0). glGetString gives the OpenGL SC strings. share is as
+ * for sgl_create_context. Gives NULL for a version that is not
+ * available or when there is not sufficient memory. */
+sgl_context *sgl_create_sc_context(sgl_context *share, int version);
+
 /* Destroys a rendering context. If it is current, no context is current
  * after the call. */
 void sgl_destroy_context(sgl_context *ctx);
@@ -112,6 +125,22 @@ int sgl_share_lists(sgl_context *from, sgl_context *ctx);
 /* Gives the address of an extension function by its name, as
  * wglGetProcAddress does, or NULL. */
 void *sgl_get_proc(const char *name);
+
+/* EGL (EGL/egl.h).
+ *
+ * The native window of eglCreateWindowSurface is a struct
+ * sgl_egl_window that the caller fills and keeps while the surface
+ * exists. softgl draws into its own memory of width x height pixels
+ * (0xAARRGGBB in a 32-bit value, rows from the top), and eglSwapBuffers
+ * gives that memory to present, which copies it to the screen. The
+ * caller can change width and height: the surface takes the new size at
+ * the next eglSwapBuffers or eglMakeCurrent. */
+struct sgl_egl_window {
+  int width, height;
+  /* Shows the picture: pixels has height rows of rowpixels pixels. */
+  void (*present)(struct sgl_egl_window *win, const void *pixels, long rowpixels);
+  void *user; /* for the caller */
+};
 
 /* Back ends.
  *

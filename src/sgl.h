@@ -296,6 +296,7 @@ typedef struct sgl_texture {
   GLfloat priority;
   GLfloat lod_bias;        /* OpenGL 1.4: GL_TEXTURE_LOD_BIAS of the texture */
   GLfloat max_anisotropy;  /* GL_TEXTURE_MAX_ANISOTROPY_EXT: 1 is no anisotropic filter */
+  GLint crop[4];           /* GL_OES_draw_texture: the crop rectangle (u, v, width, height) */
   GLboolean generate_mipmap; /* OpenGL 1.4: GL_GENERATE_MIPMAP */
   GLenum compare_mode, compare_func, depth_mode; /* OpenGL 1.4: depth textures */
   uint32_t palette[256];   /* GL_EXT_paletted_texture */
@@ -615,9 +616,9 @@ typedef struct sgl_array {
 } sgl_array;
 
 /* The arrays of a client state in the order of sgl_client_arrays: the
- * vertex, normal, color, index, edge, secondary color and fog arrays,
- * then the texture coordinates and the generic attributes. */
-#define SGL_VAO_ARRAYS (7 + SGL_MAX_TEXTURE_UNITS + SGL_MAX_VERTEX_ATTRIBS)
+ * vertex, normal, color, index, edge, secondary color, fog and point
+ * size arrays, then the texture coordinates and the generic attributes. */
+#define SGL_VAO_ARRAYS (8 + SGL_MAX_TEXTURE_UNITS + SGL_MAX_VERTEX_ATTRIBS)
 
 /* A vertex array object (OpenGL 3.0). The bound object is in the client
  * state (sgl_client); this holds the arrays and the element buffer of an
@@ -642,6 +643,7 @@ typedef struct sgl_client {
   GLbitfield mask;
   sgl_array vertex, normal, color, index, edge;
   sgl_array color2, fog;   /* OpenGL 1.4: the secondary color and fog coordinate */
+  sgl_array psize;         /* GL_OES_point_size_array: the size of each point */
   sgl_array tex[SGL_MAX_TEXTURE_UNITS];
   sgl_array attrib[SGL_MAX_VERTEX_ATTRIBS]; /* the generic attributes of the programs */
   int client_active;       /* the unit of glClientActiveTexture, from 0 */
@@ -652,6 +654,13 @@ typedef struct sgl_client {
 } sgl_client;
 
 /* A rendering context. */
+/* The APIs of a context, which set its strings (sgl_context.profile). */
+enum sgl_profile {
+  SGL_PROFILE_GL,  /* OpenGL (sgl_create_context) */
+  SGL_PROFILE_ES1, /* OpenGL ES 1.1 (sgl_create_es_context) */
+  SGL_PROFILE_SC1  /* OpenGL SC 1.0 (sgl_create_sc_context) */
+};
+
 struct sgl_context {
   /* The buffer that it draws into (sgl_set_buffer). */
   uint32_t *color;
@@ -754,6 +763,12 @@ struct sgl_context {
   sgl_query *query;
   /* OpenGL 3.0: the query of glBeginConditionalRender, or NULL. */
   sgl_query *cond_query;
+  /* The API of the context (sgl_profile): it sets the strings of
+   * glGetString. */
+  int profile;
+  /* GL_OES_point_size_array: the size of the vertex that the arrays give
+   * next. */
+  GLfloat array_psize;
 
   /* OpenGL 3.0: the vertex array objects, a hash table by name. vao is
    * the bound object, or NULL for object 0. vao0 holds the arrays of
@@ -947,6 +962,10 @@ void sgl_query_free_all(sgl_context *c);
 
 /* array.c */
 GLfloat sgl_half_to_float(GLushort h);
+
+/* es.c */
+GLfixed sgl_to_fixed(GLdouble f);
+int sgl_enum_param(GLenum pname);
 
 /* gl30.c */
 void sgl_vao_free_all(sgl_context *c);

@@ -1261,6 +1261,16 @@ values that OpenGL gives back:
   map ranges, half-float arrays, conditional rendering, the mask and
   blending of each draw buffer, `glClearBuffer` and `glGetStringi`.
   The output is `PASS softgl gl30`.
+- `tests/es1.c`: the OpenGL ES 1.1 features: the strings, the
+  fixed-point functions, `glGetFixedv`, the matrix queries, the point
+  size array, paletted textures and texture rectangles. The output is
+  `PASS softgl es1`.
+- `tests/egl.c`: EGL 1.4: the configs, a pbuffer, a window with a
+  present function, the errors, an OpenGL context and
+  `eglGetProcAddress`. The output is `PASS softgl egl`.
+- `tests/sc1.c`: an OpenGL SC 1.0 context: the strings, a display
+  list, `glBitmap` and a paletted texture. The output is
+  `PASS softgl sc1`.
 - `tests/msaa.c`: multisample: the queries, the samples at the edges
   of triangles, lines and points, the depth test of each sample,
   `GL_SAMPLE_COVERAGE`, alpha to coverage, a fragment program, a

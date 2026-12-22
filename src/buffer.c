@@ -40,6 +40,7 @@ int sgl_client_arrays(sgl_client *cl, sgl_array **out) {
   out[n++] = &cl->edge;
   out[n++] = &cl->color2;
   out[n++] = &cl->fog;
+  out[n++] = &cl->psize;
   for (u = 0; u < SGL_MAX_TEXTURE_UNITS; u++) out[n++] = &cl->tex[u];
   for (u = 0; u < SGL_MAX_VERTEX_ATTRIBS; u++) out[n++] = &cl->attrib[u];
   return n;

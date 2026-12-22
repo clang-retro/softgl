@@ -65,6 +65,24 @@ The status words are:
 | 3.0 | Texture arrays, transform feedback, GLSL 1.30 | Missing | |
 | 3.0 | `glBlitFramebuffer`, multisample renderbuffers, packed depth and stencil | Missing | |
 
+## OpenGL ES and OpenGL SC
+
+Refer to [opengl-es.md](opengl-es.md).
+
+| API | Feature | Status | Notes |
+| --- | --- | --- | --- |
+| ES 1.0 | The common profile | Done | An OpenGL ES 1.1 context runs OpenGL ES 1.0 programs. |
+| ES 1.1 | Fixed-point functions, `GL_FIXED` arrays, `glGetFixedv` | Done | `tests/es1.c` |
+| ES 1.1 | `glClearDepthf`, `glDepthRangef`, `glFrustumf`, `glOrthof`, `glClipPlanef` | Done | `tests/es1.c` |
+| ES 1.1 | Point size array, point sprites, matrix queries, `glQueryMatrixxOES` | Done | `tests/es1.c` |
+| ES 1.1 | Paletted textures (`GL_OES_compressed_paletted_texture`) | Done | `tests/es1.c`. The texture keeps the colors. |
+| ES 1.1 | Texture rectangles (`GL_OES_draw_texture`) | Done | `tests/es1.c` |
+| ES 1.1 | `<GLES/gl.h>`, `<GLES/glext.h>` | Done | `tests/egl.c` |
+| ES 2.0 | Shaders (GLSL ES 1.00) | Missing | |
+| SC 1.0 | The context, `<GLSC/gl.h>` | Done | `tests/sc1.c`. The limits of OpenGL SC are not errors. |
+| SC 2.0 | | Missing | |
+| EGL 1.4 | Display, configs, window and pbuffer surfaces, contexts | Done | `tests/egl.c`. No native pixmaps. |
+
 ## GLU
 
 | Feature | Status | Notes |

@@ -46,6 +46,30 @@ static const char kExtensions[] =
     "GL_ATI_texture_mirror_once GL_EXT_framebuffer_sRGB GL_EXT_texture_sRGB GL_ARB_half_float_vertex "
     "GL_ARB_map_buffer_range GL_ARB_vertex_array_object GL_NV_conditional_render GL_EXT_draw_buffers2";
 
+/* The extensions of an OpenGL ES 1.1 context. */
+static const char kExtensionsES1[] =
+    "GL_OES_byte_coordinates GL_OES_fixed_point GL_OES_single_precision GL_OES_read_format "
+    "GL_OES_compressed_paletted_texture GL_OES_point_size_array GL_OES_point_sprite GL_OES_matrix_get "
+    "GL_OES_draw_texture GL_OES_query_matrix GL_OES_texture_env_crossbar GL_OES_texture_mirrored_repeat "
+    "GL_OES_blend_subtract GL_OES_blend_func_separate GL_OES_blend_equation_separate GL_OES_stencil_wrap "
+    "GL_OES_element_index_uint GL_OES_mapbuffer GL_OES_rgb8_rgba8 GL_OES_depth24 GL_OES_stencil8 "
+    "GL_OES_framebuffer_object GL_OES_texture_npot GL_EXT_texture_filter_anisotropic GL_EXT_blend_minmax "
+    "GL_EXT_texture_lod_bias GL_EXT_texture_compression_dxt1 GL_EXT_multi_draw_arrays";
+
+/* The strings of each API (sgl_profile): the version, the extensions,
+ * and the shading language version (NULL when the API has none). */
+static const struct {
+  const char *version, *extensions, *glsl;
+} kProfiles[] = {
+    {kVersion, kExtensions, kShadingLanguageVersion},
+    {"OpenGL ES-CM 1.1", kExtensionsES1, NULL},
+    {"OpenGL SC 1.0", "GL_EXT_paletted_texture GL_EXT_shared_texture_palette", NULL},
+};
+
+/* Gives the extension string of context c. */
+static const char *extensions_of(const sgl_context *c) { return kProfiles[c->profile].extensions; }
+
+
 /* Records error e, if no error is recorded yet. */
 void sgl_error(GLenum e) {
   if (sgl_ctx && sgl_ctx->error == GL_NO_ERROR) sgl_ctx->error = e;
@@ -68,6 +92,7 @@ int sgl_pname_count(GLenum pname) {
     case GL_OBJECT_PLANE:
     case GL_EYE_PLANE:
     case GL_FOG_COLOR:
+    case GL_TEXTURE_CROP_RECT_OES:
       return 4;
     case GL_SPOT_DIRECTION:
     case GL_COLOR_INDEXES:
@@ -325,8 +350,8 @@ void sgl_init_client(sgl_client *c) {
   }
   c->normal.size = 3;
   c->color2.size = 3;
-  c->color2.type = c->fog.type = GL_FLOAT;
-  c->fog.size = 1;
+  c->color2.type = c->fog.type = c->psize.type = GL_FLOAT;
+  c->fog.size = c->psize.size = 1;
   c->index.type = GL_FLOAT;
   c->index.size = 1;
   c->pack.alignment = c->unpack.alignment = 4;
@@ -403,6 +428,23 @@ sgl_context *sgl_create_context(sgl_context *share) {
   sgl_texture_init(c);
   sgl_eval_init(c);
   return c;
+}
+
+/* Makes a context of the API profile with the shared objects of share. */
+static sgl_context *create_profile(sgl_context *share, int profile) {
+  sgl_context *c = sgl_create_context(share);
+  if (c) c->profile = profile;
+  return c;
+}
+
+/* Makes an OpenGL ES rendering context (see softgl.h). */
+sgl_context *sgl_create_es_context(sgl_context *share, int version) {
+  return version == 1 ? create_profile(share, SGL_PROFILE_ES1) : NULL;
+}
+
+/* Makes an OpenGL SC rendering context (see softgl.h). */
+sgl_context *sgl_create_sc_context(sgl_context *share, int version) {
+  return version == 1 ? create_profile(share, SGL_PROFILE_SC1) : NULL;
 }
 
 /* Makes a rendering context in color index mode (see softgl.h). */
@@ -721,6 +763,7 @@ static sgl_array *client_array(GLenum cap) {
     case GL_EDGE_FLAG_ARRAY: return &c->c.edge;
     case GL_SECONDARY_COLOR_ARRAY: return &c->c.color2;
     case GL_FOG_COORDINATE_ARRAY: return &c->c.fog;
+    case GL_POINT_SIZE_ARRAY_OES: return &c->c.psize;
     default:
       /* GL_NV_vertex_program: the arrays of the vertex attributes. */
       if (cap >= GL_VERTEX_ATTRIB_ARRAY0_NV && cap < GL_VERTEX_ATTRIB_ARRAY0_NV + SGL_MAX_VERTEX_ATTRIBS)
@@ -776,14 +819,17 @@ const GLubyte *APIENTRY sgl_GetString(GLenum name) {
     case GL_RENDERER:
       if (sgl_ctx->be && sgl_ctx->be->renderer) return (const GLubyte *)sgl_ctx->be->renderer;
       return (const GLubyte *)kRenderer;
-    case GL_VERSION: return (const GLubyte *)kVersion;
-    case GL_EXTENSIONS: return (const GLubyte *)kExtensions;
-    case GL_SHADING_LANGUAGE_VERSION: return (const GLubyte *)kShadingLanguageVersion;
+    case GL_VERSION: return (const GLubyte *)kProfiles[sgl_ctx->profile].version;
+    case GL_EXTENSIONS: return (const GLubyte *)extensions_of(sgl_ctx);
+    case GL_SHADING_LANGUAGE_VERSION:
+      /* OpenGL ES 1.1 and OpenGL SC 1.0 have no shading language. */
+      if (!kProfiles[sgl_ctx->profile].glsl) break;
+      return (const GLubyte *)kProfiles[sgl_ctx->profile].glsl;
     case GL_PROGRAM_ERROR_STRING_ARB: return (const GLubyte *)sgl_program_error_string(sgl_ctx);
-    default:
-      sgl_error(GL_INVALID_ENUM);
-      return NULL;
+    default: break;
   }
+  sgl_error(GL_INVALID_ENUM);
+  return NULL;
 }
 
 /* glSampleCoverage: sets the coverage of the samples. There is no
@@ -1740,6 +1786,7 @@ void APIENTRY sgl_GetPointerv(GLenum pname, void **params) {
     case GL_EDGE_FLAG_ARRAY_POINTER: *params = (void *)c->c.edge.pointer; break;
     case GL_SECONDARY_COLOR_ARRAY_POINTER: *params = (void *)c->c.color2.pointer; break;
     case GL_FOG_COORDINATE_ARRAY_POINTER: *params = (void *)c->c.fog.pointer; break;
+    case GL_POINT_SIZE_ARRAY_POINTER_OES: *params = (void *)c->c.psize.pointer; break;
     case GL_SELECTION_BUFFER_POINTER: *params = (void *)c->select_buffer; break;
     case GL_FEEDBACK_BUFFER_POINTER: *params = (void *)c->feedback_buffer; break;
     default: sgl_error(GL_INVALID_ENUM); break;
@@ -1749,12 +1796,13 @@ void APIENTRY sgl_GetPointerv(GLenum pname, void **params) {
 /* Makes the table of the extension names of glGetStringi for context
  * c. Gives 0 when there is no memory. */
 static int ext_table(sgl_context *c) {
+  const char *ext = extensions_of(c);
   char *p;
   int n = 0;
   if (c->ext_names) return 1;
-  c->ext_copy = (char *)malloc(sizeof kExtensions);
+  c->ext_copy = (char *)malloc(strlen(ext) + 1);
   if (!c->ext_copy) return 0;
-  memcpy(c->ext_copy, kExtensions, sizeof kExtensions);
+  memcpy(c->ext_copy, ext, strlen(ext) + 1);
   for (p = c->ext_copy; *p; p++)
     if (*p != ' ' && (p == c->ext_copy || p[-1] == ' ')) n++;
   c->ext_names = (const char **)malloc((size_t)(n ? n : 1) * sizeof(char *));
@@ -1865,6 +1913,25 @@ static int query(sgl_context *c, GLenum pname, GLdouble *v, int *kind) {
       *kind = Q_FLOAT;
       return 16;
     }
+    case GL_MODELVIEW_MATRIX_FLOAT_AS_INT_BITS_OES:
+    case GL_PROJECTION_MATRIX_FLOAT_AS_INT_BITS_OES:
+    case GL_TEXTURE_MATRIX_FLOAT_AS_INT_BITS_OES: {
+      /* GL_OES_matrix_get: the bits of each float as an integer. */
+      const sgl_stack *s = pname == GL_MODELVIEW_MATRIX_FLOAT_AS_INT_BITS_OES    ? &c->modelview
+                           : pname == GL_PROJECTION_MATRIX_FLOAT_AS_INT_BITS_OES ? &c->projection
+                                                                                 : &c->texture[u];
+      for (i = 0; i < 16; i++) {
+        int32_t bits;
+        memcpy(&bits, &s->top->m[i], 4);
+        v[i] = bits;
+      }
+      return 16;
+    }
+    case GL_IMPLEMENTATION_COLOR_READ_TYPE_OES: v[0] = GL_UNSIGNED_BYTE; *kind = Q_ENUM; return 1;
+    case GL_IMPLEMENTATION_COLOR_READ_FORMAT_OES: v[0] = GL_RGBA; *kind = Q_ENUM; return 1;
+    case GL_POINT_SIZE_ARRAY_TYPE_OES: v[0] = c->c.psize.type; *kind = Q_ENUM; return 1;
+    case GL_POINT_SIZE_ARRAY_STRIDE_OES: v[0] = c->c.psize.stride; return 1;
+    case GL_POINT_SIZE_ARRAY_BUFFER_BINDING_OES: v[0] = c->c.psize.buf ? c->c.psize.buf->name : 0; return 1;
     case GL_TRANSPOSE_MODELVIEW_MATRIX:
     case GL_TRANSPOSE_PROJECTION_MATRIX:
     case GL_TRANSPOSE_TEXTURE_MATRIX: {
@@ -2286,6 +2353,19 @@ void APIENTRY sgl_GetBooleanv(GLenum pname, GLboolean *params) {
     return;
   }
   for (i = 0; i < n; i++) params[i] = v[i] != 0.0 ? GL_TRUE : GL_FALSE;
+}
+
+/* glGetFixedv (OpenGL ES 1.1): gives state as fixed-point values. An
+ * enum or a boolean does not change scale. */
+void APIENTRY sgl_GetFixedv(GLenum pname, GLfixed *params) {
+  GLdouble v[16];
+  int kind, i, n = query(sgl_ctx, pname, v, &kind);
+  if (n == 0) {
+    sgl_error(GL_INVALID_ENUM);
+    return;
+  }
+  for (i = 0; i < n; i++)
+    params[i] = kind == Q_ENUM || kind == Q_BOOL ? (GLfixed)v[i] : sgl_to_fixed(v[i]);
 }
 
 /* Gives the color mask of draw buffer i. */

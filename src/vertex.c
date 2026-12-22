@@ -514,6 +514,8 @@ void sgl_transform_vertex(sgl_context *c, const GLfloat obj[4], sgl_vertex *v) {
     return;
   }
   sgl_matrix_apply(&c->mvp, obj, v->clip);
+  /* GL_OES_point_size_array: the size of each point. */
+  if (c->c.psize.enabled) v->psize = c->array_psize;
   if (c->need_eye) sgl_matrix_apply(c->modelview.top, obj, v->eye);
   if (c->lit || c->need_normal) eye_normal(c, n);
   if (c->lit && c->index_mode) {
