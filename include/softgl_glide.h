@@ -239,6 +239,13 @@ int sgl_glide_radeon(sgl_glide_api *api);
  * success. The code is in backends/glide/glide_sis.c. */
 int sgl_glide_sis(sgl_glide_api *api);
 
+/* Fills api with the built-in driver for the VIA UniChrome and
+ * UniChrome Pro graphics of the CLE266, KM400, K8M800, PM800 and CN700
+ * chipsets (not tested), for 32-bit DOS. The driver uses the 3D engine
+ * with its two texture units and the VBE BIOS, and sets the limits of
+ * api. Gives 1 on success. The code is in backends/glide/glide_via.c. */
+int sgl_glide_via(sgl_glide_api *api);
+
 /* Fills api with the built-in driver for a 3Dlabs Permedia 2 or
  * Permedia 2v card, for 32-bit DOS (not tested). The driver uses the
  * Delta set-up unit and the VBE BIOS, and sets the limits of api.
