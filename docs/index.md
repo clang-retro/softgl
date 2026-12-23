@@ -13,7 +13,7 @@
   that uses graphics hardware.
 - [3dfx Glide and the DOS drivers](glide.md): the back ends for 32-bit
   DOS (Voodoo to Voodoo5, PowerVR, S3 ViRGE, Matrox, ATI Rage,
-  Rage 128 and Radeon, SiS 530 and 6326, Permedia 2, S3 Savage3D, Savage/MX,
+  Rage 128 and Radeon, SiS 530, 6326 and 300 to 730, Permedia 2, S3 Savage3D, Savage/MX,
   Savage/IX and Savage4, Intel i810, i815 and 830M to 865G, NVIDIA RIVA 128, TNT, GeForce, GeForce3,
   GeForce4 Ti and GeForce FX).
 - [Amiga](amiga.md)

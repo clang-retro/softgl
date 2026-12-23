@@ -7,7 +7,8 @@ Voodoo3. On 32-bit DOS, a built-in driver gives the Glide functions on
 the Voodoo Graphics, the Voodoo2, the Banshee and the Voodoo3, and
 other built-in drivers give them on a PowerVR PCX2 card,
 on an S3 ViRGE card, on a Matrox card, on an ATI Rage card, on an ATI
-Rage 128 card, on the graphics of a SiS 530 or SiS 620 chipset, on a SiS 6326 card and on
+Rage 128 card, on the graphics of a SiS 530 or SiS 620 chipset, on a SiS 6326 card, on a SiS 300, 305,
+540, 630 or 730 and on
 a 3Dlabs Permedia 2 card, on an S3 Savage3D, Savage/MX, Savage/IX,
 Savage4 or SuperSavage card, on the graphics of an Intel i810, i815, 830M, 845G, 852GM, 855GM or 865G chipset, on an
 NVIDIA RIVA 128, TNT or TNT2 card and on an NVIDIA GeForce 256,
@@ -645,7 +646,9 @@ limits. These limits stay:
 `backends/glide/glide_sis.c` has the same Glide 2 functions for the 3D
 engine of the SiS 6306: the graphics in the north bridge of the SiS 530
 and SiS 620 chipsets (PCI ID 1039h:6306h). It also drives the SiS 6326
-card (1039h:6326h).
+card (1039h:6326h), and the 3D engine of the SiS 300 family: the SiS
+300 and 305 cards (1039h:0300h), and the graphics of the SiS 540
+(1039h:5300h) and of the SiS 630 and 730 (1039h:6300h) chipsets.
 
 The driver does these steps:
 
@@ -709,6 +712,49 @@ for the end of the fill with bit 30 of 82A8h.
 **The driver is not tested on a 6326.** 86Box has no 6326. The test
 `tests/sis.c` examines only the detection and the register writes of
 the fills.
+
+### The SiS 300 family
+
+The SiS 300, 305, 540, 630 and 730 have a new 3D engine with two
+texture units, and the 2D engine of the SiS 6306. The register facts
+come from the Mesa `sis` driver (`sis_reg.h`, `sis_state.c`,
+`sis_texstate.c`, `sis_tris.c` and `sis_clear.c`) and from the X.Org
+`sis` driver (`init.c` and `sis_driver.c`).
+
+1. `grSstWinOpen` sets the engines as the X.Org driver does. It
+   unlocks the extended sequencer registers (SR05 = 86h), sets the MMIO
+   window (SR20 bits 0, 5 and 7) and the 2D and 3D engines (SR1E bits
+   1, 3, 4 and 6). It puts the command queue of 512 KB at the end of
+   video memory (SR26 and SR27). The textures do not use that memory.
+2. For each triangle, the driver waits for 64 free entries in the
+   command queue (8240h). It writes the changed state registers, then
+   for each vertex X, Y, Z, 1/W, the U and V of each texture unit, and
+   the color. The write of the color of the third vertex starts the
+   triangle. X and Y have the offset of -0.5 of the Mesa driver.
+3. Glide TMU 0 and TMU 1 are the two texture units. Each TMU has its
+   half of the texture memory. When the texture combine of glide.c
+   uses TMU 1 alone, unit 0 gets the texture of TMU 1. The blend stage
+   0 gives the texel of unit 0 (times the vertex color for
+   `GL_MODULATE`); with two units, stage 1 multiplies the result by
+   the texel of unit 1.
+4. A new texture or new texels clear the texture cache before the next
+   triangle (bit 6 of 8A00h).
+5. Before the driver waits for the engines, it ends the list of
+   primitives (8B50h and 8B60h), as the Mesa driver does.
+6. `grBufferClear` uses the fill of the 2D engine with the color depth
+   in 8204h. A write of 8240h starts the fill.
+
+The engine has a color write mask and a Z buffer of 16 bits. The driver
+has these limits:
+
+- No fog (`SGL_GLIDE_LIMIT_NO_FOG`). The Mesa driver does not tell how
+  a fog factor in a vertex works. Thus softgl draws the fog in
+  software.
+- No `GL_DECAL` of an RGBA texture (`SGL_GLIDE_LIMIT_DECAL`).
+
+**The driver is not tested on a SiS 300.** 86Box has no card of the
+SiS 300 family. The test `tests/sis.c` examines the register writes
+only.
 
 ## The Permedia 2 driver for DOS
 
@@ -1283,8 +1329,10 @@ glidecube 0 matrox
   maps, the blend stages and the LOD fields. The output is
   `i810: ok`.
 - `tests/sis.c` runs in `make check`. It compiles the SiS driver with a
-  fake SiS 6306 and a fake SiS 6326 (`tests/fake/nv.h`), and examines
-  the detection and the fills of the two 2D engines. The output is
+  fake SiS 6306, a fake SiS 6326 and a fake SiS 300
+  (`tests/fake/nv.h`). It examines the detection and the fills of the
+  two 2D engines, and the engine setup, the triangles, the two texture
+  units and the Z locks of the SiS 300 family. The output is
   `sis: ok`.
 - `tests/vsa100.c` runs in `make check`. It compiles the Voodoo driver
   on the host with the same fake card and a VSA-100 ID. It examines the
