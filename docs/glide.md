@@ -10,10 +10,11 @@ on an S3 ViRGE card, on a Matrox card, on an ATI Rage card, on an ATI
 Rage 128 card, on the graphics of a SiS 530 or SiS 620 chipset, on a SiS 6326 card, on a SiS 300, 305,
 540, 630 or 730 and on
 a 3Dlabs Permedia 2 card, on an S3 Savage3D, Savage/MX, Savage/IX,
-Savage4 or SuperSavage card, on the graphics of an Intel i810, i815, 830M, 845G, 852GM, 855GM or 865G chipset, on an
+Savage4 or SuperSavage card, on the graphics of an Intel i810, i815, 830M, 845G, 852GM, 855GM or 865G chipset, on the
+VIA UniChrome graphics of a CLE266, KM400, K8M800, PM800 or CN700 chipset, on an
 NVIDIA RIVA 128, TNT or TNT2 card and on an NVIDIA GeForce 256,
 GeForce2, GeForce3, GeForce4 Ti, GeForce4 MX or GeForce FX card. The drivers for the Permedia 2,
-the Savage, the i810 and the NVIDIA cards are not tested. The
+the Savage, the i810, the UniChrome and the NVIDIA cards are not tested. The
 code is in
 `backends/glide/`.
 
@@ -1034,6 +1035,46 @@ thinks that the entries after the VBE memory are free), the texture
 blend stages without a test on a computer, and the 3D state that the
 Mesa driver does not write.
 
+## The VIA UniChrome driver for DOS
+
+`backends/glide/glide_via.c` has the same Glide 2 functions for the
+3D engine of the VIA UniChrome and UniChrome Pro graphics: the CLE266
+(PCI ID 1106h:3122h), the KM400 (7205h), the K8M800 (3108h), the PM800
+(3118h) and the CN700 (3344h). Select it with the name `"unichrome"`.
+
+The register facts come from the open source VIA drivers: the Mesa
+`unichrome` DRI driver, the Linux `via` DRM driver and the Linux
+`viafb` driver. No emulator has the UniChrome. **The driver is not
+tested on a computer.** The test `tests/via.c` examines only the
+commands that the driver writes.
+
+1. The registers are in PCI region 1 (MMIO). The driver writes the
+   commands through the MMIO window, as the PCI path of the DRM driver
+   does. A HEADER2 command writes its parameter type to register 43Ch,
+   and its data to the transfer space at 440h.
+2. `grSstWinOpen` resets the engine as `viafb` does. The virtual
+   command queue is 256 KB at the end of video memory.
+3. The clear uses the fill of the 2D engine, for the color buffer and
+   for the Z buffer of 16 bits.
+4. The 3D state is a list of registers. The driver writes only the
+   groups that change: the general state, the texture general
+   register, and the registers of each texture unit.
+5. The driver gives two TMUs, as a Voodoo2. Each TMU has one half of the
+   texture memory. Texture unit 0 gives the texture of one TMU, or the
+   product of the vertex color and the texture. Unit 1 multiplies by
+   the texture of TMU 1. When only TMU 1 has a texture, the driver
+   puts it in unit 0.
+6. A triangle is the vertex command: command B (the vertex format),
+   command A (the primitive), the three vertices, then command A with
+   the fire bit. Each vertex has X, Y, Z, W, the color, the fog factor
+   and the S and T of each unit. The engine multiplies S and T by W.
+7. The fog is the vertex fog of Glide, with the fog factor in the
+   alpha of the specular color.
+
+These items are not known: the reset of the engine in DOS after the
+VBE BIOS, the texture blend registers without a test on a computer,
+and the timing of the virtual queue.
+
 ## The TNT driver for DOS
 
 `backends/glide/glide_tnt.c` has the same Glide 2 functions for the
@@ -1283,7 +1324,7 @@ These parts are not certain, and need a test on a real card:
 
 A DOS program calls `sgl_glide_dos(&api, name)`. The name is
 `"voodoo"`, `"powervr"`, `"virge"`, `"matrox"`, `"ati"`, `"rage128"`,
-`"radeon"`, `"sis"`, `"permedia2"`, `"savage"`, `"i810"`, `"tnt"`, `"geforce3"`,
+`"radeon"`, `"sis"`, `"permedia2"`, `"savage"`, `"i810"`, `"unichrome"`, `"tnt"`, `"geforce3"`,
 `"geforce"`, `"riva128"` or `NULL`. The name `"geforce3"` also selects
 a GeForce4 Ti card. With `NULL`, the function selects the first card
 that it finds. `glidecube.exe` and
@@ -1334,6 +1375,11 @@ glidecube 0 matrox
   two 2D engines, and the engine setup, the triangles, the two texture
   units and the Z locks of the SiS 300 family. The output is
   `sis: ok`.
+- `tests/via.c` runs in `make check`. It compiles the UniChrome driver
+  with a fake UniChrome (`tests/fake/nv.h`). It examines the detection,
+  the reset of the engine, the fills, the state and vertex commands,
+  the two texture units, the cache of the state and the Z locks. The
+  output is `via: ok`.
 - `tests/vsa100.c` runs in `make check`. It compiles the Voodoo driver
   on the host with the same fake card and a VSA-100 ID. It examines the
   registers that `grSstWinOpen` writes. The output is `vsa100: ok`.
@@ -1348,7 +1394,7 @@ glidecube 0 matrox
   the card back through the linear frame buffer. The output is
   `PASS softgl glide on the voodoo card` (or `powervr`, `virge`,
   `matrox`, `ati`, `rage128`, `radeon`, `sis`, `permedia2`, `savage`,
-  `i810`, `tnt`, `geforce3`, `geforce` or `riva128`).
+  `i810`, `unichrome`, `tnt`, `geforce3`, `geforce` or `riva128`).
   `tools/test-glide-dosbox.sh build-dos32/tests/dos/glidetest.exe` runs
   it in DOSBox-X, which emulates a Voodoo Graphics card
   (`[voodoo] voodoo_card=software`). CI runs it.
