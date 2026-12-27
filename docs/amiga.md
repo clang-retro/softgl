@@ -29,7 +29,7 @@ The back end does this work:
 
 The rasterizer, the depth test and all of GL stay in softgl. The
 Blitter has no depth buffer, shading or textures, so it does not draw
-triangles. See [Limits](#limits).
+triangles. Refer to [Limits](#limits).
 
 ### How to use it
 
@@ -183,7 +183,7 @@ draws the primitive in software when one of these is on:
 - A texture on unit 1 with an environment other than `GL_MODULATE`.
 - Fog or a texture on unit 1 together with blending, the alpha test,
   the depth test without depth writes, or (for unit 1) the secondary
-  color. See [More than one pass](#more-than-one-pass).
+  color. Refer to [More than one pass](#more-than-one-pass).
 - A feature that the driver does not have (`W3D_Query`), for example
   the Z buffer.
 
