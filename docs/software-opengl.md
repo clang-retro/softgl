@@ -1428,7 +1428,7 @@ not used in color index mode, as the specification tells.
 
 GLU 1.3 is also available: the SGI reference GLU (matrices, mipmaps,
 image scale, quadrics, tessellation and NURBS). Its license is the SGI Free
-Software License B 2.0. See [glu/README.md](../glu/README.md).
+Software License B 2.0. Refer to [glu/README.md](../glu/README.md).
 
 ## How the renderer is built
 
@@ -1764,9 +1764,9 @@ TOS, it builds the Atari back end and its example. For Windows 95, it
 builds the Glide back end. Two more CI jobs run programs in emulators:
 
 - `tools/test-glide-wine.sh` runs `glidecube.exe` with a fake
-  `glide2x.dll` in Wine (see [glide.md](glide.md#tests)).
+  `glide2x.dll` in Wine (refer to [glide.md](glide.md#tests)).
 - `tools/test-atari-hatari.sh` runs `tests/atari/present.c` in Hatari
-  on an ST, an STE and a Falcon (see [atari.md](atari.md#tests)).
+  on an ST, an STE and a Falcon (refer to [atari.md](atari.md#tests)).
 
 In clang-retro MFC:
 
